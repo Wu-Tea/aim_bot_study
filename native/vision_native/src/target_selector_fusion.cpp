@@ -2,6 +2,8 @@
 #include "vision_native/cue_acquisition_policy.h"
 #include "vision_native/person_cue_association.h"
 #include "vision_native/cue_aim_geometry.h"
+#include "vision_native/person_cue_evidence.h"
+#include "pipeline_contract/person_target_policy.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -173,8 +175,27 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
     for (auto& person:evidence.detections) {
         person.has_cue_point=false;person.color_bonus=0;person.cue_score=0;person.cue_size=0;
     }
-    for (auto& person:evidence.detections)
-        if (const auto* cue=associated_cue(cues,person,evidence.detections)) annotate_cue(person,*cue);
+    for (auto& person:evidence.detections) {
+        if (const auto* cue=associated_cue(cues,person,evidence.detections)) {
+            const auto body=to_rect(person);
+            const auto& owned=selection_.active();
+            const bool has_body=owned && owned->candidate.has_body_geometry;
+            const auto reference=cue_body_reference_ && cue_body_reference_->simultaneous_pair ?
+                cue_body_reference_->calibrated_box : (has_body ? owned->candidate.body_box : Rect{});
+            const bool coherent=has_body && boxes_match(body,owned->candidate.body_box) &&
+                coherent_person_extent(body.right-body.left,body.bottom-body.top,
+                    reference.right-reference.left,reference.bottom-reference.top);
+            const auto weights=weigh_person_cue({true,
+                pipeline_contract::PersonTargetPolicy::admits(person.conf,true),coherent,person.conf,
+                true,true,cue->score});
+            // A dubious marker/body pairing must not reject an otherwise
+            // continuously observed person before evidence weighting can run.
+            const bool valid_pair=calibration_supported(body,*cue,frame_height_) &&
+                cue_aim_is_below_marker(target_point(body).second,cue->y,cue->size);
+            if(weights.owner==LocalizationOwner::Person && !valid_pair) continue;
+            annotate_cue(person,*cue);
+        }
+    }
     for (std::size_t i=0;i<diagnostics_.count;++i) {
         const auto& person=evidence.detections[i];
         auto& box=diagnostics_.boxes[i];
@@ -188,7 +209,7 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
     if(selected.first && cue_body_reference_ && !cue_body_reference_->simultaneous_pair &&
         cue_identity_.fresh() && selected.first->candidate.has_source_detection) {
         const auto& person=evidence.detections[selected.first->candidate.source_detection_index];
-        const auto* cue=associated_cue(cues,person,evidence.detections);
+        const auto* cue=person.has_cue_point ? associated_cue(cues,person,evidence.detections) : nullptr;
         const auto& active=*cue_identity_.active();
         if(cue && cue->x==active.x && cue->y==active.y &&
             calibration_supported(selected.first->candidate.body_box,*cue,frame_height_)) {
@@ -206,7 +227,7 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
         targets_match(*selection_.active(),*transition) &&
         transition->candidate.has_source_detection) {
         const auto& person=evidence.detections[transition->candidate.source_detection_index];
-        const auto* cue=associated_cue(cues,person,evidence.detections);
+        const auto* cue=person.has_cue_point ? associated_cue(cues,person,evidence.detections) : nullptr;
         const auto& active=*cue_identity_.active();
         // This is anatomy validation for the already tracked, uniquely paired
         // cue, not a veto of independent person acquisition or explicit handover.
@@ -229,17 +250,18 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
         const bool current_body_supported=current_pair_supported &&
             same_body_shape(transition->candidate.body_box,ref.calibrated_box);
         const auto& body=transition->candidate.body_box;
-        // A box that cannot refresh anatomical displacement cannot supply the
-        // live aim point either. Otherwise partial frames pull upward before
-        // cue-only frames restore the saved offset, creating a round trip.
-        const bool contracts_toward_cue=same_cue && !supports_cue_reference_refresh(
-            body.right-body.left,body.bottom-body.top,transition->candidate.target_y-active.y,
-            ref.aim_reference_size.first,ref.aim_reference_size.second,ref.aim_offset.second);
+        const bool coherent=coherent_person_extent(body.right-body.left,body.bottom-body.top,
+            ref.calibrated_box.right-ref.calibrated_box.left,ref.calibrated_box.bottom-ref.calibrated_box.top);
+        const auto weights=weigh_person_cue({true,
+            std::strcmp(transition->candidate.source,"observed")==0,coherent,
+            transition->candidate.conf,true,true,active.score});
+        diagnostics_.person_localization_weight=weights.person;
+        diagnostics_.cue_localization_weight=weights.cue;
         const bool current_geometry_supported=current_body_supported ||
             (same_cue && compatible_body_extent(body,active,
                 ref.calibrated_box,ref.calibrated_cue,ref.calibrated_aspect));
         retain_body_geometry=!explicit_handover && !independent_recovery &&
-            (contracts_toward_cue || !current_geometry_supported);
+            weights.owner==LocalizationOwner::Cue;
         // Keep current correspondence for identity/recovery, independently of
         // the anatomical offset. Freezing the whole reference would make a
         // returning weak/current body match the old full extent instead of
@@ -259,7 +281,7 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
         if (result.has_selected_detection && selection_.active()) {
             const auto& target=*selection_.active();
             const auto& person=evidence.detections[result.selected_detection_index];
-            const auto* cue=associated_cue(cues,person,evidence.detections);
+            const auto* cue=person.has_cue_point ? associated_cue(cues,person,evidence.detections) : nullptr;
             // Current strong body evidence can disprove an old cue pairing.
             // Do not let an unrelated persistent HUD mark retain that body's
             // geometry after the independently observed person has moved away.
@@ -301,9 +323,8 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
                     std::make_pair(target.candidate.target_x-cue->x,target.candidate.target_y-cue->y);
                 auto reference_size=calibrated ? cue_body_reference_->aim_reference_size :
                     std::make_pair(box.right-box.left,box.bottom-box.top);
-                if (!calibrated || supports_cue_reference_refresh(
-                    box.right-box.left,box.bottom-box.top,target.candidate.target_y-cue->y,
-                    reference_size.first,reference_size.second,offset.second)) {
+                if (!calibrated || coherent_person_extent(box.right-box.left,box.bottom-box.top,
+                    calibrated_box.right-calibrated_box.left,calibrated_box.bottom-calibrated_box.top)) {
                     offset={target.candidate.target_x-cue->x,target.candidate.target_y-cue->y};
                     reference_size={box.right-box.left,box.bottom-box.top};
                     diagnostics_.cue_reason="person_cue_reference_recorded";

@@ -20,6 +20,7 @@ struct SelectionDiagnostics {
     const char* outcome="not_evaluated";
     const char* cue_reason="not_attempted";
     float cue_best_score=-1, cue_threshold=0, cue_direct_age_ms=-1, cue_age_ms=-1;
+    float person_localization_weight=0, cue_localization_weight=0;
     std::array<DetectionDecision,8> boxes{};
 };
 struct IdentityDiagnostics {

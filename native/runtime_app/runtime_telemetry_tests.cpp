@@ -300,6 +300,8 @@ void test_selection_decision_keeps_source_and_release_separate(const native_test
     v.vision.boxes[0].friendly=true;
     v.vision.cue_best_score=.625f;
     v.vision.cue_threshold=.75f;
+    v.vision.person_localization_weight=.975f;
+    v.vision.cue_localization_weight=.5f;
     v.identity.previous_id=3671; v.identity.resulting_id=0;
     v.identity.transition="released";
     v.identity.gap_reason="friendly_rejection";
@@ -316,6 +318,8 @@ void test_selection_decision_keeps_source_and_release_separate(const native_test
     REQUIRE(text.find("\"truncated\":true")!=std::string::npos);
     REQUIRE(text.find("\"raw_selector_generation\":780")!=std::string::npos);
     REQUIRE(text.find("\"cue_best_score\":0.625")!=std::string::npos);
+    REQUIRE(text.find("\"person_localization_weight\":0.975")!=std::string::npos);
+    REQUIRE(text.find("\"cue_localization_weight\":0.5")!=std::string::npos);
     REQUIRE(text.find("\"previous\":3671,\"current\":0")!=std::string::npos);
     REQUIRE(text.find("\"gap_reason\":\"source_expired\"")!=std::string::npos);
     REQUIRE(text.find("\"fresh_vision\":false")!=std::string::npos);

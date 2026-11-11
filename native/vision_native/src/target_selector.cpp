@@ -1,6 +1,7 @@
 #include "pipeline_contract/person_target_policy.h"
 #include "vision_native/target_selector.h"
 #include "vision_native/cue_aim_geometry.h"
+#include "vision_native/person_cue_evidence.h"
 
 #include "pipeline_contract/target_acquisition.h"
 
@@ -2236,9 +2237,20 @@ VisionResult VisionTargetSelector::select_impl(
         association_velocity_valid_=false;
     }
     diagnostics_.generation_after=selection_.generation();
+    if(result.has_target && result.has_selected_detection) {
+        const auto weights=weigh_person_cue({true,source_equals(result.target_source,"observed"),
+            true,result.target_confidence,false,false,0});
+        diagnostics_.person_localization_weight=weights.person;
+    }
     if (result.has_target && cue_identity_enabled_ && cue_identity_.fresh() &&
         cue_body_reference_ && cue_body_reference_->generation==selection_.generation()) {
-        result.motion_cue_id=cue_identity_.id();
+        const auto weights=weigh_person_cue({result.has_selected_detection,
+            source_equals(result.target_source,"observed"),true,result.target_confidence,
+            true,true,cue_identity_.active()->score});
+        diagnostics_.cue_localization_weight=weights.cue;
+        // Keep the paired correspondence for future occlusion, but do not let
+        // its pixels override the winning current person's motion evidence.
+        if(weights.owner==LocalizationOwner::Cue) result.motion_cue_id=cue_identity_.id();
         result.motion_cue_x=cue_identity_.active()->x;
         result.motion_cue_y=cue_identity_.active()->y;
     }

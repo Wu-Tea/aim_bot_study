@@ -30,13 +30,17 @@ void contracting_person_cannot_relearn_cue_offset(){
   Scene s(ratio);std::mt19937 rng(seed);const int x=280+int(rng()%50),y=175+int(rng()%30);
   s.next(x,y);s.body(x,y,1);const auto initial=s.run();require(initial.has_selected_detection,"complete seed");
   const float dx=initial.target_x-x,dy=initial.target_y-y;
+  float expected_dx=dx,expected_dy=dy;
   for(int tick=0;tick<duration;++tick){const int cx=x+int(8*std::sin(tick*.04)),cy=y+int(6*std::sin(tick*.05));
-   s.next(cx,cy);if(tick<25)s.body(cx,cy,std::max(.2f,1-(tick+1)*.04f),upper_body);
+   const float scale=upper_body ? std::max(.2f,.6f-tick*.02f) : std::max(.2f,1-(tick+1)*.04f);
+   s.next(cx,cy);if(tick<25)s.body(cx,cy,scale,upper_body);
    auto r=s.run();require(r.has_target,"current unique cue must preserve target through occlusion");
    require(r.target_y>cy+5.5f,"aim point must remain outside the marker");
-   require(std::abs(r.target_x-cx-dx)<.001f&&std::abs(r.target_y-cy-dy)<.001f,
-       "partial person must use calibrated displacement immediately, before detector disappearance");
-   require(!r.fire_authority,"partial geometry continued by cue is aim only");
+   if(!upper_body && tick<25 && scale>=.5f)require(r.has_selected_detection,"coherent full-body scale remains person owned");
+   if(r.has_selected_detection){require(!upper_body,"clear upper-body truncation cannot redefine anatomy");expected_dx=dx*scale;expected_dy=dy*scale;}
+   require(std::abs(r.target_x-cx-expected_dx)<.001f&&std::abs(r.target_y-cy-expected_dy)<.001f,
+       "clear truncation preserves the reliable offset; coherent scale updates it");
+   if(!r.has_selected_detection)require(!r.fire_authority,"cue-derived geometry is aim only");
   }
   s.next(x,y);s.body(x,y,1);require(s.run().has_selected_detection,"complete body returns immediately");
   // A complete body moving relative to its UI marker must refresh in either
@@ -46,12 +50,11 @@ void contracting_person_cannot_relearn_cue_offset(){
   s.next(x,y);const auto updated=s.run();
   require(updated.has_target&&std::abs(updated.target_y-y-(dy-5))<.001f,
       "complete body refreshes a smaller valid cue offset");
-  // ADS can first enlarge the body. The next contraction must compare with
-  // that measured pair, not the smaller initial pre-ADS calibration.
+  // Uniform complete-body scaling after ADS stays person-owned (Nov 9).
   s.next(x,y);s.body(x,y,1.1f);require(s.run().has_selected_detection,"larger complete body refreshes");
   for(int i=0;i<12;++i){s.next(x,y);if(i<8)s.body(x,y,1.05f);const auto held=s.run();
-   require(held.has_target&&std::abs(held.target_y-y-dy*1.1f)<.001f,
-       "post-ADS fragments cannot replace the latest measured offset");}
+   require(held.has_target&&std::abs(held.target_y-y-dy*1.05f)<.001f,
+       "post-ADS coherent body owns the latest measured offset");}
  }
 }
 void clipped_body_cannot_aim_at_cue(){
@@ -63,13 +66,15 @@ void clipped_body_cannot_aim_at_cue(){
 }
 void cue_recovery_keeps_anatomy_and_search_coordinates_separate(){
  Scene s;s.next(320,185);s.body(320,185,1);const auto initial=s.run();
- for(int i=1;i<=20;++i){s.next(320+i/4,185);s.body(320+i/4,185,std::max(.3f,1-i*.04f));s.run();}
+ float offset_x=initial.target_x-320,offset_y=initial.target_y-185;
+ for(int i=1;i<=20;++i){s.next(320+i/4,185);s.body(320+i/4,185,std::max(.3f,1-i*.04f));const auto r=s.run();
+  if(r.has_selected_detection){offset_x=r.target_x-(320+i/4);offset_y=r.target_y-185;}}
  for(int i=0;i<6;++i){s.batch.captured_at_ns+=10000000;s.batch.detections.clear();std::fill(s.pixels.begin(),s.pixels.end(),0);
   require(!s.run().has_target,"a retained offset cannot actuate an empty frame");}
  s.next(328,186);const auto recovered=s.run();
  require(recovered.has_target&&!recovered.fire_authority,"recent cue must recover after a short complete gap");
- require(std::abs(recovered.target_x-328-(initial.target_x-320))<.001f&&
-     std::abs(recovered.target_y-186-(initial.target_y-185))<.001f,
+ require(std::abs(recovered.target_x-328-offset_x)<.001f&&
+     std::abs(recovered.target_y-186-offset_y)<.001f,
      "cue search translation must not subtract an anatomical hold from a fragment point");
 }
 void marker_geometry_rejects_zero_cold_offset(){
@@ -82,12 +87,12 @@ void marker_geometry_rejects_zero_cold_offset(){
 }
 #ifndef CUE_OFFSET_STANDALONE
 void cue_offset_survives_complete_controller_chain(){
- for(float ratio:{.25f,.35f})for(bool upper_body:{false,true})
+ for(float ratio:{.25f,.35f})
  for(unsigned seed:{9701u,10903u,21517u,30727u})for(int duration:{40,600}){
   Scene s(ratio);double now=1;std::mt19937 rng(seed);
   controller_native::NativeGamepadController controller(controller_native::incident_fixture::base_config(50,190),&now);
   const int x=280+int(rng()%70),y=180+int(rng()%30);std::uint64_t identity=0;
-  for(int tick=0;tick<duration;++tick){s.next(x,y);if(tick<25)s.body(x,y,tick<5?1:std::max(.2f,1-(tick-4)*.04f),upper_body);
+  for(int tick=0;tick<duration;++tick){s.next(x,y);if(tick<25)s.body(x,y,tick<5?1:std::max(.2f,.6f-(tick-5)*.02f),true);
    auto r=s.run();now=r.captured_at_ns*1e-9;controller.submit_vision_snapshot(runtime_app::adapt_vision_result(r));
    const auto output=controller.build_output(controller_native::incident_fixture::ads_input());const auto& plan=controller.last_target_plan();
    if(tick==0)identity=plan.target_id;

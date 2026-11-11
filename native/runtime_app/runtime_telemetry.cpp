@@ -624,6 +624,8 @@ void RuntimeTelemetry::serialize(const TelemetryRecord& record) {
             << ",\"admitted\":" << d.admitted << ",\"selected_index\":" << d.selected_index
             << ",\"cue_reason\":\"" << d.cue_reason << '"'
             << ",\"cue_best_score\":" << d.cue_best_score << ",\"cue_threshold\":" << d.cue_threshold
+            << ",\"person_localization_weight\":" << d.person_localization_weight
+            << ",\"cue_localization_weight\":" << d.cue_localization_weight
             << ",\"cue_direct_age_ms\":" << d.cue_direct_age_ms << ",\"cue_age_ms\":" << d.cue_age_ms
             << ",\"boxes\":[";
         for (std::size_t index=0; index<std::min<std::size_t>(d.count,d.boxes.size()); ++index) {

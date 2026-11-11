@@ -508,10 +508,8 @@ void register_cue_identity_tests(native_test::Registry& registry) {
         for(int duration:{120,1200}) {
             std::mt19937 rng(seed);auto s=selector();Scene f;
             const float phase=(rng()%1000)*.01f;
-            // November 6: box scale alone is not a completeness oracle. A
-            // shrinking box now retains the reliable body reference, even
-            // when both dimensions shrink. Growing extent can update it.
-            float largest_scale=0;
+            // November 9: coherent fresh person geometry has priority;
+            // uniform scaling is not sufficient evidence of occlusion.
             const bool proportional_gap=duration==1200;
             for(int i=0;i<duration;++i) {
                 f.clear();const int x=300+int(18*std::sin(i*.05+phase)),y=210+int(12*std::cos(i*.03));
@@ -520,24 +518,23 @@ void register_cue_identity_tests(native_test::Registry& registry) {
                 f.cue(x,y);f.person(x,y,.95f);auto& d=f.batch.detections.back();
                 d.x1=x-25*scale;d.x2=x+25*scale;d.y1=y+gap;d.y2=d.y1+120*scale;
                 auto r=f.run(s);
-                const bool expanded=scale>largest_scale+.0001f;
-                largest_scale=std::max(largest_scale,scale);
-                const float reference_gap=proportional_gap ? 12*largest_scale : 12.f;
-                require(r.has_target && std::abs(r.target_y-(y+reference_gap+24*largest_scale))<.001f,
-                    "shrinking boxes must translate the reliable body point with the cue");
-                if(expanded)require(r.has_selected_detection,"growing complete extent updates immediately");
-                if(scale<largest_scale-.0001f)require(!r.has_selected_detection&&!r.fire_authority,
-                    "ambiguous contraction uses aim-only body-reference continuation");
+                require(r.has_selected_detection && std::abs(r.target_y-(y+gap+24*scale))<.001f,
+                    "fresh coherent scale must update body anatomy immediately");
             }
             s.reset();f.clear();f.cue(320,210);f.person(320,210);const auto ref=f.run(s);
             // One-pixel contractions must not repeatedly retrain the shape model.
-            // The live output must keep that reference from the first pixel.
+            // Only explicit truncation takes cue authority. Keep the latest
+            // credible body reference once that change in shape is clear.
+            float expected_point=ref.target_y;
             for(int h=119;h>=24;--h) {
                 f.clear();f.cue(320,210);f.person(320,210,.95f);
                 f.batch.detections.back().y2=222+float(h);auto r=f.run(s);
+                if(h==119)require(r.has_selected_detection,"one-pixel edge variation is not certain occlusion");
+                if(h<=90)require(!r.has_selected_detection,"clear vertical truncation must use cue continuation");
+                if(r.has_selected_detection)expected_point=222+.2f*h;
                 require(r.has_target && r.selector_target_generation==ref.selector_target_generation &&
-                    std::abs(r.target_y-ref.target_y)<.001f,
-                    "gradual high-confidence truncation must retain the original body point");
+                    std::abs(r.target_y-expected_point)<.001f,
+                    "clear truncation must retain the latest credible body point");
             }
             f.clear();f.cue(320,210);f.person(320,210);auto r=f.run(s);
             require(r.has_selected_detection && std::abs(r.target_y-ref.target_y)<.001f,"recovery without delay");
@@ -602,7 +599,7 @@ void register_cue_identity_tests(native_test::Registry& registry) {
         configured.set_marker_palette(pipeline_contract::MarkerPalette::from_hex("FF0000","00FF00"));
         f.person(300,220);
         const auto paired=f.run(configured);
-        require(paired.has_target && paired.motion_cue_id,"configured palette must pair cue with person");
+        require(paired.has_target && paired.enemy_cue_current,"configured palette must pair cue with person");
         f.batch.detections.clear();f.batch.captured_at_ns+=10'000'000;
         const auto held=f.run(configured);
         require(held.has_target && !held.has_selected_detection && !held.fire_authority,"configured cue must sustain same body reference");
@@ -628,7 +625,7 @@ void register_cue_identity_tests(native_test::Registry& registry) {
     });
     registry.add_case("BaseVisionSelection","cue_regions_follow_active_target_into_lower_frame",[] {
         auto s=selector();Scene f;f.cue(320,220);f.person(320,220);auto r=f.run(s);
-        require(r.has_target && r.motion_cue_id,"seed cue/body reference");
+        require(r.has_target && r.enemy_cue_current,"seed cue/body reference");
         const auto generation=r.selector_target_generation;
         for(int y=225;y<=420;y+=5){f.clear();f.cue(320,y);r=f.run(s);
             require(r.has_target && r.enemy_cue_current && r.selector_target_generation==generation,
@@ -638,21 +635,24 @@ void register_cue_identity_tests(native_test::Registry& registry) {
     registry.add_case("BaseVisionSelection","sparse_cue_seed_rows_preserve_small_markers",sparse_cue_seed_rows_preserve_small_markers);
     registry.add_case("BaseVisionSelection","motion_cue_identity_survives_person_dropout",[] {
         auto s=selector();Scene f;f.cue(320,180);f.person(320,180);
-        auto r=f.run(s);const auto id=r.motion_cue_id;
-        require(r.has_target && id,"paired selector must publish a motion cue");
+        auto r=f.run(s);
+        require(r.has_target && !r.motion_cue_id,"fresh person owns motion while cue pairing is retained");
+        f.clear();f.cue(320,180);r=f.run(s);const auto id=r.motion_cue_id;
+        require(id!=0,"cue supplies motion during person dropout");
         for(int i=1;i<=30;++i) {
             f.clear();f.cue(320+i,180-i/2);
             if(i%3)f.person(320+i,180-i/2);
             r=f.run(s);
-            require(r.has_target && r.motion_cue_id==id && std::abs(r.motion_cue_x-(320+i))<.01f,
-                "person availability cannot replace current marker correspondence");
+            require(r.has_target && r.motion_cue_id==(i%3?0:id) && std::abs(r.motion_cue_x-(320+i))<.01f,
+                "cue correspondence persists, with motion authority only during person dropout");
             r.frame_updated=true;
             const auto snapshot=runtime_app::adapt_vision_result(r);
-            require(snapshot.motion_cue_id==id && snapshot.motion_cue_px.x==r.motion_cue_x,
+            require(snapshot.motion_cue_id==r.motion_cue_id && snapshot.motion_cue_px.x==r.motion_cue_x,
                 "adapter must preserve selector marker identity and coordinate");
         }
         f.clear();r=f.run(s);require(!r.motion_cue_id,"missing marker cannot publish stale motion evidence");
         s.reset();f.clear();f.cue(340,180);f.person(340,180);r=f.run(s);
+        f.clear();f.cue(340,180);r=f.run(s);
         require(r.motion_cue_id && r.motion_cue_id!=id,"reset cannot join different marker tracks");
     });
     registry.add_case("BaseBodyLock","cue_motion_is_independent_of_person_geometry",[] {
