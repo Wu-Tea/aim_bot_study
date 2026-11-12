@@ -1,5 +1,6 @@
 #pragma once
 #include "pipeline_contract/assist_activation.h"
+#include "pipeline_contract/person_target_policy.h"
 
 #include "vision_native/dxgi_capture.h"
 #include "vision_native/resize_contract.h"
@@ -21,6 +22,10 @@ class ColorReadbackBuffer;
 
 class VisionEngine {
 public:
+    // Decode evidence for every selector consumer. Pickup/tracking admission
+    // remains owned by PersonTargetPolicy; decode must not erase weak matches.
+    static constexpr float selector_decode_confidence_floor =
+        pipeline_contract::PersonTargetPolicy::weak_confidence;
     VisionEngine(
         int width,
         int height,

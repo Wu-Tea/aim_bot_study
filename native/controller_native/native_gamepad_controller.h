@@ -176,6 +176,8 @@ public:
     // floating-point for the explicit in-process simulation facade).
     void observe_delivered_output(const GamepadOutputState& output,
         bool delivered, double submitted_at_seconds);
+    void observe_delivered_output(const GamepadOutputState& output,
+        bool delivered, double submitted_at_seconds, bool manual_passthrough);
     // Compatibility facade for replay and focused controller tests. It uses
     // the same ControlFrame -> OutputComposer path as RuntimeLoop.
     GamepadOutputState build_output_from_sampled_input();

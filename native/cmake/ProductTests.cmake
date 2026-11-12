@@ -57,6 +57,7 @@ add_executable(cod_native_base_tests
     controller_native/sdl_gamepad_reader_tests.cpp
     controller_native/sdl_gamepad_reader.cpp
     runtime_app/vision_service_tests.cpp
+    runtime_app/pulse_regression_tests.cpp
     runtime_app/vision_service.cpp
     runtime_app/runtime_timing_tests.cpp
     runtime_app/runtime_timing.cpp

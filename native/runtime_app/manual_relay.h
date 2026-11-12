@@ -5,6 +5,7 @@
 #include "runtime_timing.h"
 
 #include <atomic>
+#include <array>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -38,6 +39,28 @@ public:
         std::uint64_t dequeued_ns = 0, device_begin_ns = 0, device_end_ns = 0;
         bool request_accepted = false, input_current = false, visual_fresh = false;
     };
+    struct Delivery {
+        controller_native::VirtualGamepadUpdateResult output;
+        bool manual = false;
+    };
+    struct Deliveries {
+        std::array<Delivery, 64> values;
+        std::size_t count = 0;
+        bool overflow = false;
+    };
+    // The device owner reports every write, including fallback passthrough.
+    // A rejected proposal is not a failed device write. Overflow is genuinely
+    // unknown camera work and is the only journal condition that loses history.
+    Deliveries take_deliveries() {
+        Deliveries result;
+        std::lock_guard<std::mutex> lock(mutex_);
+        result.count = deliveries_.count;
+        result.overflow = deliveries_.overflow;
+        std::copy_n(deliveries_.values.begin(), result.count, result.values.begin());
+        deliveries_.count = 0;
+        deliveries_.overflow = false;
+        return result;
+    }
     using Reader = std::function<controller_native::PhysicalGamepadState()>;
     using Writer = std::function<controller_native::VirtualGamepadUpdateResult(
         const controller_native::GamepadOutputState&)>;
@@ -91,6 +114,16 @@ public:
         return completed_id_ == id ? receipt_ : Receipt{};
     }
 private:
+    void record_delivery(const controller_native::VirtualGamepadUpdateResult& output, bool manual) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (deliveries_.count == deliveries_.values.size()) {
+            // No allocations or waiting for the algorithm. Restart a bounded
+            // suffix and make the lost interval explicit to its consumer.
+            deliveries_.count = 0;
+            deliveries_.overflow = true;
+        }
+        deliveries_.values[deliveries_.count++] = {output, manual};
+    }
     struct Pending {
         controller_native::GamepadOutputState output;
         std::uint64_t sample_sequence, id;
@@ -106,7 +139,7 @@ private:
             pipeline_contract::EventSequence::from(sample.sequence));
         if (composer.compose(frame) != controller_native::OutputComposeStatus::Ok)
             throw std::runtime_error("manual relay input is invalid");
-        (void)write_(*composer.finalized_output());
+        record_delivery(write_(*composer.finalized_output()), true);
         continuity_broken_ = true;
         discontinuity_sequence_.fetch_add(1, std::memory_order_release);
     }
@@ -183,6 +216,7 @@ private:
                     if (receipt.request_accepted) {
                         if (trace_timing_) receipt.device_begin_ns = steady_time_point_ns(Clock::now());
                         receipt.output = write_(request->output);
+                        record_delivery(receipt.output, false);
                         if (trace_timing_) receipt.device_end_ns = steady_time_point_ns(Clock::now());
                         last_delivery = Clock::now();
                         active_visual_deadline = request->visual_deadline_seconds;
@@ -241,6 +275,7 @@ private:
     Sample sample_;
     std::optional<Pending> pending_;
     Receipt receipt_;
+    Deliveries deliveries_;
     std::uint64_t request_id_ = 0, completed_id_ = 0;
     bool continuity_broken_ = false;
     std::exception_ptr failure_;

@@ -23,7 +23,6 @@ namespace {
 
 constexpr const char* kDefaultEnginePath =
     "models/candidates/body_union_manual_core_x2_neg_e6_480x416.engine";
-constexpr float kSelectorDecodeConfidenceFloor = 0.40f;
 
 uint64_t now_ns() {
     return static_cast<uint64_t>(
@@ -318,7 +317,7 @@ VisionResult VisionEngine::poll_once() {
             viewport_top,
             viewport_width,
             viewport_height,
-            kSelectorDecodeConfidenceFloor);
+            selector_decode_confidence_floor);
         result.inference_wall_ms = ns_to_ms(now_ns() - inference_started_ns);
         for (Detection& detection : batch.detections) {
             detection.x1 += static_cast<float>(viewport_left);

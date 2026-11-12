@@ -244,7 +244,7 @@ void RuntimeLoop::record_tick_diagnostics(
         decision.timestamps.output_sent_ns=steady_time_point_ns(vigem_update_finished);
         decision.selection_decision.identity=identity;
         decision.selection_decision.raw_selector_generation=latest_vision_result_.selector_target_generation;
-        decision.selection_decision.relay_discontinuity_sequence=last_relay_discontinuity_;
+        decision.selection_decision.relay_discontinuity_sequence=manual_relay_->discontinuity_sequence();
         decision.selection_decision.fresh_vision=fresh_vision;
         decision.selection_decision.vision_has_target=latest_vision_result_.has_target;
         decision.selection_decision.output_delivered=output_result.delivered;

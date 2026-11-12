@@ -90,7 +90,6 @@ private:
     ViewportController viewport_controller_;
     std::unique_ptr<controller_native::VirtualGamepad> virtual_gamepad_;
     std::unique_ptr<ManualRelay> manual_relay_;
-    std::uint64_t last_relay_discontinuity_ = 0;
     std::uint64_t last_input_scope_revision_ = 0;
     PersonDetectionGesture person_detection_gesture_;
     std::unique_ptr<LivePipelineTrace> live_trace_;

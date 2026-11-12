@@ -1,6 +1,7 @@
 #include "runtime_reload_policy.h"
 #include "vision_engine_service_poller.h"
 #include "runtime_loop.h"
+#include "relay_delivery_feedback.h"
 #include "selection_execution_feedback.h"
 #include "live_pipeline_trace.h"
 #include "async_console.h"
@@ -548,6 +549,7 @@ void RuntimeLoop::submit_vision_result(const vision_native::VisionResult& result
 }
 
 void RuntimeLoop::run_once(const ManualRelay::Sample& input_sample) {
+    apply_relay_deliveries(controller_, manual_relay_->take_deliveries());
     std::optional<LiveTraceRecord> trace;
     if (live_trace_) {
         trace.emplace();
@@ -580,11 +582,6 @@ void RuntimeLoop::run_once(const ManualRelay::Sample& input_sample) {
             std::chrono::steady_clock::now());
     }
     last_input_scope_revision_ = input_sample.scope_revision;
-    const auto discontinuity = manual_relay_->discontinuity_sequence();
-    if (discontinuity != last_relay_discontinuity_) {
-        controller_.invalidate_delivery_history();
-        last_relay_discontinuity_ = discontinuity;
-    }
     apply_pending_config();
     const auto tick_started = std::chrono::steady_clock::now();
     const controller_native::PhysicalGamepadState physical = input_sample.physical;
@@ -724,16 +721,7 @@ void RuntimeLoop::run_once(const ManualRelay::Sample& input_sample) {
                       << " error=0x" << std::hex << output_result.error_code << std::dec << '\n';
         }
     }
-    auto delivered_output = output;
-    delivered_output.right_x = output_result.delivered_right_x;
-    delivered_output.right_y = output_result.delivered_right_y;
-    if (output_result.reconnect_attempted || receipt.continuity_broken) {
-        // Recreating the device publishes a neutral report before this report.
-        // Even a successful same-tick reconnect breaks camera-work continuity.
-        controller_.invalidate_delivery_history();
-    }
-    controller_.observe_delivered_output(delivered_output,
-        output_result.delivered, output_result.submitted_at_seconds);
+    apply_relay_deliveries(controller_, manual_relay_->take_deliveries());
     const auto vigem_update_finished = std::chrono::steady_clock::now();
     user_aim_intent.execution=selection_execution_feedback(controller_.last_target_plan(),
         controller_.last_output_components(), output_result.delivered && receipt.request_accepted &&

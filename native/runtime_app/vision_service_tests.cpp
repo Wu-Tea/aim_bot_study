@@ -3,6 +3,7 @@
 #include "live_pipeline_trace.h"
 #include "async_console.h"
 #include "manual_relay.h"
+#include "relay_delivery_feedback.h"
 #include "controller_native/incident_fixture_support.h"
 #include "vision_controller_adapter.h"
 #include "test_support/native_test_registry.h"
@@ -1156,15 +1157,12 @@ void register_vision_service_tests(native_test::Registry& registry) {
         incident_fixture::TargetSpec target;
         target.observation_id = target.selector_generation = 1;
         target.has_enemy_cue = true;
-        std::uint64_t after = 0, continuity = 0;
+        std::uint64_t after = 0;
         unsigned accepted = 0, rejected = 0;
         for (unsigned i = 1; i <= 240; ++i) {
             const auto sample = relay.wait_next(after);
             after = sample.sequence;
-            if (relay.discontinuity_sequence() != continuity) {
-                controller.invalidate_delivery_history();
-                continuity = relay.discontinuity_sequence();
-            }
+            runtime_app::apply_relay_deliveries(controller, relay.take_deliveries());
             now = std::chrono::duration<double>(sample.read_at.time_since_epoch()).count();
             if (i % 5 == 1) controller.submit_vision_snapshot(
                 incident_fixture::observed_snapshot(target, i, now, 20.f + 5.f * std::sin(float(i) * .02f), 0));
@@ -1179,8 +1177,7 @@ void register_vision_service_tests(native_test::Registry& registry) {
             controller.observe_composed_output(output);
             const auto receipt = relay.submit(output, sample,
                 expired ? 0 : controller.visual_output_deadline_seconds(40), {});
-            if (receipt.continuity_broken) controller.invalidate_delivery_history();
-            controller.observe_delivered_output(output, receipt.output.delivered, receipt.output.submitted_at_seconds);
+            runtime_app::apply_relay_deliveries(controller, relay.take_deliveries());
             if (receipt.output.delivered) {
                 ++accepted;
                 REQUIRE(receipt.output.delivered_right_x == output.right_x);

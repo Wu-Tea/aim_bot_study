@@ -1532,8 +1532,13 @@ void NativeGamepadController::invalidate_delivery_history() noexcept {
 }
 
 void NativeGamepadController::observe_delivered_output(
+    const GamepadOutputState& output, bool delivered, double submitted_at_seconds) {
+    observe_delivered_output(output, delivered, submitted_at_seconds, false);
+}
+
+void NativeGamepadController::observe_delivered_output(
     const GamepadOutputState& output,
-    bool delivered, double submitted_at_seconds) {
+    bool delivered, double submitted_at_seconds, bool manual_passthrough) {
     if (!delivered || !std::isfinite(submitted_at_seconds) ||
         !std::isfinite(output.right_x) || !std::isfinite(output.right_y)) {
         // No reliable camera-work interval may cross a failed publication.
@@ -1548,6 +1553,13 @@ void NativeGamepadController::observe_delivered_output(
     // quantization in the tracking residual; weapon kick is not measured here.
     const auto camera_response = forward_aim_response_curve(
         delivered_stick, controller_response_curve(config_));
+    if (manual_passthrough) {
+        // Relay passthrough contains no controller recoil contribution. Its
+        // actual camera work is known even when the AI request was rejected.
+        record_aim_response_command(submitted_at_seconds,
+            camera_response, camera_response, true, false);
+        return;
+    }
     pipeline_contract::Vec2f recoil_response{};
     const auto& recoil = last_output_components_.recoil_stick;
     if (recoil.x != 0.f || recoil.y != 0.f) {
