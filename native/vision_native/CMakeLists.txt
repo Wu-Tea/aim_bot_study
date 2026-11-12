@@ -8,6 +8,7 @@ add_library(vision_native_core STATIC
     src/preprocess.cu
     src/resize_contract.cpp
     src/target_selector.cpp
+    src/target_decision_policy.cpp
     src/cue_identity.cpp
     src/cue_acquisition_policy.cpp
     src/target_selector_fusion.cpp

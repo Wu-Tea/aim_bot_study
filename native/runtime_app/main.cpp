@@ -167,6 +167,7 @@ void dump_effective_config(const controller_native::RuntimeConfig& config, std::
     line("runtime.vision.require_isotropic_resize", config.vision.require_isotropic_resize);
     line("runtime.vision.friendly_filter_enabled", config.vision.friendly_filter_enabled);
     line("runtime.vision.enemy_marker_color", config.vision.enemy_marker_color);
+    line("runtime.vision.enemy_cue_enabled", config.vision.enemy_cue_enabled);
     line("runtime.vision.friendly_marker_color", config.vision.friendly_marker_color);
     line("runtime.vision.target_height_ratio", config.vision.target_height_ratio);
     line("runtime.vision.cue_pickup_offset_y_px", config.vision.cue_pickup_offset_y_px);

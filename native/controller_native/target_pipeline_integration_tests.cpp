@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <string>
 
@@ -840,6 +841,106 @@ void test_cue_continuation_is_same_generation_aim_only_evidence() {
             "wrong-generation cue retained the prior target");
 }
 
+void test_current_cue_recovers_after_controller_source_expiry() {
+    // Recorded Nov 12: selector generation 953 survived a cue gap, while the
+    // controller's 40 ms source deadline expired just before its return.
+    for (unsigned seed : {121126u, 52837u, 104729u, 731u})
+    for (int duration : {40, 600})
+    for (int gap_ms : {45, 65, 120}) for (bool settled : {false, true}) {
+        std::mt19937 rng(seed);
+        double now = 50.;
+        auto config = current_config();
+        config.tracker.max_observation_age_ms = 40;
+        config.ai_aim.normalized_assist_parameters = true;
+        config.ai_aim.ads_completion_fresh_frames = settled ? 1 : 1000;
+        NativeGamepadController controller(config, &now);
+        std::uint64_t frame = 0;
+        for (int tick = 0; tick < 20; ++tick) {
+            now += .005;
+            controller.submit_vision_snapshot(observed_snapshot(++frame, now, 0, 0, frame, 953));
+            (void)controller.build_output(physical_input());
+        }
+        const auto acquisition = controller.last_target_plan().target_acquisition_id;
+        for (int tick = 0; tick < gap_ms; ++tick) {
+            now += .001;
+            if (tick % 5 == 0) {
+                auto miss = empty_snapshot(++frame, now);
+                miss.selector_target_generation = 953;
+                controller.submit_vision_snapshot(miss);
+            }
+            (void)controller.build_output(physical_input());
+        }
+        require(controller.last_target_plan().target_id == 0, "source expiry must still stop stale assistance");
+        now += .005;
+        controller.submit_vision_snapshot(cue_snapshot(++frame, now, 18, -8, 953));
+        (void)controller.build_output(physical_input());
+        const auto recovered = controller.last_target_plan();
+        require(recovered.target_id && recovered.cue_continuation && recovered.aim_authority > 0,
+            "fresh selector-owned cue must recover aim after controller source expiry");
+        require(!recovered.fire_authority && recovered.source_observation_id == 0,
+            "recovery cannot invent a person or fire authority");
+        require(recovered.target_acquisition_id == acquisition &&
+                recovered.mode == pipeline_contract::ControlMode::BodyLockFollow,
+            "source recovery cannot mint another ADS snap");
+        float neutral_work = 0;
+        for (int tick = 0; tick < duration; ++tick) {
+            now += .005;
+            const float dx = 15+float(rng()%8), dy = -8-float(rng()%4);
+            controller.submit_vision_snapshot(cue_snapshot(++frame, now, dx, dy, 953));
+            const int phase = tick%40;
+            const float manual_x = phase<10 ? 0.f : phase<20 ? .45f : phase<30 ? -.45f : 0.f;
+            const float manual_y = phase<10 ? 0.f : phase<20 ? -.55f : phase<30 ? .55f : 0.f;
+            const auto out = controller.build_output(physical_input(manual_x,manual_y));
+            const auto& plan = controller.last_target_plan();
+            require(plan.target_id && plan.aim_authority>0 && plan.cue_continuation,
+                "current cue cannot lose assistance after recovery");
+            require_near(plan.source_aim_px.x,320+dx,.001f,"manual correction changed source anatomy X");
+            require_near(plan.source_aim_px.y,256+dy,.001f,"manual correction changed source anatomy Y");
+            if(manual_x) require(out.right_x*manual_x >= manual_x*manual_x-1e-5f,
+                "cue hold resisted deliberate X correction or reversal");
+            if(manual_y) require(out.right_y*manual_y >= manual_y*manual_y-1e-5f,
+                "cue hold resisted deliberate Y correction or reversal");
+            if(!manual_x) neutral_work += std::abs(out.right_x);
+            require_finite_unit_output(out,"recovered cue manual cooperation");
+            controller.observe_delivered_output(out,true,now);
+        }
+        require(neutral_work>.01f,"uncertain geometry must not disable attraction at neutral input");
+    }
+}
+
+void test_cue_recovery_preserves_source_and_manual_boundaries() {
+    for (int variant=0;variant<9;++variant) {
+        double now=70.;auto config=current_config();
+        config.tracker.max_observation_age_ms=40;
+        config.ai_aim.normalized_assist_parameters=true;
+        NativeGamepadController c(config,&now);
+        c.submit_vision_snapshot(observed_snapshot(1,now,20,0,1,953));
+        c.build_output(physical_input());
+        for(int tick=1;tick<=60;++tick) {
+            now+=.001;
+            auto miss=empty_snapshot(tick+1,now);miss.selector_target_generation=953;
+            c.submit_vision_snapshot(miss);c.build_output(physical_input());
+        }
+        require(!c.last_target_plan().target_id,"fixture must expire old control ownership");
+        now+=.005;
+        if(variant==7)c.reset();
+        if(variant==8) {
+            c.submit_vision_snapshot(observed_snapshot(100,now,-20,0,100,954,true));
+            c.build_output(physical_input());now+=.005;
+        }
+        auto cue=cue_snapshot(101,now,variant==4?300.f:18.f,-8,variant==1?954:953);
+        if(variant==2)cue.selector_target_changed=true;
+        if(variant==3){cue.capture_time_seconds=now-.05;cue.state.observed_at_seconds=now-.05;}
+        if(variant==5){cue.enemy_cue_current=false;cue.state.enemy_cue_current=false;}
+        c.submit_vision_snapshot(cue);
+        const auto out=c.build_output(physical_input(.45f,-.55f,variant!=6));
+        if(variant==0)require(c.last_target_plan().cue_continuation,"valid current cue must recover");
+        else require(!c.last_target_plan().cue_continuation,"invalid or replaced cue must not regain old ownership");
+        require(out.right_x>=.45f-1e-5f&&out.right_y<=-.55f+1e-5f,
+            "recovery boundary must preserve deliberate manual direction");
+    }
+}
+
 
 void test_cue_continuation_ignores_unselected_detection_clutter() {
     for (unsigned clutter : {1u, 3u, 40u}) {
@@ -1182,6 +1283,27 @@ void test_production_recoil_never_opens_retired_profile_paths() {
 
 void register_target_pipeline_integration_tests(
     native_test::Registry& registry) {
+    registry.add_case("BaseEndToEnd", "carried_bodylock_bounded_brake", [] {
+        controller_native::AssistControlStateMachineConfig config;
+        config.use_gamepad_intent_for_arbitration = true;
+        controller_native::AssistControlStateMachine machine(config);
+        controller_native::AssistControlStateMachineInput in;
+        in.activation = pipeline_contract::AssistActivation::Engaged;
+        in.target_authoritative = in.fresh_observation = true;
+        in.target_id = in.selector_target_generation = 1;
+        in.mode = pipeline_contract::ControlMode::BodyLockFollow;
+        in.visual_authority = 1;
+        in.manual_stick = in.filtered_manual_stick = {.6f, 0};
+        in.manual_axis_activity = {1, 0};
+        in.carried_acquisition_x = true;
+        in.ai_stick = {-.2f, 0};
+        in.target_error_px = {4, 0};
+        (void)machine.update(in);
+        in.target_error_px = {-4, 0};
+        const auto out = machine.update(in);
+        require(out.stick.x > 0 && out.stick.x < .6f && out.stick.x >= .39f-1e-6f,
+            "carried overshoot must allow bounded braking without reversing strong manual");
+    });
     registry.add_case("BaseEndToEnd", "selected_person_survives_candidate_capacity", [] {
         const auto capacity = pipeline_contract::kMaxVisionCandidates;
         for (bool held : {false,true})
@@ -1244,6 +1366,8 @@ void register_target_pipeline_integration_tests(
     registry.add_case("BaseEndToEnd", "fresh_no_target_removes_authority", test_fresh_no_target_removes_authority_immediately);
     registry.add_case("BaseEndToEnd", "non_cue_without_candidates_fails_closed", test_non_cue_target_without_candidates_fails_closed);
     registry.add_case("BaseEndToEnd", "cue_continuation_is_same_generation_aim_only", test_cue_continuation_is_same_generation_aim_only_evidence);
+    registry.add_case("BaseEndToEnd", "current_cue_recovers_after_source_expiry", test_current_cue_recovers_after_controller_source_expiry);
+    registry.add_case("BaseEndToEnd", "cue_recovery_source_manual_boundaries", test_cue_recovery_preserves_source_and_manual_boundaries);
     registry.add_case("BaseEndToEnd", "unpaired_cue_acquisition_and_person_transition", test_unpaired_cue_acquisition_and_person_transition);
     registry.add_case("BaseEndToEnd", "cue_ignores_unselected_clutter", test_cue_continuation_ignores_unselected_detection_clutter);
     registry.add_case("BaseEndToEnd", "cue_clutter_preserves_boundaries", test_cue_clutter_does_not_bypass_identity_or_freshness);

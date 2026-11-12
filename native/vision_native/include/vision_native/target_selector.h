@@ -4,6 +4,7 @@
 #include "vision_native/types.h"
 #include "vision_native/cue_identity.h"
 #include "vision_native/selection_state_machine.h"
+#include "vision_native/target_decision_policy.h"
 
 #include <cstdint>
 #include <array>
@@ -50,6 +51,8 @@ public:
     // Set before the worker starts. COD dev uses independent person acquisition
     // plus cue/body association and same-identity cue motion continuation.
     void set_cue_identity_enabled(bool enabled) { reset(); cue_identity_enabled_ = enabled; }
+    // Independent of the selection implementation and friendly filtering.
+    void set_enemy_cue_enabled(bool enabled) { reset(); enemy_cue_enabled_ = enabled; }
     void set_cue_pickup_offset_y(float pixels);
     // Vision worker only, between frames. Does not create a new identity.
     void set_detection_policy(bool friendly, float height, float wide_height);
@@ -65,40 +68,9 @@ public:
     bool wants_color_frame() const;
     std::optional<FrameRegion> required_color_region(const DetectionBatch& batch) const;
 
-    struct Rect {
-        float left = 0.0f;
-        float top = 0.0f;
-        float right = 0.0f;
-        float bottom = 0.0f;
-    };
-
-    struct Candidate {
-        bool has_source_detection = false;
-        std::uint32_t source_detection_index = 0;
-        float target_x = 0.0f;
-        float target_y = 0.0f;
-        float conf = 0.0f;
-        float color_bonus = 0.0f;
-        bool has_cue = false;
-        float cue_x = 0.0f;
-        float cue_y = 0.0f;
-        float cue_score = 0.0f;
-        Rect body_box;
-        Rect aim_region;
-        Rect fire_zone;
-        bool has_body_geometry = true;
-        const char* source = "observed";
-    };
-
-    struct ScoredCandidate {
-        Candidate candidate;
-        float score = 0.0f;
-        bool has_tracking_distance = false;
-        float tracking_distance = 0.0f;
-        bool intent_applied = false;
-        const char* intent_decision = "none";
-        float intent_score = 0.0f;
-    };
+    using Rect = TargetRect;
+    using Candidate = TargetCandidate;
+    using ScoredCandidate = ScoredTargetCandidate;
 
     struct TargetState {
         Candidate candidate;
@@ -112,6 +84,7 @@ private:
     VisionResult select_cue_identity(const DetectionBatch& batch, const ColorFrameView* frame,
         const pipeline_contract::UserAimIntent* intent);
     bool cue_identity_enabled_ = false;
+    bool enemy_cue_enabled_ = true;
     CueDetector cue_detector_;
     mutable CueDetector friendly_boundary_detector_;
     std::vector<CueSearchRegion> cue_search_regions_;
@@ -206,16 +179,13 @@ private:
     std::optional<TargetState> select_weak_association(const DetectionBatch& batch) const;
 
     float crosshair_distance(float x, float y) const;
-    float crosshair_region_distance(const Candidate& candidate) const;
     bool candidate_within_pickup_envelope(const Candidate& candidate) const;
     std::optional<float> tracking_distance(
         float x,
         float y,
         const std::optional<std::pair<float, float>>& last_target_center) const;
     float tracking_bonus_for_distance(const std::optional<float>& tracking_distance) const;
-    bool prefer_candidate(
-        const std::optional<ScoredCandidate>& current,
-        const ScoredCandidate& challenger) const;
+    TargetDecisionContext decision_context(const pipeline_contract::UserAimIntent* intent) const;
     ScoredCandidate score_candidate(
         const Candidate& candidate,
         const std::optional<std::pair<float, float>>& last_target_center,
@@ -235,17 +205,18 @@ private:
         const TargetState& target,
         bool allow_single_frame_pickup);
 
-    std::optional<TargetState> select_single_candidate(
-        const Candidate& candidate,
-        const pipeline_contract::UserAimIntent* intent) const;
-    std::pair<std::optional<TargetState>, std::optional<TargetState>> select_multi_candidate(
+    std::optional<TargetState> admit_cue_candidate(
+        const Candidate& candidate, const pipeline_contract::UserAimIntent* intent) const;
+    struct CandidateSelection {
+        std::optional<TargetState> first, second;
+        bool single_eligible_candidate = false;
+    };
+    CandidateSelection select_candidate_targets(
         const std::vector<Candidate>& candidates,
         const std::optional<std::pair<float, float>>& last_target_center,
-        const pipeline_contract::UserAimIntent* intent) const;
-    std::pair<std::optional<TargetState>, std::optional<TargetState>> select_candidate_targets(
-        const std::vector<Candidate>& candidates,
-        const std::optional<std::pair<float, float>>& last_target_center,
-        const pipeline_contract::UserAimIntent* intent) const;
+        const pipeline_contract::UserAimIntent* intent,
+        const DetectionBatch& batch) const;
+    void attach_selection_candidates(VisionResult& result, std::vector<Detection> detections) const;
 
     std::optional<TargetState> resolve_active_target_transition(
         const TargetState& chosen_target,

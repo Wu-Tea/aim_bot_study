@@ -23,7 +23,6 @@ constexpr float kFireShrinkTop = 0.05f;
 constexpr float kFireShrinkBottom = 0.15f;
 constexpr float kCrouchedHeightRatio = 0.24f;
 constexpr float kConfidenceScoreScale = 400.0f;
-constexpr float kTrackingSwitchMargin = 80.0f;
 constexpr float kDistanceScoreScale = 800.0f;
 constexpr float kTargetHeightScoreScale = 800.0f;
 constexpr float kTrackingRadiusRatio = 120.0f / 640.0f;
@@ -39,7 +38,6 @@ constexpr float kPickupConfidenceThreshold = pipeline_contract::PersonTargetPoli
 constexpr float kTrackingConfidenceThreshold = pipeline_contract::PersonTargetPolicy::tracking_confidence;
 constexpr float kWeakAssociationConfidenceThreshold = pipeline_contract::PersonTargetPolicy::weak_confidence;
 constexpr float kTrackingBonus = 2000.0f;
-constexpr float kMinScoreThreshold = -50000.0f;
 constexpr float kMaxColorBonus = 10000.0f;
 constexpr float kEnemyMaskMinRatio = 0.03f;
 constexpr float kEnemyMaskMaxRatio = 0.45f;
@@ -68,10 +66,7 @@ constexpr float kCueMaxReconstructedTargetResidualPx = 36.0f;
 constexpr float kCueOffsetSmoothingAlpha = 0.35f;
 constexpr float kAutoFireEdgePadding = 2.0f;
 constexpr int kAutoFireReleaseGraceFrames = 4;
-constexpr float kIntentMinStrength = 0.05f;
 constexpr float kIntentScoreScale = 700.0f;
-constexpr float kHandoverCapturedRadiusPx = 24.0f;
-constexpr float kHandoverActiveIntentRatio = 0.75f;
 
 struct IntentScore {
     bool applied = false;
@@ -413,13 +408,13 @@ IntentScore score_intent(
     float frame_height,
     const pipeline_contract::UserAimIntent* intent) {
     if (intent == nullptr || !intent->valid || !intent->aiming ||
-        intent->purpose ==
-            pipeline_contract::UserAimIntentPurpose::CorrectCurrentTarget) {
+        (intent->purpose == pipeline_contract::UserAimIntentPurpose::CorrectCurrentTarget &&
+         !intent->independent_axes)) {
         return {};
     }
 
     const float strength = clamp01(intent->strength);
-    if (strength < kIntentMinStrength) {
+    if (strength < kSelectorIntentMinStrength) {
         return {};
     }
 
@@ -594,7 +589,7 @@ MarkerCueObservation match_cue_patch(
 ColorClassification classify_color(
     const VisionTargetSelector::Rect& box,
     const VisionTargetSelector::ColorFrameView& frame,
-    bool friendly_filter_enabled, const pipeline_contract::MarkerPalette& palette,
+    bool friendly_filter_enabled, bool enemy_cue_enabled, const pipeline_contract::MarkerPalette& palette,
     CueDetector* boundary_detector) {
     if (frame.data == nullptr || frame.width <= 0 || frame.height <= 0 || frame.row_pitch <= 0) {
         return {};
@@ -612,8 +607,8 @@ ColorClassification classify_color(
     int cue_pixels = 0;
     float cue_sum_x = 0.0f;
     float cue_sum_y = 0.0f;
-    int area = 0;
-    for (int y = bounds->top; y < bounds->bottom; ++y) {
+    const int area = (bounds->right-bounds->left)*(bounds->bottom-bounds->top);
+    if(enemy_cue_enabled) for (int y = bounds->top; y < bounds->bottom; ++y) {
         for (int x = bounds->left; x < bounds->right; ++x) {
             int r = 0;
             int g = 0;
@@ -625,7 +620,6 @@ ColorClassification classify_color(
                 cue_sum_x += static_cast<float>(x);
                 cue_sum_y += static_cast<float>(y);
             }
-            ++area;
         }
     }
 
@@ -941,7 +935,7 @@ DetectionBatch VisionTargetSelector::annotate_colors(
     const ColorFrameView& frame) const {
     DetectionBatch annotated = apply_detection_policy(batch);
     for (auto& detection : annotated.detections) {
-        const ColorClassification classification = classify_color(to_rect(detection), frame, friendly_filter_enabled_, marker_palette_,
+        const ColorClassification classification = classify_color(to_rect(detection), frame, friendly_filter_enabled_, enemy_cue_enabled_, marker_palette_,
             &friendly_boundary_detector_);
         detection.color_bonus = classification.color_bonus;
         detection.is_friendly = classification.is_friendly;
@@ -951,7 +945,7 @@ DetectionBatch VisionTargetSelector::annotate_colors(
         detection.cue_y = classification.cue_y;
         detection.cue_score = classification.cue_score;
 
-        if (!detection.is_friendly && batch.has_external_cue) {
+        if (!detection.is_friendly && annotated.has_external_cue) {
             const auto bounds = color_roi_bounds(
                 to_rect(detection),
                 effective_frame_width(frame),
@@ -1339,13 +1333,6 @@ float VisionTargetSelector::crosshair_distance(float x, float y) const {
     return std::hypot(x - screen_center_x_, y - screen_center_y_);
 }
 
-float VisionTargetSelector::crosshair_region_distance(const Candidate& candidate) const {
-    const auto& region = candidate.aim_region;
-    const float nearest_x = std::clamp(screen_center_x_, region.left, region.right);
-    const float nearest_y = std::clamp(screen_center_y_, region.top, region.bottom);
-    return crosshair_distance(nearest_x, nearest_y);
-}
-
 bool VisionTargetSelector::candidate_within_pickup_envelope(
     const Candidate& candidate) const {
     const float normalized_height = rect_height(candidate.body_box) /
@@ -1375,38 +1362,6 @@ float VisionTargetSelector::tracking_bonus_for_distance(const std::optional<floa
     }
     const float proximity = 1.0f - (*distance / tracking_radius_);
     return kTrackingBonus * proximity;
-}
-
-bool VisionTargetSelector::prefer_candidate(
-    const std::optional<ScoredCandidate>& current,
-    const ScoredCandidate& challenger) const {
-    if (!current.has_value()) {
-        return true;
-    }
-    const float current_effective_distance = crosshair_region_distance(current->candidate);
-    const float challenger_effective_distance = crosshair_region_distance(challenger.candidate);
-
-    if (challenger_effective_distance <
-        (current_effective_distance - crosshair_priority_margin_)) {
-        return true;
-    }
-    if (current_effective_distance <
-        (challenger_effective_distance - crosshair_priority_margin_)) {
-        return false;
-    }
-    // Overlapping or nearly equidistant regions still prefer the nearer
-    // configured point, so a large box cannot steal a centered small target.
-    const float current_point_distance = crosshair_distance(
-        current->candidate.target_x, current->candidate.target_y);
-    const float challenger_point_distance = crosshair_distance(
-        challenger.candidate.target_x, challenger.candidate.target_y);
-    if (challenger_point_distance < current_point_distance - crosshair_priority_margin_) {
-        return true;
-    }
-    if (current_point_distance < challenger_point_distance - crosshair_priority_margin_) {
-        return false;
-    }
-    return challenger.score > current->score;
 }
 
 VisionTargetSelector::ScoredCandidate VisionTargetSelector::score_candidate(
@@ -1608,170 +1563,94 @@ std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::commit_ta
     return committed;
 }
 
-std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::select_single_candidate(
-    const Candidate& candidate,
-    const pipeline_contract::UserAimIntent* intent) const {
-    if (!active_target_matches_candidate(candidate) &&
-        !candidate_within_pickup_envelope(candidate)) {
-        if (candidate.source_detection_index < diagnostics_.count) diagnostics_.boxes[candidate.source_detection_index].gate="outside_pickup_envelope";
+std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::admit_cue_candidate(
+    const Candidate& candidate, const pipeline_contract::UserAimIntent* intent) const {
+    if (!active_target_matches_candidate(candidate) && !candidate_within_pickup_envelope(candidate))
         return std::nullopt;
-    }
-    TargetState selected = target_from_candidate(
-        candidate,
-        candidate.conf * kConfidenceScoreScale);
-    const auto intent_score = score_intent(
-        candidate,
-        screen_center_x_,
-        screen_center_y_,
-        frame_width_,
-        frame_height_,
-        intent);
-    selected.intent_applied = intent_score.applied;
-    selected.intent_decision = intent_score.decision;
-    selected.intent_score = intent_score.bonus;
-    return selected;
+    auto scored = score_candidate(candidate, last_target_center_, intent);
+    scored.score = candidate.conf * kConfidenceScoreScale;
+    TargetDecisionPolicy policy(decision_context(intent));
+    policy.consider(scored,{active_target_matches_candidate(candidate),candidate_within_pickup_envelope(candidate),0});
+    const auto ranked=policy.rank();
+    if(!ranked.chosen) return std::nullopt;
+    return target_from_scored_candidate(*ranked.chosen);
 }
 
-std::pair<std::optional<VisionTargetSelector::TargetState>, std::optional<VisionTargetSelector::TargetState>>
-VisionTargetSelector::select_multi_candidate(
-    const std::vector<Candidate>& candidates,
-    const std::optional<std::pair<float, float>>& last_target_center,
+TargetDecisionContext VisionTargetSelector::decision_context(
     const pipeline_contract::UserAimIntent* intent) const {
-    std::optional<ScoredCandidate> best;
-    std::optional<ScoredCandidate> tracked;
-    std::optional<ScoredCandidate> best_intent_non_active;
-    std::optional<std::pair<float, ScoredCandidate>> active_match;
-    float second_active_distance=std::numeric_limits<float>::max();
-    const bool predict_association=cue_identity_enabled_ && association_velocity_valid_ &&
+    TargetDecisionContext context;
+    context.center_x=screen_center_x_; context.center_y=screen_center_y_;
+    context.proximity_margin=crosshair_priority_margin_;
+    context.has_identity=selection_.has_identity();
+    context.retained_target=selection_.active() ? &selection_.active()->candidate : nullptr;
+    context.predict_association=cue_identity_enabled_ && association_velocity_valid_ &&
         association_generation_==selection_.generation() && selection_frame_ns_>association_ns_ &&
         selection_frame_ns_-association_ns_<=40'000'000ull;
-    const float prediction_seconds=predict_association ? float(selection_frame_ns_-association_ns_)*1e-9f : 0.f;
-    const std::pair<float,float> predicted_center{
-        association_center_.first+association_velocity_.first*prediction_seconds,
-        association_center_.second+association_velocity_.second*prediction_seconds};
-
-    for (const auto& candidate : candidates) {
-        const bool matches_active = active_target_matches_candidate(candidate);
-        if (!matches_active && !candidate_within_pickup_envelope(candidate)) {
-            if (candidate.source_detection_index < diagnostics_.count) diagnostics_.boxes[candidate.source_detection_index].gate="outside_pickup_envelope";
-            continue;
-        }
-        const ScoredCandidate scored = score_candidate(candidate, last_target_center, intent);
-        if (candidate.source_detection_index < diagnostics_.count) diagnostics_.boxes[candidate.source_detection_index].rank_score=scored.score;
-        if (prefer_candidate(best, scored)) {
-            best = scored;
-        }
-
-        if (scored.has_tracking_distance) {
-            if (!tracked.has_value()
-                || scored.tracking_distance < tracked->tracking_distance
-                || (std::fabs(scored.tracking_distance - tracked->tracking_distance) < 0.001f
-                    && scored.score > tracked->score)) {
-                tracked = scored;
-            }
-        }
-
-        if (!matches_active && scored.intent_applied &&
-            scored.intent_score > 0.0f &&
-            (!best_intent_non_active.has_value() ||
-             scored.intent_score > best_intent_non_active->intent_score ||
-             (std::fabs(scored.intent_score -
-                        best_intent_non_active->intent_score) < 0.001f &&
-              prefer_candidate(best_intent_non_active, scored)))) {
-            best_intent_non_active = scored;
-        }
-
-        if (matches_active) {
-            const float active_distance = predict_association ? point_distance(
-                {(candidate.body_box.left+candidate.body_box.right)*.5f,
-                 (candidate.body_box.top+candidate.body_box.bottom)*.5f}, predicted_center) : point_distance(
-                {candidate.target_x, candidate.target_y},
-                {selection_.active()->candidate.target_x, selection_.active()->candidate.target_y});
-            if (!active_match.has_value()
-                || active_distance < active_match->first
-                || (std::fabs(active_distance - active_match->first) < 0.001f
-                    && scored.score > active_match->second.score)) {
-                if (active_match &&
-                    (candidate.body_box.left!=active_match->second.candidate.body_box.left ||
-                     candidate.body_box.top!=active_match->second.candidate.body_box.top))
-                    second_active_distance=std::min(second_active_distance,active_match->first);
-                active_match = std::make_pair(active_distance, scored);
-            } else if (candidate.body_box.left!=active_match->second.candidate.body_box.left ||
-                       candidate.body_box.top!=active_match->second.candidate.body_box.top) {
-                second_active_distance=std::min(second_active_distance,active_distance);
-            }
-        }
+    if(context.predict_association) {
+        const float seconds=float(selection_frame_ns_-association_ns_)*1e-9f;
+        context.association_motion_px={association_velocity_.first*seconds,association_velocity_.second*seconds};
     }
-
-    if (!best.has_value() || best->score <= kMinScoreThreshold) {
-        return {std::nullopt, std::nullopt};
+    if(intent) context.intent=*intent;
+    context.tracking_radius=tracking_radius_;
+    if(intent && intent->aiming && intent->independent_axes) {
+        const auto& execution=intent->execution;
+        context.executing=execution.selector_generation!=0 &&
+            execution.selector_generation==selection_.generation() && selection_frame_ns_!=0 &&
+            std::isfinite(execution.valid_until_seconds) &&
+            double(selection_frame_ns_)*1e-9<=execution.valid_until_seconds &&
+            std::isfinite(execution.source_point_px.x) && std::isfinite(execution.source_point_px.y);
     }
-
-    if (!selection_.has_identity()
-        && tracked.has_value()
-        && (best->candidate.target_x != tracked->candidate.target_x
-            || best->candidate.target_y != tracked->candidate.target_y)
-        && best->score < (tracked->score + kTrackingSwitchMargin)) {
-        best = tracked;
-    }
-
-    const bool identity_selection_intent = intent != nullptr &&
-        intent->valid && intent->aiming &&
-        (!selection_.has_identity() ||
-         intent->purpose ==
-            pipeline_contract::UserAimIntentPurpose::HandoverTarget);
-    if (predict_association && active_match && !identity_selection_intent &&
-        std::fabs(second_active_distance-active_match->first)<.001f) {
-        association_ambiguous_=true;
-        return {std::nullopt,std::nullopt};
-    }
-    if (identity_selection_intent && active_match.has_value() &&
-        best_intent_non_active.has_value()) {
-        const float locked_crosshair_distance = crosshair_distance(
-            active_match->second.candidate.target_x,
-            active_match->second.candidate.target_y);
-        const float active_intent_score =
-            active_match->second.intent_applied
-            ? active_match->second.intent_score
-            : 0.0f;
-        const float challenger_intent_score =
-            best_intent_non_active->intent_score;
-        const bool current_target_captured =
-            locked_crosshair_distance <= kHandoverCapturedRadiusPx;
-        const bool intent_points_away_from_current =
-            active_intent_score <=
-            challenger_intent_score * kHandoverActiveIntentRatio;
-        if (current_target_captured || intent_points_away_from_current) {
-            // Crosshair proximity owns ordinary ranking.  A decisive flick
-            // owns handover identity so the old near target cannot trap the
-            // user's motion before Controller gets a chance to seek B.
-            best = best_intent_non_active;
-        }
-    }
-
-    const std::optional<TargetState> chosen_target = target_from_scored_candidate(*best);
-    const std::optional<TargetState> active_match_target = active_match.has_value()
-        ? std::optional<TargetState>(target_from_scored_candidate(active_match->second))
-        : std::nullopt;
-    return {chosen_target, active_match_target};
+    return context;
 }
 
-std::pair<std::optional<VisionTargetSelector::TargetState>, std::optional<VisionTargetSelector::TargetState>>
+VisionTargetSelector::CandidateSelection
 VisionTargetSelector::select_candidate_targets(
     const std::vector<Candidate>& candidates,
     const std::optional<std::pair<float, float>>& last_target_center,
-    const pipeline_contract::UserAimIntent* intent) const {
-    if (candidates.empty()) {
-        return {std::nullopt, std::nullopt};
+    const pipeline_contract::UserAimIntent* intent,
+    const DetectionBatch& batch) const {
+    const auto context=decision_context(intent);
+    TargetDecisionPolicy policy(context);
+    const std::pair<float,float> predicted_center{
+        association_center_.first+context.association_motion_px.x,
+        association_center_.second+context.association_motion_px.y};
+    for(const auto& candidate : candidates) {
+        TargetCandidateEvidence evidence;
+        evidence.active_match=active_target_matches_candidate(candidate);
+        evidence.within_pickup=candidate_within_pickup_envelope(candidate);
+        if(!evidence.active_match && !evidence.within_pickup) {
+            if(candidate.source_detection_index<diagnostics_.count)
+                diagnostics_.boxes[candidate.source_detection_index].gate="outside_pickup_envelope";
+            continue;
+        }
+        auto scored=score_candidate(candidate,last_target_center,intent);
+        // Preserve the existing single-person scoring and confirmation rules.
+        if(candidates.size()==1) scored.score=candidate.conf*kConfidenceScoreScale;
+        if(candidate.source_detection_index<diagnostics_.count)
+            diagnostics_.boxes[candidate.source_detection_index].rank_score=scored.score;
+        if(evidence.active_match) {
+            evidence.association_distance=context.predict_association ? point_distance(
+                {(candidate.body_box.left+candidate.body_box.right)*.5f,
+                 (candidate.body_box.top+candidate.body_box.bottom)*.5f},predicted_center) : point_distance(
+                {candidate.target_x,candidate.target_y},
+                {selection_.active()->candidate.target_x,selection_.active()->candidate.target_y});
+        }
+        policy.consider(scored,evidence);
     }
-    if (candidates.size() == 1) {
-        const auto chosen = select_single_candidate(candidates.front(), intent);
-        const auto active_match = (chosen.has_value() && active_target_matches_candidate(candidates.front()))
-            ? chosen
-            : std::nullopt;
-        return {chosen, active_match};
+    if(!policy.has_active_match()) {
+        if(const auto weak=select_weak_association(batch)) {
+            auto scored=score_candidate(weak->candidate,last_target_center,intent);
+            scored.score=weak->score;
+            policy.use_weak_active(scored);
+        }
     }
-    return select_multi_candidate(candidates, last_target_center, intent);
+    const auto decision=policy.rank();
+    diagnostics_.ranking_reason=target_decision_reason_name(decision.reason);
+    if(decision.reason==TargetDecisionReason::AmbiguousAssociation) association_ambiguous_=true;
+    const auto target=[this](const std::optional<ScoredCandidate>& scored)->std::optional<TargetState> {
+        return scored ? std::optional<TargetState>(target_from_scored_candidate(*scored)) : std::nullopt;
+    };
+    return {target(decision.chosen),target(decision.active),decision.single_eligible_candidate};
 }
 
 std::optional<VisionTargetSelector::TargetState>
@@ -1779,51 +1658,24 @@ VisionTargetSelector::resolve_active_target_transition(
     const TargetState& chosen_target,
     const std::optional<TargetState>& active_match_target,
     const pipeline_contract::UserAimIntent* intent) {
-    if (!selection_.has_identity()) {
-        return chosen_target;
-    }
-
-    if (active_match_target.has_value()) {
-        if (!targets_match(chosen_target, *active_match_target)) {
-            const bool identity_selection_allowed = intent != nullptr &&
-                intent->valid && intent->aiming &&
-                intent->purpose ==
-                    pipeline_contract::UserAimIntentPurpose::HandoverTarget;
-            // While Controller owns I, raw direction is D correction and can
-            // never be reused as a competing selector vote. Ordinary score
-            // changes likewise cannot replace a still-valid active identity.
-            if (!identity_selection_allowed || !chosen_target.intent_applied) {
-                TargetState retained = *active_match_target;
-                retained.intent_applied = false;
-                retained.intent_decision = identity_selection_allowed
-                    ? "ignored_unaligned_challenger"
-                    : "current_target_correction_only";
-                retained.intent_score = chosen_target.intent_score;
-                return retained;
-            }
-            // Boundary-qualified handover already paid its temporal
-            // disambiguation cost in Controller. Do not add another frame
-            // queue before allowing the selector-owned identity transition.
-            return chosen_target;
-        }
-
+    const TargetDecisionPolicy policy(decision_context(intent));
+    const auto decision=policy.transition(active_match_target ? active_match_target->candidate : Candidate{},
+        active_match_target.has_value(),active_match_target && targets_match(chosen_target,*active_match_target),
+        chosen_target.intent_applied);
+    diagnostics_.transition_action=target_decision_action_name(decision.action);
+    diagnostics_.transition_reason=target_decision_reason_name(decision.reason);
+    if(decision.action==TargetDecisionAction::Release) return std::nullopt;
+    if(decision.action!=TargetDecisionAction::Keep) return chosen_target;
+    if(decision.reason==TargetDecisionReason::SameIdentity) {
         selection_.matched();
         return *active_match_target;
     }
-
-    const bool identity_selection_allowed = intent != nullptr &&
-        intent->valid && intent->aiming &&
-        intent->purpose ==
-            pipeline_contract::UserAimIntentPurpose::HandoverTarget &&
-        chosen_target.intent_applied;
-    if (identity_selection_allowed) {
-        return chosen_target;
-    }
-
-    // The previous I disappeared. Release it first; a credible replacement
-    // still needs a new acquisition/handover intent rather than an automatic
-    // score-based switch.
-    return std::nullopt;
+    TargetState retained=*active_match_target;
+    retained.intent_applied=false;
+    retained.intent_decision=decision.reason==TargetDecisionReason::UnalignedChallenger
+        ? "ignored_unaligned_challenger" : "current_target_correction_only";
+    retained.intent_score=chosen_target.intent_score;
+    return retained;
 }
 
 std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::try_external_cue_hold(
@@ -1932,7 +1784,7 @@ bool VisionTargetSelector::cue_reconstructed_target_is_reasonable(
 }
 
 bool VisionTargetSelector::cue_hold_is_active(std::uint64_t observation_ns) const {
-    if (!selection_.has_identity()
+    if (!enemy_cue_enabled_ || !selection_.has_identity()
         || !last_cue_point_.has_value()
         || !last_target_offset_from_cue_.has_value()
         || cue_tracking_generation_ == 0
@@ -2043,7 +1895,13 @@ VisionResult VisionTargetSelector::finalize_selected_target(
 
 DetectionBatch VisionTargetSelector::apply_detection_policy(const DetectionBatch& batch) const {
     DetectionBatch effective = batch;
+    if(!enemy_cue_enabled_) effective.has_external_cue=false;
     for (auto& detection : effective.detections) {
+        if(!enemy_cue_enabled_) {
+            detection.has_cue_point=false; detection.color_bonus=0;
+            detection.cue_x=detection.cue_y=detection.cue_score=detection.cue_size=0;
+        }
+        detection.handover_candidate = false;
         if (!friendly_filter_enabled_) detection.is_friendly = false;
         // Detector coordinates are a trust boundary. Only the observed
         // capture intersection may define body size, aim region or pickup
@@ -2063,11 +1921,26 @@ DetectionBatch VisionTargetSelector::apply_detection_policy(const DetectionBatch
     return effective;
 }
 
+void VisionTargetSelector::attach_selection_candidates(
+    VisionResult& result, std::vector<Detection> detections) const {
+    result.detections = std::move(detections);
+    // This capture's eligible alternatives grant no target or fire ownership.
+    // They only let current manual input leave a still-selected person without
+    // local friction. Reuse valid candidates across the full capture, including
+    // those outside AI pickup range; pickup admission remains unchanged.
+    if (!result.has_target || !result.has_selected_detection) return;
+    for (const auto& candidate : candidate_scratch_) {
+        if (candidate.has_source_detection && candidate.source_detection_index < result.detections.size() &&
+            !active_target_matches_candidate(candidate))
+            result.detections[candidate.source_detection_index].handover_candidate = true;
+    }
+}
+
 VisionResult VisionTargetSelector::select(const DetectionBatch& batch) {
     DetectionBatch effective = apply_detection_policy(batch);
     VisionResult result = select_impl(effective, nullptr, nullptr);
     result.preprocess_mode = batch.preprocess_mode;
-    result.detections = std::move(effective.detections);
+    attach_selection_candidates(result, std::move(effective.detections));
     return result;
 }
 
@@ -2081,7 +1954,7 @@ VisionResult VisionTargetSelector::select(
         result.intent_id = intent.intent_id;
     }
     result.preprocess_mode = batch.preprocess_mode;
-    result.detections = std::move(effective.detections);
+    attach_selection_candidates(result, std::move(effective.detections));
     return result;
 }
 
@@ -2113,7 +1986,7 @@ VisionResult VisionTargetSelector::select_with_frame(
         reset_motion_anchor();
     }
     result.preprocess_mode = batch.preprocess_mode;
-    result.detections = std::move(annotated.detections);
+    attach_selection_candidates(result, std::move(annotated.detections));
     return result;
 }
 
@@ -2148,7 +2021,7 @@ VisionResult VisionTargetSelector::select_with_frame(
         result.intent_id = intent.intent_id;
     }
     result.preprocess_mode = batch.preprocess_mode;
-    result.detections = std::move(annotated.detections);
+    attach_selection_candidates(result, std::move(annotated.detections));
     return result;
 }
 
@@ -2284,8 +2157,15 @@ VisionResult VisionTargetSelector::select_impl_core(
     build_candidates(batch, last_target_center);
     const auto& candidates = candidate_scratch_;
     diagnostics_.admitted=static_cast<std::uint32_t>(candidates.size());
-    if (candidates.empty()) {
-        diagnostics_.outcome="no_admitted_candidate";
+    const auto selected = candidates.empty() ? CandidateSelection{} :
+        select_candidate_targets(candidates, last_target_center, intent, batch);
+    const auto transition = selected.first ? resolve_active_target_transition(
+        *selected.first, selected.second, intent) : std::nullopt;
+    // No candidate and an unpermitted replacement both lack a current usable
+    // observation. One miss lifecycle owns retention, recovery and expiry.
+    if (!transition) {
+        diagnostics_.outcome=selected.first ? "identity_transition_rejected" :
+            candidates.empty() ? "no_admitted_candidate" : "pickup_or_score_gate";
         clear_pending();
         const auto weak_association = select_weak_association(batch);
         if (weak_association.has_value()) {
@@ -2389,40 +2269,7 @@ VisionResult VisionTargetSelector::select_impl_core(
         return result;
     }
 
-    auto selected = select_candidate_targets(candidates, last_target_center, intent);
-    // Current weak evidence belongs to the owned identity even when another
-    // person passes admission. Feed it to the same handover decision instead
-    // of letting an unrelated challenger conceal that observation.
-    if (!selected.second) selected.second = select_weak_association(batch);
-    if (!selected.first) selected.first = selected.second;
-    if (!selected.first.has_value()) {
-        diagnostics_.outcome="pickup_or_score_gate";
-        selection_.mark_missing();
-        VisionResult result = empty_result(boxes_seen);
-        clear_auto_fire_state();
-        result.auto_fire = false;
-        return result;
-    }
-
-    const bool single_credible_candidate = candidates.size() == 1;
-    const auto transition = resolve_active_target_transition(
-        *selected.first,
-        selected.second,
-        intent);
-    if (!transition.has_value()) {
-        diagnostics_.outcome="identity_transition_rejected";
-        // Identity was invalidated or replacement was not explicitly
-        // requested. Current Vision has declined control ownership.
-        if (!selection_.reject_transition(kActiveIdentityMissFramesBeforeInvalidation)) {
-            clear_tracking_state();
-        }
-        selection_.mark_missing();
-        VisionResult result = empty_result(boxes_seen);
-        clear_auto_fire_state();
-        result.auto_fire = false;
-        return result;
-    }
-
+    const bool single_credible_candidate = selected.single_eligible_candidate;
     diagnostics_.outcome="pickup_confirmation_or_envelope";
     return finalize_selected_target(
         *transition,

@@ -1,5 +1,6 @@
 #include "native_gamepad_controller.h"
 #include "manual_stick_translation.h"
+#include "transfer_manual_authority.h"
 #include "bodylock_feedback_geometry.h"
 #include "output_composer.h"
 #include "../tracking_native/tracker_authority.h"
@@ -1223,11 +1224,13 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     control_input.target_authoritative = target_authoritative;
     control_input.fresh_observation = plan.direct_person_observation;
     control_input.cue_continuation = plan.cue_continuation;
+    control_input.observation_gap = plan.observation_gap;
     control_input.target_id = plan.target_id;
     control_input.selector_target_generation =
         plan.selector_target_generation;
     control_input.now_seconds = now;
-    control_input.target_error_px = plan.error_px;
+    control_input.target_error_px = canonical_gamepad && plan.mode == pipeline_contract::ControlMode::BodyLockFollow
+        ? pipeline_contract::Vec2f{components.control_error_px.x, components.control_error_px.y} : plan.error_px;
     control_input.mode = plan.mode;
     control_input.ads_acquisition_state = plan.ads_acquisition_state;
     control_input.visual_authority = plan.visual_authority;
@@ -1244,6 +1247,8 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     control_input.filtered_manual_stick = intent.filtered_right;
     control_input.manual_axis_activity = {
         intent.right_x.activity, intent.right_y.activity};
+    if (canonical_gamepad)
+        control_input.transfer_manual_authority = transfer_manual_authority(pending_snapshot_, plan, intent);
     control_input.ai_stick = {shaped.x, shaped.y};
     if (canonical_gamepad && target_authoritative) {
         control_input.ads_manual_work = ads_controller_.cooperative_manual_work(

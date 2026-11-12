@@ -1,6 +1,7 @@
 #include "runtime_reload_policy.h"
 #include "vision_engine_service_poller.h"
 #include "runtime_loop.h"
+#include "selection_execution_feedback.h"
 #include "live_pipeline_trace.h"
 #include "async_console.h"
 #include "runtime_control_bridge.h"
@@ -85,6 +86,7 @@ pipeline_contract::UserAimIntent build_user_aim_intent(
     intent.timestamp = steady_time_seconds(timestamp);
     intent.aiming = aiming;
     intent.purpose = controller_intent.right_purpose;
+    intent.independent_axes = controller_intent.independent_right_axes;
     if (!aiming) {
         return intent;
     }
@@ -379,6 +381,7 @@ RuntimeLoop::RuntimeLoop(
         config_.vision.target_wide_low_height_ratio);
     vision_engine->set_marker_palette(pipeline_contract::MarkerPalette::from_hex(config_.vision.enemy_marker_color, config_.vision.friendly_marker_color));
     vision_engine->set_cue_identity_enabled(true);
+    vision_engine->set_enemy_cue_enabled(config_.vision.enemy_cue_enabled);
     vision_engine->set_cue_pickup_offset_y(config_.vision.cue_pickup_offset_y_px);
     std::cout << "[VisionSelection][CPP] person_or_cue=1 cue_body_reference=1 markers=circle,nemesis\n";
     std::cout << "[VisionGeometry][CPP]"
@@ -594,7 +597,7 @@ void RuntimeLoop::run_once(const ManualRelay::Sample& input_sample) {
     // reduced into one scope snapshot without synthesizing LT.
     const bool assist_aiming = pipeline_contract::requests_target_search(tick_preparation.activation);
     const auto& controller_intent = tick_preparation.intent;
-    const pipeline_contract::UserAimIntent user_aim_intent = build_user_aim_intent(
+    pipeline_contract::UserAimIntent user_aim_intent = build_user_aim_intent(
         controller_intent,
         assist_aiming,
         static_cast<std::uint64_t>(tick_count_) + 1u,
@@ -630,7 +633,6 @@ void RuntimeLoop::run_once(const ManualRelay::Sample& input_sample) {
     bool fresh_vision = false;
     const std::uint64_t expected_aim_transition_sequence =
         vision_service_->set_request(pipeline_contract::vision_request(tick_preparation.activation, vision_requested), tick_started);
-    vision_service_->set_user_aim_intent(user_aim_intent);
     if (trace) trace->mailbox_read_begin_ns = trace_now_ns();
     VisionServiceSnapshot service_snapshot =
         vision_service_->latest_snapshot(latest_vision_service_sequence_);
@@ -733,6 +735,15 @@ void RuntimeLoop::run_once(const ManualRelay::Sample& input_sample) {
     controller_.observe_delivered_output(delivered_output,
         output_result.delivered, output_result.submitted_at_seconds);
     const auto vigem_update_finished = std::chrono::steady_clock::now();
+    user_aim_intent.execution=selection_execution_feedback(controller_.last_target_plan(),
+        controller_.last_output_components(), output_result.delivered && receipt.request_accepted &&
+        receipt.input_current && receipt.visual_fresh && !receipt.continuity_broken &&
+        !output_result.reconnect_attempted && !visual_expired,
+        output_result.submitted_at_seconds,
+        controller_.visual_output_deadline_seconds(config_.gamepad.tracker.max_observation_age_ms));
+    // Publish manual intent and actual execution together through the existing
+    // mailbox; never publish an unsent proposal as camera work.
+    vision_service_->set_user_aim_intent(user_aim_intent);
     if (trace) {
         trace->active_sequence = latest_vision_result_.service_sequence;
         trace->aiming = aiming;

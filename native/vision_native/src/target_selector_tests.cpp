@@ -326,6 +326,24 @@ void test_intent_direction_ranks_plausible_multi_target_candidates() {
     require_true(result.fire_authority, "intent must not strip observed fire authority");
 }
 
+void test_gamepad_outward_transfer_uses_current_geometry() {
+    vision_native::VisionTargetSelector selector(640, 512);
+    auto batch = two_target_batch();
+    auto left = rightward_intent(1);
+    left.direction.x = -1;
+    selector.select(batch, left);
+    const auto first = selector.select(batch, left);
+    require_true(first.has_target && first.target_x < 320,
+        "transfer fixture must own A on the left");
+    auto right = rightward_intent(2);
+    right.independent_axes = true;
+    right.purpose = pipeline_contract::UserAimIntentPurpose::CorrectCurrentTarget;
+    const auto next = selector.select(batch, right);
+    require_true(next.has_target && next.target_x > 320 &&
+        next.selector_target_generation != first.selector_target_generation,
+        "outward gamepad motion with an eligible B must transfer before timed exit");
+}
+
 void test_user_intent_prefers_lower_left_close_target_over_far_upper_right() {
     vision_native::VisionTargetSelector selector(640, 512);
     vision_native::DetectionBatch batch;
@@ -2046,6 +2064,7 @@ void register_target_selector_tests(native_test::Registry& registry) {
         test_cue_geometry_identity_and_residual_regressions();
     });
     registry.add_case("BaseVisionSelection", "intent_ranks_plausible_candidates", test_intent_direction_ranks_plausible_multi_target_candidates);
+    registry.add_case("BaseVisionSelection", "gamepad_outward_transfer", test_gamepad_outward_transfer_uses_current_geometry);
     registry.add_case("BaseVisionSelection", "intent_prefers_lower_left_close_target", test_user_intent_prefers_lower_left_close_target_over_far_upper_right);
     registry.add_case("BaseVisionSelection", "crosshair_near_beats_physically_near_large", test_crosshair_near_target_beats_physically_near_large_target);
     registry.add_case("BaseVisionSelection", "selector_publishes_upper_body_region", test_selector_publishes_explicit_upper_body_aim_region);

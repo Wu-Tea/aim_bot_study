@@ -13,7 +13,17 @@ enum class UserAimIntentPurpose : unsigned char {
     HandoverTarget,
 };
 
+// A receipt of already delivered assistance, not manual intent or a target
+// lease. Its deadline is the existing visual-output deadline, never renewed
+// by publication. Used only to rank currently visible eligible candidates.
+struct AimExecutionFeedback {
+    std::uint64_t selector_generation = 0;
+    common_native::Vec2f source_point_px;
+    double valid_until_seconds = 0;
+};
+
 struct UserAimIntent {
+    AimExecutionFeedback execution;
     std::uint64_t intent_id = 0;
     common_native::TimeSeconds timestamp;
     bool valid = false;
@@ -23,8 +33,12 @@ struct UserAimIntent {
     bool has_direction = false;
     common_native::Vec2f direction;
     bool aiming = false;
-    // One continuous gesture keeps one identity meaning from onset through
-    // release/reversal. Every consumer receives this same purpose.
+    // Gamepad source semantics, not a user setting. Allows current visual
+    // geometry to distinguish leaving a body from correcting inside it.
+    bool independent_axes = false;
+    // Controller gesture purpose remains axis-owned. The selector may qualify
+    // an outward gamepad transfer using current body geometry without changing
+    // the controller's per-axis correction or manual authority.
     UserAimIntentPurpose purpose = UserAimIntentPurpose::AcquireTarget;
 };
 

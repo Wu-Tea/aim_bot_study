@@ -201,6 +201,8 @@ void test_selector_identity_survives_engine_result_copy_and_adapter() {
     targeting.enemy_cue_current = true;
     targeting.enemy_identity_confirmed = true;
     targeting.selection_diagnostics.outcome = "selected_detection";
+    targeting.selection_diagnostics.transition_action = "switch";
+    targeting.selection_diagnostics.transition_reason = "manual_transfer";
     targeting.selection_diagnostics.total = 2;
     targeting.selection_diagnostics.count = 2;
     targeting.selection_diagnostics.selected_index = 1;
@@ -216,6 +218,8 @@ void test_selector_identity_survives_engine_result_copy_and_adapter() {
         result.selection_diagnostics.count == 2 &&
         result.selection_diagnostics.selected_index == 1 &&
         std::string(result.selection_diagnostics.outcome) == "selected_detection" &&
+        std::string(result.selection_diagnostics.transition_action) == "switch" &&
+        std::string(result.selection_diagnostics.transition_reason) == "manual_transfer" &&
         std::string(result.selection_diagnostics.boxes[0].gate) == "friendly_color" &&
         result.selection_diagnostics.boxes[1].x1 == 70.0f,
         "VisionEngine assembly must preserve selector decision diagnostics");

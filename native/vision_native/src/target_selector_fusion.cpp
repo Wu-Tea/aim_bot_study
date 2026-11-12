@@ -70,11 +70,13 @@ bool calibration_supported(const VisionTargetSelector::Rect& box,const CueObserv
 bool recovered_body(const VisionTargetSelector::Rect& box,const VisionTargetSelector::Rect& previous) {
     const float w=box.right-box.left,h=box.bottom-box.top;
     const float pw=previous.right-previous.left,ph=previous.bottom-previous.top;
-    // A taller box alone cannot disprove a body: the same torso must remain
-    // laterally supported and keep its lower extent (not engulf background).
+    // Recovery may reveal either end of an initially partial body. Keep the
+    // same lateral support and one measured edge; cue/head support is checked
+    // by the caller so background above the marker is not recovery evidence.
     return h>1.15f*ph && w>=.65f*pw && w<=1.35f*pw && w<=.8f*h &&
         std::abs((box.left+box.right-previous.left-previous.right)*.5f)<=std::max(8.f,.2f*pw) &&
-        std::abs(box.bottom-previous.bottom)<=std::max(12.f,.2f*ph);
+        (std::abs(box.bottom-previous.bottom)<=std::max(12.f,.2f*ph) ||
+         std::abs(box.top-previous.top)<=std::max(12.f,.2f*ph));
 }
 bool recovers_head_gap(const VisionTargetSelector::Rect& box,const CueObservation& cue,
     const VisionTargetSelector::Rect& reference,const CueObservation& reference_cue) {
@@ -138,7 +140,7 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
         const auto shift=cue_reference_translation(*cue_body_reference_);
         recovery_cue->x+=shift.first;recovery_cue->y+=shift.second;
     }
-    const bool complete_frame=frame && frame->data && frame->origin_x==0 && frame->origin_y==0 &&
+    const bool complete_frame=enemy_cue_enabled_ && frame && frame->data && frame->origin_x==0 && frame->origin_y==0 &&
         frame->width==static_cast<int>(frame_width_) && frame->height==static_cast<int>(frame_height_) &&
         frame->row_pitch>=frame->width*(frame->format==PixelFormat::BGRA8 ? 4 : 3);
     static const std::vector<CueObservation> none;
@@ -204,7 +206,7 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
     }
     build_candidates(evidence,last_target_center_);
     diagnostics_.admitted=static_cast<std::uint32_t>(candidate_scratch_.size());
-    const auto selected=select_candidate_targets(candidate_scratch_,last_target_center_,intent);
+    const auto selected=select_candidate_targets(candidate_scratch_,last_target_center_,intent,evidence);
     auto transition=selected.first ? resolve_active_target_transition(*selected.first,selected.second,intent) : std::nullopt;
     if(selected.first && cue_body_reference_ && !cue_body_reference_->simultaneous_pair &&
         cue_identity_.fresh() && selected.first->candidate.has_source_detection) {
@@ -222,6 +224,7 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
     }
     bool retain_body_geometry=false;
     bool independent_recovery=false;
+    bool recovered_reference=false;
     if(transition && cue_body_reference_ && cue_body_reference_->simultaneous_pair && cue_identity_.fresh() &&
         cue_body_reference_->generation==selection_.generation() &&
         targets_match(*selection_.active(),*transition) &&
@@ -250,10 +253,14 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
         const bool current_body_supported=current_pair_supported &&
             same_body_shape(transition->candidate.body_box,ref.calibrated_box);
         const auto& body=transition->candidate.body_box;
+        recovered_reference=current_pair_supported &&
+            std::strcmp(transition->candidate.source,"observed")==0 &&
+            compatible_body_extent(body,active,ref.calibrated_box,ref.calibrated_cue,ref.calibrated_aspect) &&
+            recovered_body(body,projected);
         const bool coherent=coherent_person_extent(body.right-body.left,body.bottom-body.top,
             ref.calibrated_box.right-ref.calibrated_box.left,ref.calibrated_box.bottom-ref.calibrated_box.top);
         const auto weights=weigh_person_cue({true,
-            std::strcmp(transition->candidate.source,"observed")==0,coherent,
+            std::strcmp(transition->candidate.source,"observed")==0,coherent || recovered_reference,
             transition->candidate.conf,true,true,active.score});
         diagnostics_.person_localization_weight=weights.person;
         diagnostics_.cue_localization_weight=weights.cue;
@@ -274,7 +281,7 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
         }
     }
     if (transition && !retain_body_geometry) {
-        auto result=finalize_selected_target(*transition,boxes_seen,candidate_scratch_.size()==1,batch.captured_at_ns);
+        auto result=finalize_selected_target(*transition,boxes_seen,selected.single_eligible_candidate,batch.captured_at_ns);
         if (result.selector_target_changed) {
             cue_body_reference_.reset(); cue_identity_.reset();
         }
@@ -300,7 +307,11 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
                 // fragment; only recovered extent is contrary body evidence.
                 const bool recovers_extent=calibration_supported(body,active_cue,frame_height_) &&
                     recovers_head_gap(body,active_cue,reference.calibrated_box,reference.calibrated_cue) && recovered_body(body,projected);
-                if (independent_recovery || !boxes_match(projected,body) ||
+                // A coherent unpaired person may localize independently, but
+                // overlap with its translated historical box alone cannot
+                // disprove a still-current cue. Explicit independent recovery
+                // above, or a supported new pair, owns that invalidation.
+                if (independent_recovery || (cue && !boxes_match(projected,body)) ||
                     (!cue && recovers_extent && !compatible_body_extent(body,active_cue,
                         reference.calibrated_box,reference.calibrated_cue,reference.calibrated_aspect))) {
                     cue_body_reference_.reset();
@@ -313,7 +324,11 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
             if (cue && std::strcmp(target.candidate.source,"observed")==0 &&
                 calibration_supported(target.candidate.body_box,*cue,frame_height_)) {
                 const auto& box=target.candidate.body_box;
-                const bool calibrated=cue_body_reference_ && cue_body_reference_->simultaneous_pair;
+                // The first pair may itself have been partial. A supported
+                // recovered extent replaces both its point and shape baseline;
+                // otherwise the next partial frame could relearn the old error.
+                const bool calibrated=cue_body_reference_ && cue_body_reference_->simultaneous_pair &&
+                    !recovered_reference;
                 const float aspect=calibrated ? cue_body_reference_->calibrated_aspect :
                     (box.right-box.left)/(box.bottom-box.top);
                 const auto calibrated_box=calibrated ? cue_body_reference_->calibrated_box : box;
@@ -354,7 +369,7 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
             auto candidate=build_candidate(person,~std::uint32_t(0),last_target_center_);
             if(candidate) {
                 candidate->has_source_detection=false;candidate->source="cue_hold";
-                if(const auto target=select_single_candidate(*candidate,intent)) {
+                if(const auto target=admit_cue_candidate(*candidate,intent)) {
                     if(!selection_.has_identity() && recent_person_->confirmed)
                         selection_.commit(*target,true);
                     auto result=finalize_selected_target(*target,boxes_seen,true,batch.captured_at_ns);
@@ -446,7 +461,7 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
             const float radius=acquisition->radius;
             candidate.aim_region={candidate.target_x-radius,candidate.target_y-radius,
                 candidate.target_x+radius,candidate.target_y+radius};
-            if(const auto target=select_single_candidate(candidate,intent)) {
+            if(const auto target=admit_cue_candidate(candidate,intent)) {
                 auto result=finalize_selected_target(*target,boxes_seen,true,batch.captured_at_ns);
                 if(result.has_target && selection_.active()) {
                     cue_identity_.seed(*unique,batch.captured_at_ns);

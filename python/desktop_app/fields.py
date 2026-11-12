@@ -7,6 +7,7 @@ GAME_FIELDS = [
     ('gamepad.follow_response_curve', '跟随当前曲线转译', bool, False, None),
     ('runtime.vision.model_path', '识别模型', str, '', None),
     ('runtime.vision.enemy_marker_color', '敌人标识颜色', str, '#FF00FF', None),
+    ('runtime.vision.enemy_cue_enabled', '敌方标识辅助定位（cue）', bool, True, None),
     ('runtime.vision.friendly_marker_color', '友军标识颜色', str, '#00FFFF', None),
     ('runtime.vision.friendly_filter_enabled', '判断友方目标', bool, True, None),
     ('gamepad.enemy_mark.enabled', '自动标记敌人', bool, True, None),
@@ -70,6 +71,7 @@ CHOICE_LABELS = {
 DISPLAY_FIELDS = {
     'gamepad.follow_response_curve': {'hot_reload':False},
     'runtime.vision.enemy_marker_color': {'hot_reload':False, 'help':'填写与游戏一致的 HEX，例如 #FF00FF。修改后需重启助手。'},
+    'runtime.vision.enemy_cue_enabled': {'hot_reload':False, 'help':'使用敌方颜色标识辅助定位及遮挡跟踪。血条或名字干扰索敌时可关闭；人物吸附和友军过滤仍然保留。按 Profile 保存，修改后需重启助手。与自动标记敌人独立。'},
     'runtime.vision.friendly_marker_color': {'hot_reload':False, 'help':'填写与游戏一致的 HEX，例如 #00FFFF。敌我颜色需明显区分；修改后需重启助手。'},
     'gamepad.enemy_mark.enabled': {'hot_reload':False, 'help':'开启后，按左摇杆或开镜时会在确认目标后自动标记敌人。关闭后不再自动发送标记按键；手动标记仍可使用。修改后需重启助手，游戏里已有的标记不会立即消失。'},
     'gamepad.detection_haptics.enabled': {'hot_reload':True, 'help':'通过 USB 连接 DSE 手柄。与瞄准共用锁敌规则和准入门槛；选中目标时按左、中、右震动一次。同一目标不重复，策略切换或重新确认新目标时再次提醒。不开镜也可提醒，仅覆盖捕获区域。'},

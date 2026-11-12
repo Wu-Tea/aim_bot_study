@@ -46,6 +46,7 @@ struct AssistControlStateMachineInput {
     bool target_authoritative = false;
     bool fresh_observation = false;
     bool cue_continuation = false;
+    bool observation_gap = false;
     std::uint64_t target_id = 0;
     std::uint64_t selector_target_generation = 0;
     double now_seconds = 0.0;
@@ -97,6 +98,9 @@ struct AssistControlStateMachineInput {
     // Produced by IntentFilter against each axis's AI intent threshold.
     // Explicit activity is required: a 2-D purpose alone is not a held axis.
     pipeline_contract::Vec2f manual_axis_activity{};
+    // Current evidence grants departure for this axis's held direction.
+    // Missing evidence cannot revoke that gesture; activity still owns force.
+    pipeline_contract::Vec2f transfer_manual_authority{};
 };
 
 struct AssistControlStateMachineOutput {
@@ -124,6 +128,7 @@ public:
         active_selector_generation_ = 0;
         capture_started_seconds_ = 0.0;
         capture_settled_fresh_frames_ = 0;
+        transfer_direction_ = {};
     }
 
     AssistControlStateMachineOutput update(
@@ -148,6 +153,7 @@ public:
               input.selector_target_generation !=
                   active_selector_generation_));
         output.target_changed = has_new_target;
+        if (has_new_target) transfer_direction_ = {};
 
         if (phase_ == AssistControlPhase::HandoverSeek) {
             if (has_new_target) {
@@ -210,6 +216,24 @@ public:
                 ? finite_or_zero(input.centered_manual_stick)
                 : manual;
         const auto ai = finite_or_zero(input.ai_stick);
+        if (config_.use_gamepad_intent_for_arbitration &&
+            input.mode == pipeline_contract::ControlMode::BodyLockFollow) {
+            // Candidate visibility may grant manual departure, never toggle
+            // it during the same pull. No target cache or expiry: release,
+            // reversal and target ownership delimit each axis's gesture.
+            const auto update_direction = [](float axis, float activity,
+                float grant, float& direction) noexcept {
+                if (activity <= 0.0f || direction * axis <= 0.0f) direction = 0.0f;
+                if (activity > 0.0f && axis != 0.0f && grant > 0.0f)
+                    direction = std::copysign(1.0f, axis);
+            };
+            update_direction(intent_manual.x, input.manual_axis_activity.x,
+                input.transfer_manual_authority.x, transfer_direction_.x);
+            update_direction(intent_manual.y, input.manual_axis_activity.y,
+                input.transfer_manual_authority.y, transfer_direction_.y);
+        } else {
+            transfer_direction_ = {};
+        }
         // Position error may be near zero while target-relative motion still
         // requires feed-forward. Keep that shaped proposal authoritative until
         // it becomes materially idle instead of releasing on a 1 px crossing.
@@ -297,6 +321,7 @@ private:
     AssistControlPhase phase_ = AssistControlPhase::Manual;
     std::uint64_t active_target_id_ = 0;
     std::uint64_t active_selector_generation_ = 0;
+    pipeline_contract::Vec2f transfer_direction_{};
     double capture_started_seconds_ = 0.0;
     std::uint32_t capture_settled_fresh_frames_ = 0;
 };

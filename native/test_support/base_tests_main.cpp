@@ -33,6 +33,7 @@ void register_target_geometry_tests(native_test::Registry&);
 void register_build_family_tests(native_test::Registry&);
 void register_resize_contract_tests(native_test::Registry&);
 void register_target_selector_tests(native_test::Registry&);
+void register_target_decision_policy_tests(native_test::Registry&);
 void register_cue_identity_tests(native_test::Registry&);
 void register_marker_loss_acquisition_incident_tests(native_test::Registry&);
 void register_november_acquisition_tests(native_test::Registry&);
@@ -50,8 +51,11 @@ void register_vision_service_tests(native_test::Registry&);
 void register_runtime_timing_tests(native_test::Registry&);
 void register_bodylock_high_frequency_incident_regression(native_test::Registry&);
 
+void register_transfer_cooperation_tests(native_test::Registry& registry);
+
 int main(int argc, char** argv) {
     native_test::Registry registry;
+    register_transfer_cooperation_tests(registry);
     register_ads_bodylock_september_incidents(registry);
     register_state_machine_replay_tests(registry);
     register_state_machine_contract_tests(registry);
@@ -85,6 +89,7 @@ int main(int argc, char** argv) {
     register_build_family_tests(registry);
     register_resize_contract_tests(registry);
     register_target_selector_tests(registry);
+    register_target_decision_policy_tests(registry);
     register_cue_identity_tests(registry);
     register_marker_loss_acquisition_incident_tests(registry);
     register_november_acquisition_tests(registry);

@@ -24,6 +24,7 @@ add_executable(cod_native_base_tests
     controller_native/ads_reacquisition_reducer_tests.cpp
     controller_native/control_pipeline_primitives_tests.cpp
     controller_native/target_pipeline_integration_tests.cpp
+    controller_native/transfer_cooperation_tests.cpp
     controller_native/target_coordinator_tests.cpp
     controller_native/ads_acquisition_controller_tests.cpp
     controller_native/bodylock_follow_controller_tests.cpp
@@ -39,6 +40,7 @@ add_executable(cod_native_base_tests
     vision_native/src/build_family_tests.cpp
     vision_native/src/resize_contract_tests.cpp
     vision_native/src/target_selector_tests.cpp
+    vision_native/src/target_decision_policy_tests.cpp
     vision_native/src/cue_identity_tests.cpp
     vision_native/src/marker_loss_acquisition_incident_tests.cpp
     vision_native/src/november_acquisition_tests.cpp

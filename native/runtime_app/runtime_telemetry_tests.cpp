@@ -296,6 +296,9 @@ void test_selection_decision_keeps_source_and_release_separate(const native_test
     v.fresh_vision=true; v.raw_selector_generation=780;
     v.vision.total=10; v.vision.count=1;
     v.vision.outcome="no_admitted_candidate";
+    v.vision.ranking_reason="proximity_ranking";
+    v.vision.transition_action="release";
+    v.vision.transition_reason="missing_current_target";
     v.vision.boxes[0].gate="friendly_color";
     v.vision.boxes[0].friendly=true;
     v.vision.cue_best_score=.625f;
@@ -314,6 +317,9 @@ void test_selection_decision_keeps_source_and_release_separate(const native_test
     REQUIRE(telemetry.counters().serialized_records==2);
     const auto text=read_files(options.directory);
     REQUIRE(text.find("\"type\":\"selection_decision\"")!=std::string::npos);
+    REQUIRE(text.find("\"ranking_reason\":\"proximity_ranking\"")!=std::string::npos);
+    REQUIRE(text.find("\"transition_action\":\"release\"")!=std::string::npos);
+    REQUIRE(text.find("\"transition_reason\":\"missing_current_target\"")!=std::string::npos);
     REQUIRE(text.find("\"gate\":\"friendly_color\"")!=std::string::npos);
     REQUIRE(text.find("\"truncated\":true")!=std::string::npos);
     REQUIRE(text.find("\"raw_selector_generation\":780")!=std::string::npos);

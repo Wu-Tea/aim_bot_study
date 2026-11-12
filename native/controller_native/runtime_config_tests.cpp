@@ -62,6 +62,13 @@ void test_config_rejects_malformed_lines() {
 }
 
 void test_vision_selection_config() {
+    require(controller_native::RuntimeConfig{}.vision.enemy_cue_enabled,"legacy profiles keep enemy cue enabled");
+    {
+        TempConfig off("cod_native_enemy_cue_off.toml","[runtime.vision]\nenemy_cue_enabled = false\n");
+        const auto parsed=controller_native::load_runtime_config(off.path());
+        require(parsed.diagnostics.empty()&&!parsed.vision.enemy_cue_enabled&&parsed.vision.friendly_filter_enabled,
+            "cue switch must parse independently of friendly filtering");
+    }
     {
         TempConfig defaults("cod_palette_defaults.toml", "[runtime.vision]\n");
         const auto before=controller_native::load_runtime_config(defaults.path());

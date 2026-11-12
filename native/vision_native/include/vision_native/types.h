@@ -101,6 +101,8 @@ struct Detection {
     float motion_anchor_score = 0.0f;
     // Current independently associated marker extent, not inferred body size.
     float cue_size = 0.0f;
+    // Derived by selection for this capture; never detector-owned or sticky.
+    bool handover_candidate = false;
 };
 
 struct DetectionBatch {

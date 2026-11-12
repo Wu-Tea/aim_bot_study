@@ -174,16 +174,16 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
             return native_axis * manual_weight;
         }
 
-        if (input.mode == pipeline_contract::ControlMode::BodyLockFollow &&
+        if (!config_.use_gamepad_intent_for_arbitration &&
+            input.mode == pipeline_contract::ControlMode::BodyLockFollow &&
             (vertical ? input.carried_acquisition_y : input.carried_acquisition_x) &&
             std::fabs(intent_axis) > material &&
             intent_axis * desired_axis < 0.0f) {
             const float activity = std::clamp(vertical
                 ? input.manual_axis_activity.y : input.manual_axis_activity.x,
                 0.0f, 1.0f);
-            // Preserve a real held acquisition gesture. A released/noisy
-            // component cannot veto the entire target proposal, and its
-            // protection fades continuously before filtered-neutral.
+            // Preserve the adaptive legacy release policy. Canonical gamepad
+            // BodyLock uses the same brake for every gesture purpose below.
             return std::clamp(desired_axis +
                 (native_axis - desired_axis) * activity, -1.0f, 1.0f);
         }
@@ -212,13 +212,26 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
             ? kDownwardOpposingDamping
             : kOrdinaryOpposingDamping;
         if (downward && input.firing) damping_ratio = 0.0f;
-        const float evidence =
+        float evidence =
             input.mode == pipeline_contract::ControlMode::AdsAcquire
             ? 1.0f
             : std::clamp(
                 (input.visual_authority - 0.65f) / 0.35f,
                 0.0f,
                 1.0f);
+        const bool gamepad_follow = config_.use_gamepad_intent_for_arbitration &&
+            input.mode == pipeline_contract::ControlMode::BodyLockFollow;
+        if (gamepad_follow) {
+            // One local friction rule, not an inference that the player made
+            // a mistake. Reuse the arrival envelope continuously; outside it
+            // opposing AI cannot slow a deliberate transfer. The solver's
+            // corrected measurement is shared here, without a crossing latch.
+            const float error = vertical ? input.target_error_px.y : input.target_error_px.x;
+            evidence *= input.cue_continuation || input.observation_gap ? 0.0f
+                : 1.0f - smoothstep(std::fabs(error) / target_settle_radius);
+            const float transfer_direction = vertical ? transfer_direction_.y : transfer_direction_.x;
+            evidence *= transfer_direction * intent_axis > 0.0f ? 1.0f - manual_weight : 1.0f;
+        }
         // Adaptive input is bias-centered; gamepad input is unmodified raw.
         // Its continuous weight below removes neutral intent from arbitration
         // without filtering the physical passthrough or weighting it twice.
@@ -231,6 +244,10 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
         const float retained_axis = native_magnitude > 0.0f
             ? std::copysign(retained, intent_axis)
             : 0.0f;
+        // Each gamepad axis keeps its own held authority, including a new
+        // identity acquired during a transfer. Only physical release spends
+        // the existing 15%-30% activity band to yield to the solver's total.
+        if (gamepad_follow) return std::clamp(blend_manual(retained_axis), -1.0f, 1.0f);
 
         // Down-stick remains a protected vertical request. It still hands
         // back smoothly near physical release, preventing the old

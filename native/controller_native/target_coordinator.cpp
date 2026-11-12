@@ -108,15 +108,19 @@ const pipeline_contract::VisionCandidate* TargetCoordinator::choose_candidate(
     if (observations.preferred_source_id == 0) {
         const bool acquisition=observations.selector_cue_acquisition &&
             observations.selector_enemy_cue_current;
-        // Paired continuation can update only the already-owned generation.
+        const bool owned = target_lifecycle_reducer_.snapshot().has_target();
+        // A source deadline ends actuation, not the selector's identity. A
+        // fresh current cue may restore that generation inside the pickup
+        // envelope; empty frames and unrelated cues grant no such permission.
         // Cold cue acquisition is explicitly granted by the selector; it must
         // still pass the ADS pickup envelope below and cannot invent a body.
         if (!observations.selector_cue_continuation ||
             !ads_lifecycle_reducer_.snapshot().epoch_active ||
             observations.selector_target_generation == 0 ||
-            (!acquisition && (!target_lifecycle_reducer_.snapshot().has_target() ||
+            (!acquisition && (
                 observations.selector_target_changed || selector_target_generation_ == 0 ||
-                observations.selector_target_generation != selector_target_generation_)) ||
+                observations.selector_target_generation != selector_target_generation_ ||
+                (!owned && !observations.selector_enemy_cue_current))) ||
             observations.count != 1) {
             return nullptr;
         }
@@ -128,8 +132,10 @@ const pipeline_contract::VisionCandidate* TargetCoordinator::choose_candidate(
             !pipeline_contract::finite(cue.aim_px) || (acquisition && cue.has_body_box) ||
             cue.reliability <= 0.0f ||
             cue.cue_confidence <= 0.0f ||
-            (!acquisition && length(subtract(cue.aim_px, association_anchor)) >
-                config_.association_radius_px)) {
+            (!acquisition && (owned
+                ? length(subtract(cue.aim_px, association_anchor)) > config_.association_radius_px
+                : length(subtract(cue.aim_px, {frame_width_px_*.5f,frame_height_px_*.5f})) >
+                    target_scaled_radius(config_.ads_pickup_base_radius_px,cue.normalized_size)))) {
             return nullptr;
         }
         return &cue;
@@ -316,8 +322,7 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
         ads.epoch_active &&
         observations.selector_target_generation != 0 &&
         (observations.selector_cue_acquisition ||
-            (target_lifecycle_reducer_.snapshot().has_target() &&
-             observations.selector_target_generation == selector_target_generation_));
+            observations.selector_target_generation == selector_target_generation_);
     if (accepted_fresh_capture) {
         cue_continuation_active_ = cue_continuation_candidate;
     }

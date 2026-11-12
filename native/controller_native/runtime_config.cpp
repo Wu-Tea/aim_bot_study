@@ -142,6 +142,8 @@ void apply_runtime_vision_value(
         config.keepwarm_when_idle = parse_bool_value(value);
     } else if (key == "friendly_filter_enabled") {
         config.friendly_filter_enabled = parse_bool_value(value);
+    } else if (key == "enemy_cue_enabled") {
+        config.enemy_cue_enabled = parse_bool_value(value);
     } else if (key == "enemy_marker_color") {
         config.enemy_marker_color = parse_string_value(value);
     } else if (key == "friendly_marker_color") {
@@ -179,7 +181,7 @@ void apply_runtime_vision_value(
 bool is_known_key(const std::string& section, const std::string& key) {
     static const std::unordered_set<std::string> runtime_keys{"profile"};
     static const std::unordered_set<std::string> vision_keys{
-        "friendly_filter_enabled", "enemy_marker_color", "friendly_marker_color", "target_height_ratio", "target_wide_low_height_ratio", "cue_pickup_offset_y_px",
+        "friendly_filter_enabled", "enemy_cue_enabled", "enemy_marker_color", "friendly_marker_color", "target_height_ratio", "target_wide_low_height_ratio", "cue_pickup_offset_y_px",
         "crop_width", "capture_width", "crop_height", "capture_height",
         "tensor_width", "tensor_height", "require_isotropic_resize", "capture_fps",
         "dynamic_viewport_enabled", "viewport_precision_width",

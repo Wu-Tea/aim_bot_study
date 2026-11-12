@@ -351,6 +351,25 @@ class WebServiceTests(unittest.TestCase):
             bad = deepcopy(draft); bad['values'][path] = value
             self.assertFalse(self.service.dispatch('save', bad)['ok'])
 
+    def test_enemy_cue_switch_is_profile_local_and_preserves_friendly_filter(self):
+        path = 'runtime.vision.enemy_cue_enabled'
+        other = self.call('create', {'name': '独立 cue 配置'})
+        fields = {f['path']: f for f in self.call('bootstrap')['fields']}
+        self.assertEqual(fields[path]['group'], '目标与识别')
+        self.assertFalse(fields[path]['hot_reload'])
+        draft = self.call('reload', {'id': self.profile['id']})
+        self.assertTrue(draft['values'][path])
+        friendly = draft['values']['runtime.vision.friendly_filter_enabled']
+        for value in (False, True, False):
+            draft['values'][path] = value
+            saved = self.call('save', draft)['profile']
+            draft = self.call('reload', {'id': saved['id']})
+            self.assertEqual(draft['values'][path], value)
+            self.assertEqual(draft['values']['runtime.vision.friendly_filter_enabled'], friendly)
+        bad = deepcopy(draft); bad['values'][path] = 'false'
+        self.assertFalse(self.service.dispatch('save', bad)['ok'])
+        self.assertTrue(self.call('reload', {'id': other['id']})['values'][path])
+
     def test_marker_palette_schema_persistence_and_native_validation(self):
         fields = {f['path']: f for f in self.call('bootstrap')['fields']}
         enemy = 'runtime.vision.enemy_marker_color'

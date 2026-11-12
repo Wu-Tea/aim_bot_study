@@ -58,6 +58,7 @@ pipeline_contract::VisionCandidateSnapshot candidate_snapshot_from_detection(
     pipeline_contract::VisionCandidateSnapshot candidate;
     candidate.id = candidate_id;
     candidate.valid = true;
+    candidate.handover_candidate = detection.handover_candidate;
     candidate.body_box_px = {detection.x1, detection.y1, width, height};
     // Non-selected detections remain identity/handover evidence only. The
     // selector is the sole producer of a control aim point and R; the adapter

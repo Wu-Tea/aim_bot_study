@@ -617,6 +617,9 @@ void RuntimeTelemetry::serialize(const TelemetryRecord& record) {
             << ",\"friendly_rejections\":" << i.friendly_rejections
             << ",\"reliability_rejections\":" << i.reliability_rejections << '}'
             << ",\"selection\":{\"outcome\":\"" << d.outcome << '"'
+            << ",\"ranking_reason\":\"" << d.ranking_reason << '"'
+            << ",\"transition_action\":\"" << d.transition_action << '"'
+            << ",\"transition_reason\":\"" << d.transition_reason << '"'
             << ",\"previous_target\":[" << d.previous_target_x << ',' << d.previous_target_y << ']'
             << ",\"generation_before\":" << d.generation_before << ",\"generation_after\":" << d.generation_after
             << ",\"total_boxes\":" << d.total << ",\"recorded_boxes\":" << d.count
