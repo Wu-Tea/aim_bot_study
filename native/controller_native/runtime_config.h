@@ -40,8 +40,8 @@ struct VisionRuntimeConfig {
     bool keepwarm_when_idle = true;
     int aim_release_hold_ms = 0;
     std::string color_readback_mode = "pageable";
-    std::string model_path = "models/best_480x384.engine";
-    std::string fallback_model_path = "models/best.pt";
+    std::string model_path = "models/general/cod-body-20260604/best_480x384.engine";
+    std::string fallback_model_path = "models/general/cod-body-20260604/best.pt";
     // Compatibility-only config field. Native runtime termination is window-only.
     std::string quit_key;
     bool native_cue_sidecar = false;

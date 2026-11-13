@@ -25,6 +25,18 @@ models/*.onnx
 models/*.pt
 models/candidates/
 models/20*/
+# Organized long-lived model assets; keep human-readable directory guides tracked.
+/models/general/**/*.engine
+/models/general/**/*.onnx
+/models/general/**/*.pt
+/models/archive/**/*.engine
+/models/archive/**/*.onnx
+/models/archive/**/*.pt
+# Preserved per-game model binaries and copied historical export reports stay local.
+/models/apex/**/*.engine
+/models/apex/**/*.onnx
+/models/apex/**/*.pt
+/models/apex/**/*.json
 yolo26n*.pt
 runs/
 # Generated captures, local diagnostics and temporary build/research outputs.
@@ -38,6 +50,9 @@ native/vision_native/build-*/
 native-test-artifacts/
 color_readback_benchmark.json
 scheduler_benchmark.json
+# Local controller captures and exported conversation bundles.
+/controller.json
+/session-*-for-analysis.zip
 
 # Unified native runtime build outputs. Legacy builds stay local.
 /native/build/

@@ -11,7 +11,7 @@
 - `geometry_probe.cpp`：真实身体和 cue 固定，仅输入检测框顶缓慢上扩，然后恢复；比较参考累计漂移。退出码 0 只表示探针执行成功，需检查输出；修复后漂移有界，原框返回立即恢复。
 - `plot_evidence.py`：绘制实拍与探针证据，依赖 matplotlib。
 
-在仓库根目录配置构建本目录（VS x64 Release），链接 `native/build` 当前生产库。`geometry_probe` 不需要 GPU；`scan` 需要 GPU。模型使用本机 `models/best_480x384.engine`。生产库变更后须显式重建本研究目标。
+在仓库根目录配置构建本目录（VS x64 Release），链接 `native/build` 当前生产库。`geometry_probe` 不需要 GPU；`scan` 需要 GPU。模型使用本机 `models/general/cod-body-20260604/best_480x384.engine`。生产库变更后须显式重建本研究目标。
 
 不依赖原视频的轨迹拟真，可使用 `tests/vision_controller_study_20261020` 构建出的 controller_study：
 

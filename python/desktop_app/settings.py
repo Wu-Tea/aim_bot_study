@@ -184,7 +184,7 @@ class ConfigStore:
         updates = {}
         if 'apex' not in data.get('games', {}):
             updates.update({
-                'games.apex.runtime.vision.model_path': 'artifacts/game-specialists-20260914/exports/apex/apex_480x384.engine',
+                'games.apex.runtime.vision.model_path': 'models/apex/specialist-20260914/apex_480x384.engine',
                 'games.apex.gamepad.aim_response_curve.algorithm': 'linear',
                 'games.apex.gamepad.recoil.hipfire_multiplier': .5,
             })

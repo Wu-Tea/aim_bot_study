@@ -27,7 +27,7 @@ for c in clips:
  print('START',c['id'],len(ns),flush=True);start=time.monotonic()
  with (dest/'decode.txt').open('wb') as de,(dest/'native.txt').open('wb') as ne:
   dec=subprocess.Popen(['ffmpeg','-v','error','-i',c['path'],'-vf',vf,'-fps_mode','passthrough','-f','rawvideo','-pix_fmt','bgra','pipe:1'],stdout=subprocess.PIPE,stderr=de)
-  proc=subprocess.Popen([str(exe),str(root/'models/best_480x384.engine'),str(dest/'vision'),str(dest/'timestamps.txt'),'190','.2','.65','1','cue-owned'],stdin=dec.stdout,stdout=ne,stderr=ne,env=env);dec.stdout.close()
+  proc=subprocess.Popen([str(exe),str(root/'models/general/cod-body-20260604/best_480x384.engine'),str(dest/'vision'),str(dest/'timestamps.txt'),'190','.2','.65','1','cue-owned'],stdin=dec.stdout,stdout=ne,stderr=ne,env=env);dec.stdout.close()
   try:
    rc=proc.wait();dc=dec.wait();assert rc==dc==0,(rc,dc)
   finally:

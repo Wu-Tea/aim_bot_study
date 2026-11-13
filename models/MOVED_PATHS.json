@@ -1,0 +1,35 @@
+{
+  "date": "2026-11-12",
+  "scope": "This workspace only; assets moved without retraining or model selection changes",
+  "paths": {
+    "models/best.engine": "models/general/cod-body-20260604/best.engine",
+    "models/best.onnx": "models/general/cod-body-20260604/best.onnx",
+    "models/best.pt": "models/general/cod-body-20260604/best.pt",
+    "models/best_320x256.engine": "models/general/cod-body-20260604/best_320x256.engine",
+    "models/best_352x288.engine": "models/general/cod-body-20260604/best_352x288.engine",
+    "models/best_384x352.engine": "models/general/cod-body-20260604/best_384x352.engine",
+    "models/best_416x320.engine": "models/general/cod-body-20260604/best_416x320.engine",
+    "models/best_448x352.engine": "models/general/cod-body-20260604/best_448x352.engine",
+    "models/best_448x384.engine": "models/general/cod-body-20260604/best_448x384.engine",
+    "models/best_480x352.engine": "models/general/cod-body-20260604/best_480x352.engine",
+    "models/best_480x384.engine": "models/general/cod-body-20260604/best_480x384.engine",
+    "models/best_512x352.engine": "models/general/cod-body-20260604/best_512x352.engine",
+    "models/best_512x384.engine": "models/general/cod-body-20260604/best_512x384.engine",
+    "models/last.pt": "models/general/cod-body-20260604/last.pt",
+    "models/2026-05-24/best.engine": "models/archive/2026-05-24/best.engine",
+    "models/2026-05-24/best.onnx": "models/archive/2026-05-24/best.onnx",
+    "models/2026-05-24/best.pt": "models/archive/2026-05-24/best.pt",
+    "models/2026-05-24/last.pt": "models/archive/2026-05-24/last.pt",
+    "models/2026-06-14/best.engine": "models/archive/2026-06-14/best.engine",
+    "models/2026-06-14/best.onnx": "models/archive/2026-06-14/best.onnx",
+    "models/2026-06-14/best.pt": "models/archive/2026-06-14/best.pt",
+    "models/2026-06-14/last.pt": "models/archive/2026-06-14/last.pt",
+    "models/2026-07-22/best_pre_fp16_ws4.engine": "models/archive/2026-07-22/best_pre_fp16_ws4.engine",
+    "models/train/best.pt": "models/archive/2026-05-24/from-train/best.pt",
+    "models/train/last.pt": "models/archive/2026-05-24/from-train/last.pt"
+  },
+  "compatibility_hardlink": {
+    "old": "models/best_480x384.engine",
+    "canonical": "models/general/cod-body-20260604/best_480x384.engine"
+  }
+}

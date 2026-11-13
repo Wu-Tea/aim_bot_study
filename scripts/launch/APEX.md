@@ -5,7 +5,7 @@
 
 Apex 专属设置位于 `config.toml` 的 `[games.apex.*]`：
 
-- 专属模型：`artifacts/game-specialists-20260914/exports/apex/apex_480x384.engine`
+- 专属模型：`models/apex/specialist-20260914/apex_480x384.engine`
 - 工具响应曲线：`linear`
 - 固定压枪腰射倍率：`0.5`，ADS 使用共用的 `feedback_amount`
 

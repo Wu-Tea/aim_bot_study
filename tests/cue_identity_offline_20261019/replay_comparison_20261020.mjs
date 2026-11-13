@@ -12,7 +12,7 @@ function done(p){let err='';p.stderr.on('data',x=>err+=x);return new Promise((re
 for(const clip of clips) for(const mode of ['person','cue']) {
   const file=path.join(out,`${clip.id}-${mode}.jsonl`);
   const decoder=spawn('ffmpeg',['-v','error','-ss',String(clip.start),'-i',clip.file,'-t',String(clip.duration),'-vf','crop=640:512:640:284','-fps_mode','passthrough','-pix_fmt','bgra','-f','rawvideo','pipe:1'],{windowsHide:true,stdio:['ignore','pipe','pipe']});
-  const args=[path.join(root,'models/best_480x384.engine'),file,'120','190','.2','.65','1'];
+  const args=[path.join(root,'models/general/cod-body-20260604/best_480x384.engine'),file,'120','190','.2','.65','1'];
   if(mode==='cue')args.push('cue-owned');
   // The current executable now implements OR/reference. Preserve the previous
   // cue-mandatory policy by explicitly using its archived executable.
