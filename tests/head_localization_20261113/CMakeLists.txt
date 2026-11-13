@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.26)
+project(head_localization_feasibility LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+add_executable(pixel_cost pixel_cost.cpp)
+target_include_directories(pixel_cost PRIVATE ../../native)
+target_compile_options(pixel_cost PRIVATE /utf-8)
