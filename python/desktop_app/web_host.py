@@ -42,9 +42,9 @@ def launch(root, *, hidden=False, service=None, ready=None):
     service = service or WorkspaceService(root)
     class Bridge:
         def dispatch(self, command, payload=None):
-            if command in ('window_minimize', 'window_toggle_maximize'):
+            if command in ('window_minimize', 'window_toggle_maximize', 'window_resize'):
                 from .window_frame import command as frame_command
-                return frame_command(window, command)
+                return frame_command(window, command, payload)
             if command == 'window_close':
                 state['allow_close'] = True
                 window.destroy()

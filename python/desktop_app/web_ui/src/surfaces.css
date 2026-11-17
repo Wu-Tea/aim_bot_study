@@ -1,5 +1,5 @@
 /* Solid Glass-inspired opaque material: edge light, neutral faces, three depths.
-   No backdrop filters or new animation work. Marker HEX values remain data. */
+   Marker HEX values remain data. */
 :root {
   color-scheme: dark;
   --bg: #111214;
@@ -135,10 +135,10 @@ input::-webkit-inner-spin-button { appearance: none; }
 input[type="range"] { appearance: none; width: 112px; height: 3px; margin: 8px 0; border-radius: 2px; background: var(--line); accent-color: var(--accent); cursor: pointer; }
 input[type="range"]::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px; border: 0.5px solid var(--accent); border-radius: 50%; background: var(--accent); }
 input[type="range"]:focus-visible { outline-offset: 6px; }
-.switch { appearance: none; flex-shrink: 0; width: 32px; height: 20px; margin: 0; border: var(--border); border-radius: 10px; background: var(--line); position: relative; cursor: pointer; }
+.switch { appearance: none; flex: 0 0 auto; width: 36px; height: 20px; min-height: 20px; padding: 0; margin: 0; border: var(--border); border-radius: 10px; background: var(--line); position: relative; cursor: pointer; vertical-align: middle; }
 .switch:checked { background: var(--accent); border-color: var(--accent); }
-.switch::before { content: ""; position: absolute; width: 14px; height: 14px; top: 2.5px; left: 2.5px; border-radius: 50%; background: #e8eaf0; }
-.switch:checked::before { transform: translateX(12px); }
+.switch::before { content: ""; position: absolute; width: 14px; height: 14px; top: 2px; left: 2px; border-radius: 50%; background: #e8eaf0; transform: translateX(0); }
+.switch:checked::before { transform: translateX(16px); }
 .switch:disabled { opacity: 0.55; }
 .stack { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
 .pill { display: inline-block; padding: 1px 7px; border: var(--border); border-radius: 10px; color: var(--muted); font-size: var(--font-small); white-space: nowrap; }

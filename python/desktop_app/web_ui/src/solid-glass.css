@@ -90,9 +90,9 @@ select, .text-field, .number, .stack input, .stack select, .preview-options inpu
 input[type="range"] { box-shadow: inset 0 1px 2px #00000060, 0 1px 0 #ffffff17; }
 input[type="range"]::-webkit-slider-thumb { background: var(--sg-knob); border: 1px solid #ffffff80; box-shadow: 0 1px 4px #00000066; }
 .switch { background: #ffffff0f; border-color: #ffffff12; box-shadow: inset 0 1px 3px #00000055, 0 1px 0 #ffffff12; }
-.switch:checked { background: #d0d0d0; border-color: #ffffff40; }
+.switch:checked { background: #a8c8eb; border-color: #c8def5; }
 .switch::before { background: #c5c5c5; box-shadow: 0 1px 3px #00000066; }
-.switch:checked::before { background: #242424; }
+.switch:checked::before { background: #203449; }
 
 /* Forms and data displays share card thickness, padding and edge treatment. */
 .tuning-layout > div:first-child, .aside, .curve-side, .chart, .tablewrap, .runtime-tile, .fps-grid, .model-file {
@@ -136,11 +136,14 @@ input[type="range"]::-webkit-slider-thumb { background: var(--sg-knob); border: 
 .nav button.active svg { color: #a8c8eb; }
 .preview-details-link.quiet { color: #b4d2ef; border-top-color: var(--line-muted); }
 .preview-details-link.quiet:hover { background: transparent; box-shadow: none; color: #d6e7f7; }
-.topbar { padding-right: 0; }
-.window-controls { align-self: stretch; margin-block: -15px; padding-left: 0; gap: 0; }
-.window-controls::before { display: none; }
-.window-controls button { width: 48px; height: 100%; min-height: 71px; border-radius: 0; }
 .window-controls button:hover { box-shadow: none; }
+/* Bounded feedback only: no layout animation or persistent render loop. */
+button, .menu-item { transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out; }
+.switch { transition: background-color 160ms ease-out, border-color 160ms ease-out; }
+.switch::before { transition: transform 180ms cubic-bezier(.2,.8,.2,1), background-color 160ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  button, .menu-item, .switch, .switch::before { transition: none; }
+}
 @supports (appearance: base-select) {
   @media (forced-colors: none) {
     select::picker(select) { border: 0; border-radius: var(--radius); background: var(--floating); box-shadow: var(--menu-shadow); backdrop-filter: blur(14px); }

@@ -36,6 +36,8 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 public sealed class IntegratedCaption : NativeWindow {
+    [DllImport("user32.dll")] static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wparam, IntPtr lparam);
     [StructLayout(LayoutKind.Sequential)] struct PointI { public int x, y; }
     [StructLayout(LayoutKind.Sequential)] struct MinMax {
         public PointI reserved, maxSize, maxPosition, minTrack, maxTrack;
@@ -45,17 +47,21 @@ public sealed class IntegratedCaption : NativeWindow {
     public IntegratedCaption(Form owner) {
         form = owner;
         AssignHandle(owner.Handle);
-        owner.Resize += delegate { UpdateInset(); };
-        UpdateInset();
+        // The WebView paints to the edge. Its transparent edge grips initiate
+        // native sizing once; Windows owns the entire subsequent drag loop.
+        form.Padding = Padding.Empty;
     }
-    void UpdateInset() {
-        form.Padding = new Padding(form.WindowState == FormWindowState.Maximized ? 0 : Border);
+    public void BeginResize(int hit) {
+        if (form.WindowState != FormWindowState.Normal || hit < 10 || hit > 17) return;
+        ReleaseCapture();
+        Point p = Cursor.Position;
+        SendMessage(Handle, 0xA1, new IntPtr(hit), new IntPtr((p.Y << 16) | (p.X & 65535)));
     }
     protected override void WndProc(ref Message m) {
         // FormBorderStyle.None and a full client rectangle agree on restore geometry.
-        // WS_THICKFRAME keeps Windows sizing/snap; padding exposes its resize edges.
+        // WS_THICKFRAME keeps Windows sizing/snap; the WebView covers the client.
         if (m.Msg == 0x83 && m.WParam != IntPtr.Zero) { m.Result = IntPtr.Zero; return; }
-        // The entire rectangle belongs to our client, including the resize inset.
+        // The entire rectangle belongs to our client, including its resize edges.
         // Default non-client painting can still draw a light WS_THICKFRAME over it.
         if (m.Msg == 0x85) { m.Result = IntPtr.Zero; return; } // WM_NCPAINT
         // Preserve activation processing without repainting the system frame.
@@ -107,10 +113,19 @@ public sealed class IntegratedCaption : NativeWindow {
     window._frame_setup_ms = (perf_counter() - started) * 1000
 
 
-def command(window, name):
-    """Only explicit window-button actions cross the bridge; no polling."""
+def command(window, name, payload=None):
+    """Only explicit window-button/edge actions cross the bridge; no polling."""
     from System import Action
     from System.Windows.Forms import FormWindowState
+    if name == 'window_resize':
+        edges = {'w':10, 'e':11, 'n':12, 'nw':13, 'ne':14, 's':15, 'sw':16, 'se':17}
+        edge = (payload or {}).get('edge')
+        if edge not in edges:
+            return {'ok': False, 'error': '无效的窗口缩放边缘'}
+        # Schedule on the UI thread without holding the JavaScript bridge open
+        # for the duration of a native modal sizing loop.
+        window.native.BeginInvoke(Action(lambda: window._integrated_caption.BeginResize(edges[edge])))
+        return {'ok': True, 'data': True}
     result = {}
     def apply():
         native = window.native

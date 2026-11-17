@@ -37,6 +37,10 @@ def main():
                     time.sleep(.05)
                 native = window.native
                 hwnd = native.Handle.ToInt64()
+                assert native.Padding.Horizontal == 0 and native.Padding.Vertical == 0
+                edge_layout=window.evaluate_js('''(() => {const e=document.querySelector('.window-close').getBoundingClientRect();return {width:innerWidth,height:innerHeight,right:e.right,top:e.top,buttonHeight:e.height};})()''')
+                assert edge_layout['width']==native.ClientSize.Width and edge_layout['height']==native.ClientSize.Height,edge_layout
+                assert edge_layout['right']==edge_layout['width'] and edge_layout['top']==0 and edge_layout['buttonHeight']==55,edge_layout
                 assert not native.ShowIcon
                 assert native.MinimizeBox and native.MaximizeBox
                 states = []
@@ -102,6 +106,30 @@ def main():
                     assert time.monotonic() < deadline
                     time.sleep(.05)
                 native.Invoke(Action(lambda: setattr(native, 'WindowState', FormWindowState.Normal)))
+                # Full-bleed rendering retains sizing through the transparent
+                # DOM grips. Drive the real OS sizing loop on this private desktop.
+                class GuiThreadInfo(ctypes.Structure):
+                    _fields_=[('cbSize',w.DWORD),('flags',w.DWORD),('active',w.HWND),('focus',w.HWND),('capture',w.HWND),('menu',w.HWND),('move',w.HWND),('caret',w.HWND),('rect',w.RECT)]
+                user.GetWindowThreadProcessId.argtypes=[w.HWND,ctypes.POINTER(w.DWORD)]
+                user.GetGUIThreadInfo.argtypes=[w.DWORD,ctypes.POINTER(GuiThreadInfo)]
+                user.PostMessageW.argtypes=[w.HWND,w.UINT,w.WPARAM,w.LPARAM]
+                tid=user.GetWindowThreadProcessId(hwnd,None)
+                width_before=native.Width
+                window.evaluate_js('document.querySelector("[data-edge=e]").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0}))')
+                deadline=time.monotonic()+5
+                while True:
+                    info=GuiThreadInfo();info.cbSize=ctypes.sizeof(info)
+                    assert user.GetGUIThreadInfo(tid,ctypes.byref(info))
+                    if info.flags & 2:break
+                    assert time.monotonic()<deadline, 'DOM edge did not start the native sizing loop'
+                    time.sleep(.02)
+                for _ in range(3):
+                    user.PostMessageW(hwnd,0x100,0x27,0)  # Right arrow in OS sizing loop.
+                    time.sleep(.05)
+                user.PostMessageW(hwnd,0x100,0x0D,0)  # Enter accepts the new size.
+                time.sleep(.15)
+                assert native.Width>width_before,(width_before,native.Width)
+                resize_width=native.Width
                 # Closing through HTML must use the existing unsaved-draft guard.
                 window.evaluate_js('''(() => {
                     const input=document.querySelector('.number input');
@@ -121,6 +149,7 @@ def main():
                 result = dict(python_title_icon_hidden=True, native_resize=True,
                               caption_hit_test=hit, window_states=states, integrated_caption=True, html_buttons=True,
                               dimensions=dimensions, edge_hits=edge_hits, unsaved_close_guard=True,
+                              full_bleed=edge_layout,dom_native_resize=[width_before,resize_width],
                               frame_setup_ms=round(window._frame_setup_ms, 2))
                 (out / 'native-window.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
                 print(json.dumps(result), flush=True)

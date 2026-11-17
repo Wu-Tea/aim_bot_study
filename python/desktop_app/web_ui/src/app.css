@@ -1,4 +1,4 @@
-/* Static task layouts; the existing busy indicator is the only animation. */
+/* Task layouts; interaction transitions live with the material theme. */
 .app { display: grid; grid-template-columns: 224px minmax(0, 1fr); height: 100dvh; }
 .sidebar { border-right: var(--border); display: flex; flex-direction: column; background: var(--side); }
 .brand { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 0 24px; font-size: 19px; font-weight: 600; background: var(--side); border-bottom: var(--border); border-bottom-color: transparent; }
@@ -350,24 +350,36 @@
 }
 
 /* One continuous application header, including native window actions. */
-.brand, .topbar { min-height: 72px; app-region: drag; -webkit-app-region: drag; user-select: none; }
+.brand, .topbar { min-height: 56px; app-region: drag; -webkit-app-region: drag; user-select: none; }
 .brand { background: var(--bg); border-bottom-color: var(--line); }
-.topbar { padding-block: 15px; padding-right: 16px; gap: 24px; }
+.topbar { padding-block: 9px; padding-right: 0; gap: 24px; }
 .profile-top { margin-right: auto; }
 .profile-top, .profile-top *, .top-actions, .top-actions *, .window-controls, .window-controls * { app-region: no-drag; -webkit-app-region: no-drag; }
-.window-controls { position: relative; display: flex; align-self: stretch; align-items: center; gap: 8px; padding-left: 16px; flex-shrink: 0; }
-.window-controls::before { content: ""; position: absolute; left: 0; top: 50%; height: 24px; width: 1px; transform: translateY(-50%); background: var(--line); }
-.window-controls button { width: 44px; height: 40px; padding: 0; display: grid; place-items: center; flex-shrink: 0; border: 0; background: transparent; color: var(--ink); }
+.window-controls { position: relative; display: flex; align-self: stretch; align-items: stretch; margin-block: -9px; gap: 0; flex-shrink: 0; }
+.window-controls button { width: 48px; min-height: 55px; padding: 0; display: grid; place-items: center; flex-shrink: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); }
 .window-controls button:hover { background: var(--hover); color: var(--ink); }
 .window-controls .window-close:hover { background: #b83241; color: #fff; }
 .window-controls button svg { display: block; width: 20px; height: 20px; }
+.window-resize-grips { position: fixed; inset: 0; pointer-events: none; z-index: 200; app-region: no-drag; -webkit-app-region: no-drag; }
+.window-resize-grips > div { position: absolute; pointer-events: auto; touch-action: none; }
+.window-resize-grips [data-edge="n"], .window-resize-grips [data-edge="s"] { left: 6px; right: 6px; height: 6px; cursor: ns-resize; }
+.window-resize-grips [data-edge="n"] { top: 0; }
+.window-resize-grips [data-edge="s"] { bottom: 0; }
+.window-resize-grips [data-edge="w"], .window-resize-grips [data-edge="e"] { top: 6px; bottom: 6px; width: 6px; cursor: ew-resize; }
+.window-resize-grips [data-edge="w"] { left: 0; }
+.window-resize-grips [data-edge="e"] { right: 0; }
+.window-resize-grips [data-edge="nw"], .window-resize-grips [data-edge="ne"], .window-resize-grips [data-edge="sw"], .window-resize-grips [data-edge="se"] { width: 6px; height: 6px; }
+.window-resize-grips [data-edge="nw"] { top: 0; left: 0; cursor: nwse-resize; }
+.window-resize-grips [data-edge="ne"] { top: 0; right: 0; cursor: nesw-resize; }
+.window-resize-grips [data-edge="sw"] { bottom: 0; left: 0; cursor: nesw-resize; }
+.window-resize-grips [data-edge="se"] { bottom: 0; right: 0; cursor: nwse-resize; }
 .aside, .curve-side, .chart, .tablewrap, .runtime-tile, .fps-grid, .model-file { box-shadow: var(--panel-shadow); }
 .sectionnav button, .segmented button, .window-controls button, .notice button,
 .dialog-close, .help, .field-help-heading button { box-shadow: none; }
 .segmented button.active { background: var(--selected); border-color: var(--state-edge); box-shadow: var(--control-shadow); }
 .preview-info { border-top-color: var(--line-muted); }
 @media (max-width: 1150px) {
-  .topbar { gap: 16px; padding-left: 24px; padding-right: 16px; }
+  .topbar { gap: 16px; padding-left: 24px; }
   .top-actions > button:not(.primary) { font-size: 0; gap: 0; width: 36px; padding: 8px; }
   .run-state { margin-right: 0; }
   .profile-top { gap: 8px; }
