@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { rpc, copy } from "./bridge";
 import { CurveSettings } from "./curve-settings";
 import { CurveEditor } from "./curve-editor";
+import { FieldHelp, fieldNumber } from './field-help';
 import { evaluateCurve, displayPoints, curveLabel, curvePath } from "./curve-preview";
 
 const identity = { schema_version: 1, kind: 'normalized_stick_response', name: '新曲线',
@@ -168,11 +169,11 @@ export function CurveWorkspace({ draft, seeds, fields, setValue, onApply, run, c
         {edit.source?.url && /^https?:\/\//.test(edit.source.url) && <a href={edit.source.url} target="_blank" rel="noreferrer">数据来源</a>}
         {edit.source?.kind === 'calculated' && <p className="curve-status">{edit.source.base_name} → {edit.source.target_name}</p>}
         <section className="curve-deadzones" aria-label="曲线死区">
-          {['start','end'].map((key,i) => <label className="stack" key={key}>
-            <span>{i ? '终点死区' : '起点死区'}</span><span className="number"><input type="number" min="0" max="100" step="any" aria-label={i ? '终点死区' : '起点死区'}
-              aria-invalid={!editValid} value={Number.isFinite(edit.deadzone?.[key] ?? 0) ? Number(((edit.deadzone?.[key] ?? 0)*100).toFixed(6)) : ''}
+          {['start','end'].map((key,i) => <div className="stack" key={key}>
+            <div className="field-label"><label htmlFor={'curve-deadzone-'+key}>{i ? '终点死区' : '起点死区'}</label><FieldHelp field={{label:i?'终点死区':'起点死区',scale:100,unit:'%',help:i?'这条曲线在输入接近满幅的最后 $value 区间直接达到最大响应。调大会更早达到满响应。':'这条曲线忽略起点 $value 以内的输入。调大会忽略更多小幅输入；0% 不留起点死区。'}} value={edit.deadzone?.[key] ?? 0}/></div><span className="number"><input id={'curve-deadzone-'+key} type="number" min="0" max="100" step="any" aria-label={i ? '终点死区' : '起点死区'}
+              aria-invalid={!editValid} value={Number.isFinite(edit.deadzone?.[key] ?? 0) ? fieldNumber({scale:100},edit.deadzone?.[key] ?? 0) : ''}
               onChange={(e) => setEdit({...edit, schema_version:2, deadzone:{...edit.deadzone,[key]:e.target.value === '' ? NaN : Number(e.target.value)/100}})}/><span>%</span></span>
-          </label>)}
+          </div>)}
         </section>
         {!editValid && <p role="alert" className="inline-error">起点与终点之和必须小于 100%，请保留有效区间。</p>}
         {edit.compensation && <p className="curve-status">补偿输出范围 {(100*edit.compensation.start).toFixed(2)}%～{(100*(1-edit.compensation.end)).toFixed(2)}%</p>}

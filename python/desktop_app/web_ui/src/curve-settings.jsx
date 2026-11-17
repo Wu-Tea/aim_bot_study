@@ -1,6 +1,7 @@
 import { Select } from "./controls";
 import React, { useMemo, useState } from 'react';
 import { copy } from './bridge';
+import { FieldHelp, fieldNumber } from './field-help';
 import { interpolate, curvePath, evaluateCurve, displayPoints, curveLabel, runtimeMapping } from './curve-preview';
 
 const decode = (text) => text.split(';').map((p) => p.split(':').map(Number));
@@ -65,15 +66,15 @@ export function CurveSettings({ draft, seeds, library, ready, fields, setValue, 
   const stage = (nextInput, nextAi) => { const next=selection(nextInput,nextAi); onStage(next.curve,next.values); };
   return <>
     <section className="curve-calibration"><div className="sectionhead"><h2>响应标定</h2></div>
-      <div className="curve-prior-grid">{fields.filter((f) => f.path.endsWith('_initial_scale')).map((f) => <label className="stack" key={f.path} htmlFor={'f-' + f.path}>{f.label}<span className="number"><input id={'f-' + f.path} aria-label={f.label} type="number" min="0" step="any" placeholder="默认值"
-        aria-invalid={draft.values[f.path] !== 0 && (!Number.isFinite(draft.values[f.path]) || draft.values[f.path] < 80)} value={draft.values[f.path] === 0 ? '' : draft.values[f.path]} onChange={(e) => setValue(f.path,e.target.value === '' ? 0 : Number(e.target.value))}/><span>px/s</span></span></label>)}</div>
+      <div className="curve-prior-grid">{fields.filter((f) => f.path.endsWith('_initial_scale')).map((f) => <div className="stack" key={f.path}><div className="field-label"><label htmlFor={'f-' + f.path}>{f.label}</label><FieldHelp field={f} value={draft.values[f.path]}/></div><span className="number"><input id={'f-' + f.path} aria-label={f.label} type="number" min="0" step="any" placeholder="默认值"
+        aria-invalid={draft.values[f.path] !== 0 && (!Number.isFinite(draft.values[f.path]) || draft.values[f.path] < 80)} value={draft.values[f.path] === 0 ? '' : fieldNumber(f,draft.values[f.path])} onChange={(e) => setValue(f.path,e.target.value === '' ? 0 : Number(e.target.value))}/><span>px/s</span></span></div>)}</div>
     </section>
     <section className="curve-use-selectors">
-      <div className="curve-input-field"><label htmlFor="input-curve">用户输入转译曲线</label>
+      <div className="curve-input-field"><div className="field-label"><label htmlFor="input-curve">用户输入转译曲线</label><FieldHelp field={{label:'用户输入转译曲线',help:'按“$value”把你的摇杆输入转换为输出。曲线越陡，相同输入带来的输出变化越大；不影响另一项 AI 输出解算曲线。'}} value={curveLabel(input)}/></div>
         <Select id="input-curve" aria-label="用户输入转译曲线" value={inputId} disabled={!ready}
           onChange={(e) => stage(catalog.options.find((item) => item.id === e.target.value), ai)}>{catalog.options.map((e) => <option key={e.id} value={e.id}>{curveLabel(e)}</option>)}</Select></div>
-      <label className="stack">AI 输出解算曲线<Select aria-label="AI 输出解算曲线" value={aiId} disabled={!ready}
-        onChange={(e) => stage(input, catalog.options.find((item) => item.id === e.target.value))}>{catalog.options.map((e) => <option key={e.id} value={e.id}>{curveLabel(e)}</option>)}</Select></label>
+      <div className="stack"><div className="field-label"><label htmlFor="ai-curve">AI 输出解算曲线</label><FieldHelp field={{label:'AI 输出解算曲线',help:'按“$value”把 AI 所需的镜头响应换算成摇杆输出。应与游戏的实际响应一致；选择它不会更换你的手动输入曲线。'}} value={curveLabel(ai)}/></div><Select id="ai-curve" aria-label="AI 输出解算曲线" value={aiId} disabled={!ready}
+        onChange={(e) => stage(input, catalog.options.find((item) => item.id === e.target.value))}>{catalog.options.map((e) => <option key={e.id} value={e.id}>{curveLabel(e)}</option>)}</Select></div>
     </section>
     <section className="curve-settings-preview" aria-label="当前选择的曲线预览">
       <div className="chart">

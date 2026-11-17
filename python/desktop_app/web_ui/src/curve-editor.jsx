@@ -2,6 +2,7 @@ import { Select } from "./controls";
 import React, { useState, useRef } from "react";
 import { displayPoints, curvePath, curveWindow } from "./curve-preview";
 import { fmt, copy } from "./bridge";
+import { FieldHelp } from './field-help';
 export function CurveEditor({
   draft,
   onCurve,
@@ -177,8 +178,8 @@ export function CurveEditor({
           </Select>
         </label>
         {["输入 %", "响应 %"].map((label, i) => (
-          <label className="stack" key={label}>
-            {label}
+          <div className="stack" key={label}>
+            <div className="field-label"><label htmlFor={i === 0 ? 'curve-point-input' : 'curve-point-response'}>{label}</label><FieldHelp field={{label:'控制点'+label,unit:'%',help:i?'这个点的响应为 $value。调高会增大该输入位置对应的输出；相邻点用直线连接。':'这个点位于 $value 的输入位置。修改它会左右移动曲线上的点；起点和终点固定。'}} value={pointText[i]}/></div>
             <input
               id={i === 0 ? "curve-point-input" : "curve-point-response"}
               aria-label={"控制点" + label}
@@ -195,7 +196,7 @@ export function CurveEditor({
                 })
               }
             />
-          </label>
+          </div>
         ))}
         {pointError && <p className="inline-error">{pointError}</p>}
         <button disabled={endpoint || !pointEdit} onClick={exact}>

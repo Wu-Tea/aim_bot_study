@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { IconButton, Menu, Select } from "./controls";
 import { Field, Group, isFieldValid } from "./fields";
+import { FieldHelp } from './field-help';
 import { Preview } from "./preview";
 import { CurveWorkspace } from "./curve-workspace";
 import { Feedback } from "./feedback";
@@ -1030,7 +1031,7 @@ function App() {
                           className="section model-section"
                           hidden={deviceTab !== "capture"}
                         >
-                          <h2>识别模型</h2>
+                          <div className="field-label"><h2>识别模型</h2><FieldHelp field={boot.fields.find(f=>f.path==='runtime.vision.model_path')} value={draft.values['runtime.vision.model_path']}/></div>
                           <div className="model-file">
                             <span className="fileicon">ENGINE</span>
                             <div className="model-name">
@@ -1041,7 +1042,7 @@ function App() {
                               </strong>
                               <p className="small muted">
                                 {draft.values["runtime.vision.model_path"]
-                                  ? `模型输入 ${draft.values["runtime.vision.tensor_width"]} × ${draft.values["runtime.vision.tensor_height"]}`
+                                  ? `模型输入 ${draft.values["runtime.vision.tensor_width"]} × ${draft.values["runtime.vision.tensor_height"]} px`
                                   : "选择模型后读取输入尺寸"}
                               </p>
                               <p className="small muted path">
@@ -1086,9 +1087,10 @@ function App() {
                                 刷新
                               </button>
                             </div>
-                            <label className="stack">
-                              选择手柄
+                            <div className="stack">
+                              <div className="field-label"><label htmlFor="input-device">选择手柄</label><FieldHelp field={boot.fields.find(f=>f.path==='runtime.input.device_id')} value={draft.values['runtime.input.device_id']}/></div>
                               <Select
+                                id="input-device"
                                 value={
                                   draft.values["runtime.input.auto_detect"]
                                     ? "auto"
@@ -1129,7 +1131,7 @@ function App() {
                                   </option>
                                 ))}
                               </Select>
-                            </label>
+                            </div>
                             {(groups["输入设备"] ?? [])
                               .filter(
                                 (f) =>
@@ -1144,7 +1146,7 @@ function App() {
                                 />
                               ))}
                             <p className="note">
-                              切换输入设备后需要重启。刷新列表只枚举设备，不启动输出。
+                              切换手柄后重新启动助手。刷新只更新可选设备，不会启动助手。
                             </p>
                             <h2 style={{ marginTop: 28 }}>诊断记录</h2>
                             <div className="row field-row">
@@ -1168,8 +1170,8 @@ function App() {
                               />
                             </div>
                             <p className="note" id="performance-capture-help">
-                              记录逐帧耗时、GPU 占用和游戏帧时间，最长 12 小时。
-                              开关立即生效，无需保存配置；关闭后保留已有日志。
+                              开启后记录每帧耗时、GPU 占用和游戏帧时间，用于排查卡顿，最多持续 12 小时。
+                              开关立即生效；关闭只停止记录，已有日志保留。
                               {active ? "停止助手后可更改。" : "先开启采集，再启动助手。"}
                             </p>
                             <p className="note" role="status">

@@ -1,8 +1,8 @@
 import { Select } from "./controls";
 import React from "react";
-import { Popover } from "radix-ui";
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { fmt } from "./bridge";
+import { FieldHelp, fieldNumber } from './field-help';
 export const isColorField = (field) => [
   "runtime.vision.enemy_marker_color",
   "runtime.vision.friendly_marker_color",
@@ -30,35 +30,7 @@ export function Field({ field, value, onChange }) {
     <div className={"row field-row " + (!valid ? "invalid" : "")}>
       <div className="field-label">
         <label htmlFor={id}>{field.label}</label>
-        {field.help && (
-          <Popover.Root>
-            <Popover.Trigger asChild>
-              <button
-                type="button"
-                className="help"
-                aria-label={"说明：" + field.label}
-              >
-                ?
-              </button>
-            </Popover.Trigger>
-            <Popover.Portal>
-              <Popover.Content
-                className="field-help"
-                sideOffset={8}
-                collisionPadding={16}
-                aria-label={field.label + "说明"}
-              >
-                <div className="field-help-heading">
-                  <strong>{field.label}</strong>
-                  <Popover.Close aria-label="关闭说明">
-                    <X size={15} />
-                  </Popover.Close>
-                </div>
-                <p>{field.help}</p>
-              </Popover.Content>
-            </Popover.Portal>
-          </Popover.Root>
-        )}
+        <FieldHelp field={field} value={value}/>
         {field.hot_reload === false && <small>重启生效</small>}
       </div>
       {field.kind === "bool" ? (
@@ -113,7 +85,7 @@ export function Field({ field, value, onChange }) {
               min={field.limits[0] * scale}
               max={field.limits[1] == null ? undefined : field.limits[1] * scale}
               step={field.kind === "int" ? 1 : "any"}
-              value={typeof value === "number" ? fmt(value * scale) : value}
+              value={fieldNumber(field, value)}
               onChange={(e) =>
                 onChange(
                   e.target.value === "" ? "" : Number(e.target.value) / scale,

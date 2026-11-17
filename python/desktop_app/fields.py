@@ -1,6 +1,7 @@
 """Shared form schema and configuration type/range checks."""
 import math
 from .parameter_catalog import PARAMETERS, CATALOG_FIELDS, configured_value, validate_relationships
+from .parameter_help import HELP_TEXT, DISPLAY_UNITS
 
 # path, label, type, fallback, allowed values/range
 GAME_FIELDS = [
@@ -70,13 +71,13 @@ CHOICE_LABELS = {
 # storage keeps normalized fractions; users never enter ambiguous 0..1 values.
 DISPLAY_FIELDS = {
     'gamepad.follow_response_curve': {'hot_reload':False},
-    'runtime.vision.enemy_marker_color': {'hot_reload':False, 'help':'填写与游戏一致的 HEX，例如 #FF00FF。修改后需重启助手。'},
-    'runtime.vision.enemy_cue_enabled': {'hot_reload':False, 'help':'使用敌方颜色标识辅助定位及遮挡跟踪。血条或名字干扰索敌时可关闭；人物吸附和友军过滤仍然保留。按 Profile 保存，修改后需重启助手。与自动标记敌人独立。'},
-    'runtime.vision.friendly_marker_color': {'hot_reload':False, 'help':'填写与游戏一致的 HEX，例如 #00FFFF。敌我颜色需明显区分；修改后需重启助手。'},
-    'gamepad.enemy_mark.enabled': {'hot_reload':False, 'help':'开启后，按左摇杆或开镜时会在确认目标后自动标记敌人。关闭后不再自动发送标记按键；手动标记仍可使用。修改后需重启助手，游戏里已有的标记不会立即消失。'},
-    'gamepad.detection_haptics.enabled': {'hot_reload':True, 'help':'通过 USB 连接 DSE 手柄。与瞄准共用锁敌规则和准入门槛；选中目标时按左、中、右震动一次。同一目标不重复，策略切换或重新确认新目标时再次提醒。不开镜也可提醒，仅覆盖捕获区域。'},
+    'runtime.vision.enemy_marker_color': {'hot_reload':False},
+    'runtime.vision.enemy_cue_enabled': {'hot_reload':False},
+    'runtime.vision.friendly_marker_color': {'hot_reload':False},
+    'gamepad.enemy_mark.enabled': {'hot_reload':False},
+    'gamepad.detection_haptics.enabled': {'hot_reload':True},
     'runtime.vision.target_height_ratio': {'label':'瞄点距顶部','display_scale':100,'unit':'%'},
-    'runtime.vision.cue_pickup_offset_y_px': {'unit':'px', 'hot_reload':False, 'help':'首次只有敌军标识时，定位点在标识下方的距离，单位为采集画面像素。看到人框后改用实际身体瞄点；仅标识定位不授予开火权限。修改后需重启助手。'},
+    'runtime.vision.cue_pickup_offset_y_px': {'unit':'px', 'hot_reload':False},
     'runtime.vision.target_wide_low_height_ratio': {'label':'宽矮目标瞄点距顶部','display_scale':100,'unit':'%'},
     'gamepad.recoil.feedback_amount': {'label':'开镜压枪输出','display_scale':100,'unit':'%'},
     'gamepad.recoil.hipfire_multiplier': {'label':'腰射压枪保留比例','display_scale':100,'unit':'%'},
@@ -87,12 +88,14 @@ DISPLAY_FIELDS = {
 }
 
 for _prior in ('body_free_initial_scale', 'ads_free_initial_scale'):
-    DISPLAY_FIELDS['gamepad.ai_aim.' + _prior] = {'unit':'px/s', 'hot_reload':True,
-        'help':'所选 AI 曲线达到 100% 响应时的相机速度。运行始终使用此值。'}
+    DISPLAY_FIELDS['gamepad.ai_aim.' + _prior] = {'unit':'px/s', 'hot_reload':True}
 
 
 def field_presentation(path):
-    return DISPLAY_FIELDS.get(path,PARAMETERS.get(path,{}))
+    result = {**PARAMETERS.get(path, {}), **DISPLAY_FIELDS.get(path, {}), **DISPLAY_UNITS.get(path, {})}
+    if path in HELP_TEXT:
+        result['help'] = HELP_TEXT[path]
+    return result
 
 
 def field_value(field, raw):
