@@ -107,6 +107,8 @@ input[type="range"]::-webkit-slider-thumb { background: var(--sg-knob); border: 
 .disclosure[open] summary { border-bottom-color: var(--line-muted); }
 .inside { background: transparent; padding-inline: 12px; }
 .scenario-preview > div:first-child { padding-inline: var(--sg-pane-inset); }
+.compact-preview { --sg-pane-inset: 12px; }
+.compact-preview .preview-heading { margin-bottom: 0; }
 .preview-heading { margin-inline: calc(-1 * var(--sg-pane-inset)); padding-inline: var(--sg-pane-inset); border-bottom-color: var(--line-muted); }
 .scenario-readout { background: transparent; border-color: var(--line-muted); }
 .scenario-readout .preview-info { background: transparent; }

@@ -158,10 +158,11 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
           <Dialog.Trigger asChild><button className="icon-button quiet" aria-label="打开观察窗口" title="放大观察同一场景" disabled={disabled||!g}><Maximize2 size={16}/></button></Dialog.Trigger>
         </div>
         {plot(false)}
-        <p className="scenario-scale">{POSES[pose]} · {focus?'目标细节':'范围全景'}</p>
         {error&&<p className="inline-error" role="alert">{error}</p>}
-        <div className="compact-preview-summary"><div className="preview-readout"><span>实际半径</span><strong>{g?radius.toFixed(1):'—'} <small>px</small></strong></div>
-          <p className="scenario-state" data-admitted={!!admitted} data-inside={inside}>{pending?'正在更新计算…':state}</p></div>
+        <div className="compact-preview-summary"><div className="compact-preview-context">
+          <p className="scenario-scale">{POSES[pose]} · {focus?'目标细节':'范围全景'}</p>
+          <p className="scenario-state" data-admitted={!!admitted} data-inside={inside}>{pending?'正在更新计算…':state}</p>
+        </div><div className="preview-readout"><span>实际半径</span><strong>{g?radius.toFixed(1):'—'} <small>px</small></strong></div></div>
         <button className="preview-details-link quiet" onClick={onOpenDetails}>查看效果与决策 <span aria-hidden="true">→</span></button>
       </div>
     </aside>}
