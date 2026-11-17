@@ -65,7 +65,6 @@ def main():
         assert abs(point(target)[0]-(after[0]-1))<.001
         expect(page.locator('.save-state')).to_have_text('已保存')
         checks.append('Click does not move target; drag preserves pointer offset; release and keyboard work')
-        page.get_by_role('button',name='中距',exact=True).click()
         page.wait_for_timeout(250)  # Existing geometry debounce + local bridge completion.
         count=calls.count('geometry')
         opener=page.get_by_role('button',name='打开观察窗口',exact=True)
@@ -76,6 +75,7 @@ def main():
         expect(observation).to_have_attribute('viewBox','-320 -256 640 512')
         page.wait_for_timeout(250)
         assert calls.count('geometry')==count, 'Opening a second view must not duplicate geometry work'
+        dialog.get_by_role('button',name='中距',exact=True).click()
         for stage in ['acquire','follow']:
             assert observation.locator(f'[data-range="{stage}"]').get_attribute('r') == svg.locator(f'[data-range="{stage}"]').get_attribute('r')
         for width,height in [(1360,900),(1024,768),(840,640),(824,600)]:

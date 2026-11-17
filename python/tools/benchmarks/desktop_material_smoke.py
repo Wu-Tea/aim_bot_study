@@ -29,12 +29,11 @@ def main():
         page.locator('.profile-select').select_option(label='交互验证')
         expect(page.locator('.target-silhouette')).to_have_attribute('data-pose', 'standing')
         page.screenshot(path=str(OUT/'workspace.png'))
-        page.locator('.preview-settings summary').click()
+        page.get_by_role('button',name='查看效果与决策').click()
         height = page.get_by_role('slider', name='目标高度', exact=False)
         pose = page.get_by_role('combobox', name='姿态', exact=True)
         for mode in ('acquire', 'follow'):
-            title = '首次瞄准' if mode == 'acquire' else '持续跟随'
-            page.get_by_label('调校分类').get_by_role('button', name=title, exact=True).click()
+            page.get_by_label('观察阶段').select_option(mode)
             for posture in ('standing','crouching','wide'):
                 pose.select_option(posture)
                 for size in (1,22,90):
@@ -44,7 +43,7 @@ def main():
                     # Wait for React to commit the response; use the independent
                     # native aim position to inspect the diagram's coordinate map.
                     page.wait_for_function("()=>{const g=lastGeometry.response,b=document.querySelector('[data-body]');return Math.abs(b.transform.baseVal.consolidate().matrix.f+g.aim[1])<.001}")
-                    result = page.locator('.preview-surface > svg').evaluate("""svg=>{
+                    result = page.locator('.observation-surface > svg').evaluate("""svg=>{
                       const g=lastGeometry.response,body=svg.querySelector('[data-body]'),target=svg.querySelector('[data-target]');
                       const relative=svg.getCTM().inverse().multiply(body.getCTM());
                       const aim=new DOMPoint(...g.aim).matrixTransform(relative);
@@ -64,20 +63,19 @@ def main():
                     assert result['uniformScale'],result
                     cases.append(dict(mode=mode,pose=posture,height=size))
         checks.append('18 pose/height/stage cases preserve native aim, body dimensions, region and radii')
-        height.fill('22')
+        page.get_by_role('button',name='编辑 Body Lock参数').click()
         for posture in ('standing','crouching','wide'):
-            pose.select_option(posture)
-            expect(page.locator('.target-silhouette')).to_have_attribute('data-pose',posture)
             page.get_by_role('button',name='打开观察窗口',exact=True).click()
             dialog=page.get_by_role('dialog',name='范围观察')
+            dialog.get_by_role('slider',name='目标高度',exact=False).fill('22')
+            dialog.get_by_label('姿态',exact=True).select_option(posture)
             expect(dialog.locator('.target-silhouette')).to_have_attribute('data-pose',posture)
+            expect(page.locator('.compact-preview .target-silhouette')).to_have_attribute('data-pose',posture)
             identifiers=page.locator('svg [id]').evaluate_all('(es)=>es.map(e=>e.id)')
             assert len(identifiers)==len(set(identifiers)),identifiers
             dialog.screenshot(path=str(OUT/(posture+'.png')))
             page.keyboard.press('Escape')
         checks.append('Both diagrams have unique SVG definitions and show the same pose')
-        pose.select_option('standing')
-        page.locator('.preview-settings summary').click()
         svg=page.locator('.preview-surface > svg')
         svg.focus()
         start=svg.locator('[data-target]').evaluate('(e)=>Number(e.getAttribute("cx"))')

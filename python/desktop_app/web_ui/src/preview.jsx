@@ -6,7 +6,7 @@ import { Maximize2, X, Play, Pause, RotateCcw } from "lucide-react";
 import { RangePlot } from "./range-plot";
 import { POSES, POSE_ASSETS, referencePoints } from "./pose-assets";
 
-export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,showModeSwitch=false,active=true}) {
+export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,showModeSwitch=false,active=true,detailed=false,onOpenDetails,onEditParameters}) {
   const [height,setHeight]=useState(22),[pose,setPose]=useState('standing');
   const [offset,setOffset]=useState([70,0]),[geometry,setGeometry]=useState(null),[error,setError]=useState('');
   const [observing,setObserving]=useState(false),[focus,setFocus]=useState(false);
@@ -54,6 +54,7 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
     return ()=>document.removeEventListener('visibilitychange',hide);
   },[]);
   useEffect(()=>{if(disabled||!active)setPlaying(false);},[disabled,active]);
+  useEffect(()=>{if(!detailed&&!observing)setPlaying(false);},[detailed,observing]);
   const move=value=>{setPlaying(false);setOffset(value);};
   const changePose=value=>{setPlaying(false);setPose(value);setPoints(referencePoints(value));};
   const observe=value=>{setObserving(value);if(!value)setPlaying(false);};
@@ -110,52 +111,66 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
   </details>;
   const readout=()=><div className="scenario-readout">
     <div className="preview-readout"><span>实际{mode==='acquire'?'抓取':'跟随'}半径</span><strong>{g?radius.toFixed(1):'—'} <small>px</small></strong></div>
-    <p className="scenario-state" data-admitted={!!admitted} data-inside={inside}>{pending?'正在更新计算…':state}</p>
-    <div className="preview-info"><h3>线性响应示例（非实时）</h3><dl>
-      {['横向','纵向'].map((label,i)=><div key={label}><dt>{label}</dt><dd data-response-axis={i}>{pending||stick?.[i]===undefined?'—':(stick[i]*100).toFixed(1)+'%'}</dd></div>)}
+    <div className="preview-info"><h3 className="sr-only">线性响应示例（非实时）</h3><dl>
+      {['横向响应','纵向响应'].map((label,i)=><div key={label}><dt>{label}</dt><dd data-response-axis={i}>{pending||stick?.[i]===undefined?'—':(stick[i]*100).toFixed(1)+'%'}</dd></div>)}
     </dl></div>
+    <div className="readout-note"><p className="scenario-state" data-admitted={!!admitted} data-inside={inside}>{pending?'正在更新计算…':state}</p><span>线性示例 · 非实时</span></div>
   </div>;
   const plot=expanded=><RangePlot geometry={g} offset={offset} setOffset={move} mode={mode}
     width={focus?detailSpan:expanded?w:span} height={focus?detailSpan:expanded?h:span} center={center}
     disabled={disabled||(!expanded&&observing)} observation={expanded} detail={focus}
     points={showPoints?points:null} setPoints={setPoints}/>;
+  const decisions=()=><section className="decision-panel" aria-label="当前规则判断">
+    <h3>当前规则判断</h3>
+    <ol className="decision-list">
+      <li><div><strong>身体几何</strong><span>{g?`${g.body_width.toFixed(1)} × ${g.body_height.toFixed(1)} px`:'—'}</span></div><p>按当前姿态与目标高度构造身体框；未经过图像识别。</p></li>
+      <li data-pass={!!admitted}><div><strong>尺寸准入</strong><span>{pending?'计算中':admitted?'满足条件':'不满足条件'}</span></div><p>使用当前原生规则的{mode==='acquire'?'抓取':'跟随'}尺寸条件。</p></li>
+      <li data-pass={inside}><div><strong>范围判断</strong><span>{Math.hypot(...offset).toFixed(1)} {inside?'≤':'>'} {radius.toFixed(1)} px</span></div><p>比较目标点到准星的距离与当前阶段的实际半径。</p></li>
+      <li><div><strong>目标点估计</strong><span>{g?`(${g.aim[0].toFixed(1)}, ${g.aim[1].toFixed(1)}) px`:'—'}</span></div><p>相对身体框左上角的几何估计；不是 pose 关键点。</p></li>
+    </ol>
+    <p className="decision-scope">上方响应按当前限幅与响应时间计算，尚不包含目标身份选择、手动权限和镜头反馈。</p>
+  </section>;
+  const details=()=> <fieldset className="observation-controls" disabled={disabled}>
+    <div className="observation-toolbar"><span>采集范围 <strong>{w} × {h}</strong></span>
+      <Select aria-label="观察阶段" value={mode} onChange={e=>setMode(e.target.value)}><option value="acquire">首次瞄准 · ADS</option><option value="follow">持续跟随 · Body Lock</option></Select></div>
+    <div className="scenario-observation-layout"><div className="algorithm-stage">{plot(true)}
+      <div className="observation-legend"><span className={mode==='acquire'?'active':''}>抓取半径 {g?.radius.toFixed(1)} px</span><span className={mode==='follow'?'active':''}>跟随半径 {g?.follow_radius.toFixed(1)} px</span></div>
+      {coordinates()}{positions()}{readout()}{decisions()}
+    </div><div className="scenario-sidebar">{controls(true)}{settings(true)}
+      <details className="reference-settings"><summary>选点探索</summary>
+        <label className="pose-toggle"><input type="checkbox" checked={showPoints} onChange={e=>setShowPoints(e.target.checked)}/>显示并调整参考点</label>
+        <p className="note">金色圆点可拖动或用方向键调整。蓝色目标点仍由当前几何规则计算；参考点是手工示意，未接入 pose 模型。</p>
+        <button onClick={()=>setPoints(referencePoints(pose))}>恢复参考点</button>
+        <textarea readOnly aria-label="演示参考点 JSON" value={JSON.stringify({source:'manual-demo-points',pose,coordinate_space:'normalized-body-box',points},null,2)}/>
+      </details>
+      {error&&<p className="inline-error" role="alert">{error}</p>}
+    </div></div>
+  </fieldset>;
   return <Dialog.Root open={observing} onOpenChange={observe}>
-    <aside className="aside scenario-preview">
+    {detailed?<section className="algorithm-workspace">
+      <div className="algorithm-heading"><div><h2>效果与决策</h2><p>用当前配置检查范围、目标点和响应，场景与参数页同步。</p></div><button onClick={onEditParameters}>编辑{mode==='acquire'?' ADS':' Body Lock'}参数</button></div>
+      {!observing&&details()}
+    </section>:<aside className="aside scenario-preview compact-preview">
       <div>
         <div className="preview-heading"><h2>{mode==='acquire'?'抓取范围':'跟随范围'}</h2>
           {showModeSwitch&&<Select aria-label="预览阶段" value={mode} onChange={e=>setMode(e.target.value)}>
             <option value="acquire">首次瞄准</option><option value="follow">持续跟随</option></Select>}
           <Dialog.Trigger asChild><button className="icon-button quiet" aria-label="打开观察窗口" title="放大观察同一场景" disabled={disabled||!g}><Maximize2 size={16}/></button></Dialog.Trigger>
         </div>
-        {controls(false)}{plot(false)}
-        <p className="scenario-scale">{focus?'目标细节 · 局部放大':'范围全景 · 等比显示'}{g?` · 目标高 ${g.body_height.toFixed(1)} px`:''}
-          {!focus&&g&&g.body_height/span*240<18&&<button className="quiet" onClick={()=>setFocus(true)}>目标过小，放大查看</button>}
-        </p>
+        {plot(false)}
+        <p className="scenario-scale">{POSES[pose]} · {focus?'目标细节':'范围全景'}</p>
         {error&&<p className="inline-error" role="alert">{error}</p>}
-        {coordinates()}{positions()}{settings(false)}
-      </div>{readout()}
-    </aside>
+        <div className="compact-preview-summary"><div className="preview-readout"><span>实际半径</span><strong>{g?radius.toFixed(1):'—'} <small>px</small></strong></div>
+          <p className="scenario-state" data-admitted={!!admitted} data-inside={inside}>{pending?'正在更新计算…':state}</p></div>
+        <button className="preview-details-link quiet" onClick={onOpenDetails}>查看效果与决策 <span aria-hidden="true">→</span></button>
+      </div>
+    </aside>}
     <Dialog.Portal><Dialog.Overlay className="dialog-overlay"/>
       <Dialog.Content className="dialog-content observation-window scenario-window">
         <Dialog.Title>范围观察</Dialog.Title>
         <Dialog.Description>与主预览共享姿态、位置和当前参数。拖动目标或用方向键调整，Shift 每次移动 10 px。</Dialog.Description>
         <Dialog.Close className="icon-button dialog-close" aria-label="关闭观察窗口"><X size={18}/></Dialog.Close>
-        <fieldset className="observation-controls" disabled={disabled}>
-          <div className="observation-toolbar"><span>采集范围 <strong>{w} × {h}</strong></span>
-            <Select aria-label="观察阶段" value={mode} onChange={e=>setMode(e.target.value)}><option value="acquire">首次瞄准</option><option value="follow">持续跟随</option></Select></div>
-          <div className="scenario-observation-layout"><div>{plot(true)}
-            <div className="observation-legend"><span className={mode==='acquire'?'active':''}>抓取半径 {g?.radius.toFixed(1)} px</span><span className={mode==='follow'?'active':''}>跟随半径 {g?.follow_radius.toFixed(1)} px</span></div>
-            {coordinates()}{positions()}{readout()}
-          </div><div className="scenario-sidebar">{controls(true)}{settings(true)}
-            <details className="reference-settings"><summary>选点探索</summary>
-              <label className="pose-toggle"><input type="checkbox" checked={showPoints} onChange={e=>setShowPoints(e.target.checked)}/>显示并调整参考点</label>
-              <p className="note">金色圆点可拖动或用方向键调整。蓝色目标点仍由当前几何规则计算；参考点是手工示意，未接入 pose 模型。</p>
-              <button onClick={()=>setPoints(referencePoints(pose))}>恢复参考点</button>
-              <textarea readOnly aria-label="演示参考点 JSON" value={JSON.stringify({source:'manual-demo-points',pose,coordinate_space:'normalized-body-box',points},null,2)}/>
-            </details>
-            {error&&<p className="inline-error" role="alert">{error}</p>}
-          </div></div>
-        </fieldset>
+        {details()}
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;

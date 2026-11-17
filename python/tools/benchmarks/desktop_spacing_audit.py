@@ -13,7 +13,8 @@ MEASURE="""()=>{
  const regions=Object.fromEntries(['.brand','.topbar','.heading','.workspace-fields','.sectionnav','.footer','.dialog-content'].map(s=>{const e=document.querySelector(s);return [s,e&&visible(e)?{...rect(e),scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight}:null];}));
  const overflow=elements('.workspace,.workspace-fields,.dialog-content,.scenario-sidebar,.field-row,.topbar').filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>({class:e.className,scroll:e.scrollWidth,client:e.clientWidth}));
  const alignment=regions['.heading']&&regions['.workspace-fields']?Object.fromEntries([['heading','.heading'],['fields','.workspace-fields'],['footer','.footer']].map(([name,key])=>[name,regions[key].x+parseFloat(regions[key].padding[3])])):null;
- return {regions,controls,rows,overflow,alignment};
+ const caption=elements('.window-controls button').map(rect);
+ return {regions,controls,rows,overflow,alignment,caption};
 }"""
 
 def main():
@@ -33,7 +34,7 @@ def main():
         for size in [(1360,900),(1024,768),(824,600)]:
             page.set_viewport_size({'width':size[0],'height':size[1]})
             nav('参数调校')
-            for i,name in enumerate(['首次瞄准','持续跟随','输入与手动','目标与识别','开火与压枪']):
+            for i,name in enumerate(['首次瞄准','持续跟随','输入与手动','目标与识别','开火与压枪','效果与决策']):
                 page.get_by_label('调校分类').get_by_role('button',name=name,exact=True).click();shot(f'tuning-{i}',size)
             nav('响应曲线')
             for i,name in enumerate(['转译设置','曲线库']):
@@ -59,6 +60,9 @@ def main():
                 positions=list(row['alignment'].values())
                 assert max(positions)-min(positions)<1,(row['name'],row['alignment'])
                 assert abs(row['regions']['.brand']['height']-row['regions']['.topbar']['height'])<1,row['regions']
+                caption=row['caption']
+                assert len(caption)==3 and all(c['width']==48 and c['y']==0 for c in caption),caption
+                assert abs(caption[-1]['x']+caption[-1]['width']-row['size'][0])<1,caption
                 for controls in row['rows']:
                     if controls['label'].startswith(('播放移动','暂停移动')):
                         heights=[c['height'] for c in controls['controls']]

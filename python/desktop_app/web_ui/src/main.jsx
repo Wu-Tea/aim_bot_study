@@ -40,6 +40,7 @@ const tuningGroups = {
   assist: ["辅助输入", "手动介入"],
   target: ["目标与识别", "人物震动提醒"],
   fire: ["开火与压枪"],
+  preview: [],
 };
 function App() {
   const [boot, setBoot] = useState(null),
@@ -906,6 +907,7 @@ function App() {
                             ["assist", "输入与手动"],
                             ["target", "目标与识别"],
                             ["fire", "开火与压枪"],
+                            ["preview", "效果与决策"],
                           ].map(([id, label]) => (
                             <button
                               key={id}
@@ -926,7 +928,7 @@ function App() {
                             "split tuning-layout " +
                             (["assist", "fire"].includes(tab)
                               ? "without-preview"
-                              : "")
+                              : tab === "preview" ? "preview-detail" : "")
                           }
                         >
                           <div key={tab}>
@@ -987,6 +989,9 @@ function App() {
                               active={!["assist", "fire"].includes(tab)}
                               showModeSwitch={tab === "target"}
                               setMode={changePreviewMode}
+                              detailed={tab === "preview"}
+                              onOpenDetails={() => setTab("preview")}
+                              onEditParameters={() => setTab(previewMode)}
                             />
                           </div>
                         </div>
