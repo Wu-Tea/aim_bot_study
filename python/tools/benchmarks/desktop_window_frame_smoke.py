@@ -41,6 +41,16 @@ def main():
                 edge_layout=window.evaluate_js('''(() => {const e=document.querySelector('.window-close').getBoundingClientRect();return {width:innerWidth,height:innerHeight,right:e.right,top:e.top,buttonHeight:e.height};})()''')
                 assert edge_layout['width']==native.ClientSize.Width and edge_layout['height']==native.ClientSize.Height,edge_layout
                 assert edge_layout['right']==edge_layout['width'] and edge_layout['top']==0 and edge_layout['buttonHeight']==55,edge_layout
+                drag_regions=window.evaluate_js('''(() => {
+                    const container=document.querySelector('.window-resize-grips');
+                    const grips=[...container.children];
+                    return {containerBoxes:container.getClientRects().length,
+                        caption:getComputedStyle(document.querySelector('.topbar')).webkitAppRegion,
+                        edges:grips.map(e=>{const r=e.getBoundingClientRect();return {width:r.width,height:r.height,region:getComputedStyle(e).webkitAppRegion};})};
+                })()''')
+                assert drag_regions['containerBoxes']==0, 'A full-window no-drag box masks the native caption: '+str(drag_regions)
+                assert drag_regions['caption']=='drag',drag_regions
+                assert len(drag_regions['edges'])==8 and all(min(e['width'],e['height'])==6 and e['region']=='no-drag' for e in drag_regions['edges']),drag_regions
                 assert not native.ShowIcon
                 assert native.MinimizeBox and native.MaximizeBox
                 states = []
@@ -63,6 +73,24 @@ def main():
                 x, y = rect.left + 200, rect.top + 20
                 hit = user.SendMessageW(hwnd, 0x84, 0, (y & 0xffff) << 16 | (x & 0xffff))
                 assert hit == 1, hit  # Legacy caption no longer intercepts HTML controls.
+                # WebView2 creates native caption regions from app-region CSS.
+                # A full-screen no-drag overlay used to remove every such region.
+                caption_hits=[]
+                callback=ctypes.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
+                user.EnumChildWindows.argtypes=[w.HWND,callback,w.LPARAM]
+                user.IsWindowVisible.argtypes=[w.HWND]
+                caption_x,caption_y=rect.left+650,rect.top+28
+                def caption_region(child,_):
+                    bounds=w.RECT();user.GetWindowRect(child,ctypes.byref(bounds))
+                    if user.IsWindowVisible(child) and bounds.left<=caption_x<bounds.right and bounds.top<=caption_y<bounds.bottom:
+                        point=((caption_y&65535)<<16)|(caption_x&65535)
+                        if user.SendMessageW(child,0x84,0,point)==2:caption_hits.append(int(child))
+                    return True
+                deadline=time.monotonic()+3
+                while not caption_hits and time.monotonic()<deadline:
+                    user.EnumChildWindows(hwnd,callback(caption_region),0)
+                    if not caption_hits:time.sleep(.05)
+                assert caption_hits, 'WebView2 did not expose a native caption hit region'
                 edge_hits = []
                 for dx, dy, expected in [(1, 1, 13), (rect.right-rect.left-2, 1, 14),
                         (1, rect.bottom-rect.top-2, 16),
@@ -114,6 +142,27 @@ def main():
                 user.GetGUIThreadInfo.argtypes=[w.DWORD,ctypes.POINTER(GuiThreadInfo)]
                 user.PostMessageW.argtypes=[w.HWND,w.UINT,w.WPARAM,w.LPARAM]
                 tid=user.GetWindowThreadProcessId(hwnd,None)
+                # Verify native caption movement separately from sizing. The
+                # region assertions above prevent CSS from masking this path.
+                position_before=[native.Left,native.Top]
+                def begin_move():
+                    user.ReleaseCapture()
+                    user.SendMessageW(hwnd,0x112,0xF010,0)
+                native.BeginInvoke(Action(begin_move))  # WM_SYSCOMMAND / SC_MOVE (keyboard).
+                deadline=time.monotonic()+5
+                while True:
+                    info=GuiThreadInfo();info.cbSize=ctypes.sizeof(info)
+                    assert user.GetGUIThreadInfo(tid,ctypes.byref(info))
+                    if info.flags & 2:break
+                    assert time.monotonic()<deadline, 'Caption did not start the native move loop'
+                    time.sleep(.02)
+                for _ in range(3):
+                    user.PostMessageW(hwnd,0x100,0x27,0)
+                    time.sleep(.05)
+                user.PostMessageW(hwnd,0x100,0x0D,0)
+                time.sleep(.15)
+                position_after=[native.Left,native.Top]
+                assert position_after[0]>position_before[0],(position_before,position_after)
                 width_before=native.Width
                 window.evaluate_js('document.querySelector("[data-edge=e]").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0}))')
                 deadline=time.monotonic()+5
@@ -150,6 +199,8 @@ def main():
                               caption_hit_test=hit, window_states=states, integrated_caption=True, html_buttons=True,
                               dimensions=dimensions, edge_hits=edge_hits, unsaved_close_guard=True,
                               full_bleed=edge_layout,dom_native_resize=[width_before,resize_width],
+                              drag_regions=drag_regions,native_caption_move=[position_before,position_after],
+                              webview_caption_hit=True,
                               frame_setup_ms=round(window._frame_setup_ms, 2))
                 (out / 'native-window.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
                 print(json.dumps(result), flush=True)
