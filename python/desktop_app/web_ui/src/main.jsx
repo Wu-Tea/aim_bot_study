@@ -26,6 +26,7 @@ import { WindowControls } from "./window-controls";
 import { copy, eq, rpc, phases } from "./bridge";
 import "./surfaces.css";
 import "./app.css";
+import "./solid-glass.css";
 const titles = {
   tuning: "参数调校",
   curves: "响应曲线",

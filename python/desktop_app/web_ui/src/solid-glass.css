@@ -1,0 +1,153 @@
+/* Solid Glass desktop adaptation.
+ * Material rules adapted from https://github.com/deeplethe/solid-glass
+ * Copyright (c) 2026 DeepLethe; MIT license in solid-glass.LICENSE.
+ * Imported last. This file owns appearance; layout and behavior stay in app.css.
+ * Permanent panes are opaque. Only open floating surfaces use backdrop blur.
+ */
+:root {
+  --bg: #141414;
+  --side: #101010;
+  --paper: #1e1e1e;
+  --field: #242424;
+  --floating: #252525f5;
+  --subtle: #ffffff0e;
+  --selected: #2e2e2e;
+  --hover: var(--selected);
+  --state-edge: #ffffff1c;
+  --ink: #f2f2f2;
+  --muted: #ababab;
+  --disabled: #777777;
+  --line: #ffffff1a;
+  --line-muted: #ffffff0d;
+  --accent: #adc7fa;
+  --tint: #30343c;
+  --tab-active: #eeeeee;
+  --success: #9bd7b2;
+  --danger: #f49aa1;
+  --danger-bg: #392025;
+  --warning: #e5be80;
+  --scrim: #00000080;
+  --radius: 11px;
+  --radius-panel: 14px;
+  --radius-dialog: 18px;
+  --font-title: 24px;
+  --sg-panel: #ffffff07;
+  --sg-rim: #ffffff29;
+  --sg-inner: #ffffff0a;
+  --sg-edge: #ffffff0f;
+  --sg-shade: #00000099;
+  --sg-knob: #eeeeee;
+  --sg-field-rim: #ffffff26;
+  --sg-pane-inset: 20px;
+  --control-shadow: inset 0 1px 0 #ffffff1c, inset 0 0 0 1px #ffffff06, 0 1px 2px #0000001a;
+  --field-shadow: inset 0 1px 0 var(--sg-field-rim), inset 0 0 0 1px var(--sg-inner), 0 1px 2px #0000001a;
+  --panel-shadow: inset 0 1px 0 var(--sg-rim), inset 0 0 0 1px var(--sg-inner), 0 0 0 1px var(--sg-edge), 0 1px 2px #0000001a, 0 12px 32px -14px var(--sg-shade);
+  --menu-shadow: inset 0 1px 0 var(--sg-rim), 0 0 0 1px var(--sg-edge), 0 16px 40px -14px var(--sg-shade), 0 4px 12px -5px #00000038;
+  --overlay-shadow: inset 0 1px 0 var(--sg-rim), 0 0 0 1px var(--sg-edge), 0 24px 60px -18px var(--sg-shade), 0 6px 16px -6px #00000038;
+}
+
+/* The shell remains quiet; light is concentrated at edges and active controls. */
+.sidebar { border-right: 0; box-shadow: inset -1px 0 0 var(--sg-edge), inset 0 1px 0 var(--sg-inner); }
+.brand { font-size: 18px; font-weight: 600; }
+.brand, .topbar { background: var(--bg); border-bottom-color: var(--line-muted); }
+.nav { gap: 6px; }
+.nav button { min-height: 42px; border-radius: var(--radius); }
+.nav button:hover:not(:disabled), .nav button.active { background: var(--subtle); border-color: var(--sg-edge); box-shadow: var(--control-shadow); color: var(--ink); }
+.nav button.active svg { color: var(--ink); }
+h1 { letter-spacing: -.4px; }
+.heading { margin-bottom: 16px; }
+
+/* The same small pane for hover, chosen and held-open states. */
+button { border-color: var(--sg-edge); background: var(--subtle); box-shadow: var(--control-shadow); }
+button:hover:not(:disabled), button[data-state="open"] { background: var(--selected); border-color: var(--state-edge); box-shadow: var(--control-shadow); }
+button:active:not(:disabled) { box-shadow: inset 0 1px 0 #ffffff14, 0 1px 1px #0000001a; }
+button.primary { background: #dedede; color: #202020; border-color: #ffffff42;
+  box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 #00000038, inset 0 0 0 1px #00000012, 0 1px 2px #0000001a, 0 8px 18px -9px var(--sg-shade); }
+button.primary:hover:not(:disabled) { background: #c9c9c9; border-color: #ffffff42; }
+button.primary:active:not(:disabled) { box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 #00000038, 0 1px 1px #0000001a; }
+button.quiet, .window-controls button, .dialog-close, .field-help-heading button { background: transparent; box-shadow: none; border-color: transparent; }
+button.quiet:hover:not(:disabled), .window-controls button:hover, .dialog-close:hover { background: var(--subtle); box-shadow: var(--control-shadow); }
+.window-controls .window-close:hover { background: #b83241; box-shadow: none; }
+select > button, select > button:hover { background: none; box-shadow: none; border: 0; }
+
+/* Tabs are held panes, with a common 4px inset and a 32px control height. */
+.sectionnav { gap: 4px; padding: 4px; border: 0; border-radius: var(--radius); background: var(--sg-panel); box-shadow: inset 0 1px 0 var(--sg-inner); }
+.sectionnav > button { min-height: 32px; padding: 6px 12px; border: 1px solid transparent; border-radius: 8px; font-size: 13px; }
+.sectionnav > button.active, .sectionnav > button:hover:not(:disabled) { background: var(--subtle); border-color: var(--sg-edge); box-shadow: var(--control-shadow); color: var(--ink); }
+.sectionnav > button.active::after { display: none; }
+.segmented { border: 0; background: var(--sg-panel); }
+.segmented button.active { background: var(--subtle); border-color: var(--sg-edge); box-shadow: var(--control-shadow); }
+
+/* One field treatment for text, numeric values, selectors and text areas. */
+select, .text-field, .number, .stack input, .stack select, .preview-options input[type="number"], .reference-settings textarea {
+  background-color: var(--field); border-color: #ffffff14; border-radius: var(--radius); box-shadow: var(--field-shadow);
+}
+.number input { background: transparent; box-shadow: none; }
+.field-row { --accent: var(--sg-knob); }
+.field-row .field-error { color: var(--danger); }
+.field-row .help { background: transparent; box-shadow: none; }
+.field-row .help:hover, .field-row .help[data-state="open"] { background: var(--subtle); color: var(--ink); }
+input[type="range"] { box-shadow: inset 0 1px 2px #00000060, 0 1px 0 #ffffff17; }
+input[type="range"]::-webkit-slider-thumb { background: var(--sg-knob); border: 1px solid #ffffff80; box-shadow: 0 1px 4px #00000066; }
+.switch { background: #ffffff0f; border-color: #ffffff12; box-shadow: inset 0 1px 3px #00000055, 0 1px 0 #ffffff12; }
+.switch:checked { background: #d0d0d0; border-color: #ffffff40; }
+.switch::before { background: #c5c5c5; box-shadow: 0 1px 3px #00000066; }
+.switch:checked::before { background: #242424; }
+
+/* Forms and data displays share card thickness, padding and edge treatment. */
+.tuning-layout > div:first-child, .aside, .curve-side, .chart, .tablewrap, .runtime-tile, .fps-grid, .model-file {
+  background: var(--paper); border: 0; border-radius: var(--radius-panel); box-shadow: var(--panel-shadow);
+}
+.tuning-layout > div:first-child { min-width: 0; padding: 8px var(--sg-pane-inset) 16px; }
+.tuning-layout > div:first-child:empty { display: none; }
+.tuning-layout .section:last-child { margin-bottom: 0; }
+.tuning-layout .field-row:last-child { border-bottom: 0; }
+.disclosure { background: transparent; border-color: var(--line); border-radius: var(--radius); }
+.disclosure summary { min-height: 44px; padding: 10px 12px; font-size: 13px; }
+.disclosure[open] summary { border-bottom-color: var(--line-muted); }
+.inside { background: transparent; padding-inline: 12px; }
+.scenario-preview > div:first-child { padding-inline: var(--sg-pane-inset); }
+.preview-heading { margin-inline: calc(-1 * var(--sg-pane-inset)); padding-inline: var(--sg-pane-inset); border-bottom-color: var(--line-muted); }
+.scenario-readout { background: #191919; border-top-color: var(--line-muted); }
+.scenario-readout .preview-info { background: transparent; }
+.preview-target-label, .observation-center-label, .observation-outside { background: var(--paper); }
+.chart, .curve-side, .runtime-tile, .model-file { padding: var(--sg-pane-inset); }
+.curve-settings-preview { gap: 20px; }
+.curve-preview-values { padding-top: 16px; }
+.profiletable th { background: var(--sg-panel); padding: 12px 20px; border-bottom-color: var(--line); }
+.profiletable td { border-bottom-color: var(--line-muted); }
+.profile-list tbody tr:hover, .profiletable tr.selected-row { background: var(--subtle); }
+.fileicon { background: var(--sg-panel); border-color: var(--line); border-radius: var(--radius); }
+.fps-grid > div { padding: 20px; }
+.fps-grid > div + div { border-left-color: var(--line); }
+.curve-empty, .empty { border-color: var(--line); }
+
+/* Floating panes are the thickest material. Blur is limited to open overlays. */
+.popup-menu, .field-help, .dialog-content { background: var(--floating); border: 0; box-shadow: var(--menu-shadow); backdrop-filter: blur(14px); }
+.dialog-content { box-shadow: var(--overlay-shadow); padding: 24px; }
+.dialog-content h2 { font-size: 20px; }
+.menu-item[data-highlighted] { background: var(--selected); box-shadow: var(--control-shadow); }
+.menu-item.danger[data-highlighted] { color: var(--danger); }
+.dialog-content pre, .code-editor { background: #171717; border-color: var(--line); }
+.field-help-heading button { border-radius: 6px; }
+.reference-settings textarea { padding: 12px; font: 12px/1.5 Consolas,monospace; }
+@supports (appearance: base-select) {
+  @media (forced-colors: none) {
+    select::picker(select) { border: 0; border-radius: var(--radius); background: var(--floating); box-shadow: var(--menu-shadow); backdrop-filter: blur(14px); }
+    select option:checked, select option:hover, select option:focus-visible { background: var(--selected); box-shadow: var(--control-shadow); }
+    select option::checkmark { color: var(--ink); }
+  }
+}
+@media (max-width: 1150px) {
+  :root { --sg-pane-inset: 16px; }
+  .fps-grid > div { padding: 12px; }
+}
+@media (max-width: 900px) {
+  .brand { font-size: 17px; }
+  .nav button { min-height: 42px; }
+  .sectionnav > button { padding-inline: 10px; }
+}
+@media (forced-colors: active) {
+  .popup-menu, .field-help, .dialog-content { backdrop-filter: none; border: 1px solid CanvasText; }
+  .tuning-layout > div:first-child, .aside, .curve-side, .chart, .tablewrap, .runtime-tile, .fps-grid, .model-file { border: 1px solid CanvasText; }
+}

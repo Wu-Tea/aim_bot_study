@@ -24,7 +24,7 @@ def _style_native_frame(window):
     set_attribute.restype = ctypes.c_long
     hwnd = window.native.Handle.ToInt64()
     # COLORREF uses 0x00BBGGRR. Match the GUI background, text and subtle border.
-    for attribute, color in ((35, 0x141211), (36, 0xF0EEEE), (34, 0x383230)):
+    for attribute, color in ((35, 0x141414), (36, 0xF2F2F2), (34, 0x2B2B2B)):
         value = wintypes.DWORD(color)
         result = set_attribute(hwnd, attribute, ctypes.byref(value), ctypes.sizeof(value))
         if result < 0:
@@ -51,7 +51,7 @@ def launch(root, *, hidden=False, service=None, ready=None):
                 return {'ok': True, 'data': True}
             return service.dispatch(command, payload)
     window = webview.create_window('手柄助手', str(assets), js_api=Bridge(), width=1360, height=940,
-        min_size=(840,640), background_color='#111214', hidden=hidden, text_select=True)
+        min_size=(840,640), background_color='#141414', hidden=hidden, text_select=True)
     def dialogs(mode, name, filters):
         result = window.create_file_dialog(webview.FileDialog.SAVE if mode=='save' else webview.FileDialog.OPEN,
             save_filename=name, file_types=filters)
