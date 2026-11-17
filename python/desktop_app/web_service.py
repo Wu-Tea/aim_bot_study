@@ -354,18 +354,36 @@ class WorkspaceService:
         fraction=float(p['height'])/100
         x,y=map(float,p['offset'])
         if not all(math.isfinite(z) for z in (fraction,x,y)) or not .01<=fraction<=.9: raise ValueError('预览尺寸或位置无效。')
-        bh=height*fraction; bw=bh*{'standing':.35,'crouching':.8,'wide':2.4}[p['pose']]
+        aspects={'standing':.35,'crouching':.8,'wide':2.4,'run_left':707/977,'run_right':743/987}
+        if p['pose'] not in aspects or p['mode'] not in ('acquire','follow'):
+            raise ValueError('预览姿态或阶段无效。')
+        # Image bounds are scenario inputs, never changes to production tracking.
+        aspect=float(p.get('body_aspect',aspects[p['pose']]))
+        if not math.isfinite(aspect) or not .1<=aspect<=5:
+            raise ValueError('预览身体宽高比无效。')
+        bh=height*fraction; bw=bh*aspect
         args=(self.policy,bw,bh,height,n('runtime.vision.target_height_ratio'),n('runtime.vision.target_wide_low_height_ratio'))
         g=envelope(*args,n('gamepad.ads.pickup_base_radius_px'))
         g['follow_radius']=envelope(*args,n('gamepad.bodylock.activation_range_px'))['radius']
         extra=dict(radius_px=g['radius'] if p['mode']=='acquire' else g['follow_radius'],
             minimum_stick=n('gamepad.assist.minimum_position_stick'),arrival_radius_px=n('gamepad.assist.arrival_radius_px'))
         if p['mode']=='acquire':
-            example=acquisition_example(self.policy,g['normalized_height'],n('gamepad.ads.output_limit_x'),n('gamepad.ads.output_limit_y'),x,y,
-                nominal_horizon=n('gamepad.ads.response_time_ms')/1000,output_limits=True,**extra)
+            limits=(n('gamepad.ads.output_limit_x'),n('gamepad.ads.output_limit_y'))
+            horizon=n('gamepad.ads.response_time_ms')/1000
+            def response(px):
+                return acquisition_example(self.policy,g['normalized_height'],*limits,px,y,
+                    nominal_horizon=horizon,output_limits=True,**extra)
         else:
-            example=follow_response_example(self.policy,n('gamepad.bodylock.response_time_x_ms'),n('gamepad.bodylock.response_time_y_ms'),
-                n('gamepad.bodylock.output_limit_x'),n('gamepad.bodylock.output_limit_y'),x,y,**extra)
+            times=(n('gamepad.bodylock.response_time_x_ms'),n('gamepad.bodylock.response_time_y_ms'))
+            limits=(n('gamepad.bodylock.output_limit_x'),n('gamepad.bodylock.output_limit_y'))
+            def response(px):
+                return follow_response_example(self.policy,*times,*limits,px,y,**extra)
+        deadzone=n('gamepad.assist.input_deadzone')
+        def stick(px): return filter_ai_input(response(px)['stick'],deadzone)
         g.update(width=width,height=height,body_width=bw,body_height=bh,admission=admission(self.policy,bw,bh,width,height),
-            stick=filter_ai_input(example['stick'],n('gamepad.assist.input_deadzone')))
+            stick=stick(x))
+        if p.get('motion') is True:
+            # Bounded path samples reuse the exact static preview calculation.
+            # Browser playback never sends a per-frame RPC or actuator command.
+            g['samples']=[{'x':width*(i/160-.5),'stick':stick(width*(i/160-.5))} for i in range(161)]
         return g

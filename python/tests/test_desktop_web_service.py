@@ -559,6 +559,30 @@ class WebServiceTests(unittest.TestCase):
                 pose='standing',offset=[70,0],mode=mode)) for mode in ('acquire','follow')]
             self.assertTrue(any(not result['ok'] for result in results),path)
 
+    def test_pose_bounds_and_motion_reuse_static_native_preview(self):
+        import random
+        rng=random.Random(20261117)
+        for mode in ('acquire','follow'):
+            for pose,aspect in [('standing',672/1650),('crouching',742/1066),('wide',1716/545),('run_left',707/977),('run_right',743/987)]:
+                p=dict(values=self.profile['values'],height=rng.choice([1,22,60,90]),pose=pose,
+                       body_aspect=aspect,offset=[70,rng.uniform(-100,100)],mode=mode)
+                path=self.call('geometry',{**p,'motion':True})
+                self.assertAlmostEqual(path['body_width']/path['body_height'],aspect)
+                self.assertEqual(len(path['samples']),161)
+                for index in [0,80,160,*rng.sample(range(161),5)]:
+                    sample=path['samples'][index]
+                    single=self.call('geometry',{**p,'offset':[sample['x'],p['offset'][1]]})
+                    self.assertEqual(sample['stick'],single['stick'])
+                    for field in ('aim','region','radius','follow_radius','admission'):
+                        self.assertEqual(path[field],single[field])
+        self.assertEqual(self.runtime.starts,0)
+        self.assertEqual(self.call('reload',{'id':self.profile['id']})['values'],self.profile['values'])
+
+    def test_preview_rejects_invalid_scenario_inputs(self):
+        p=dict(values=self.profile['values'],height=22,pose='standing',offset=[70,0],mode='acquire')
+        for change in ({'body_aspect':0},{'body_aspect':6},{'body_aspect':float('nan')},{'pose':'unknown'},{'mode':'unknown'}):
+            self.assertFalse(self.service.dispatch('geometry',{**p,**change})['ok'])
+
     def test_unexposed_raw_parameters_survive_save(self):
         # This valid native parameter has no visible form control.
         text=self.call('raw',self.profile)

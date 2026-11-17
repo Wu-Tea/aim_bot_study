@@ -1,0 +1,125 @@
+"""Human diagram and material checks against the temporary desktop web adapter.
+
+Run after desktop_web_test_server.py. Never uses a live runtime or user profiles.
+The native geometry response is the reference, not a duplicated geometry formula.
+"""
+import json
+from playwright.sync_api import sync_playwright, expect
+from project_paths import PROJECT_ROOT
+
+OUT = PROJECT_ROOT / 'output/playwright/solid-glass'
+BRIDGE = """window.pywebview={api:{dispatch:async(command,payload={})=>{
+ const response=await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command,payload})});
+ const result=await response.json();
+ if(command==='geometry' && result.ok)window.lastGeometry={request:payload,response:result.data};
+ return result;
+}}};"""
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    errors, checks, cases = [], [], []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel='msedge', headless=True)
+        page = browser.new_page(viewport={'width':1360, 'height':900})
+        page.add_init_script(BRIDGE)
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto('http://127.0.0.1:8877')
+        expect(page.locator('.preview-readout')).to_be_visible()
+        page.locator('.profile-select').select_option(label='交互验证')
+        expect(page.locator('.target-silhouette')).to_have_attribute('data-pose', 'standing')
+        page.screenshot(path=str(OUT/'workspace.png'))
+        page.locator('.preview-settings summary').click()
+        height = page.get_by_role('slider', name='目标高度', exact=False)
+        pose = page.get_by_role('combobox', name='姿态', exact=True)
+        for mode in ('acquire', 'follow'):
+            title = '首次瞄准' if mode == 'acquire' else '持续跟随'
+            page.get_by_label('调校分类').get_by_role('button', name=title, exact=True).click()
+            for posture in ('standing','crouching','wide'):
+                pose.select_option(posture)
+                for size in (1,22,90):
+                    height.fill(str(size))
+                    page.wait_for_function("([pose,height,mode])=>window.lastGeometry?.request.pose===pose && window.lastGeometry.request.height===height && window.lastGeometry.request.mode===mode", arg=[posture,size,mode])
+                    expect(page.locator('.target-silhouette')).to_have_attribute('data-pose',posture)
+                    # Wait for React to commit the response; use the independent
+                    # native aim position to inspect the diagram's coordinate map.
+                    page.wait_for_function("()=>{const g=lastGeometry.response,b=document.querySelector('[data-body]');return Math.abs(b.transform.baseVal.consolidate().matrix.f+g.aim[1])<.001}")
+                    result = page.locator('.preview-surface > svg').evaluate("""svg=>{
+                      const g=lastGeometry.response,body=svg.querySelector('[data-body]'),target=svg.querySelector('[data-target]');
+                      const relative=svg.getCTM().inverse().multiply(body.getCTM());
+                      const aim=new DOMPoint(...g.aim).matrixTransform(relative);
+                      const region=svg.querySelector('[data-target-region]');
+                      const picture=svg.querySelector('[data-pose-image]');
+                      const imageScale=picture.querySelector('image').getCTM();
+                      return {aim:[aim.x,aim.y],target:['cx','cy'].map(k=>Number(target.getAttribute(k))),
+                        dimensions:['width','height'].map(k=>Number(picture.getAttribute(k))),expectedDimensions:[g.body_width,g.body_height],
+                        uniformScale:Math.abs(imageScale.a-imageScale.d)<.000001,
+                        region:['x','y','width','height'].map(k=>Number(region.getAttribute(k))),
+                        expectedRegion:[g.region[0],g.region[1],g.region[2]-g.region[0],g.region[3]-g.region[1]],
+                        radius:[...svg.querySelectorAll('[data-range]')].map(e=>Number(e.getAttribute('r'))),
+                        expectedRadius:[g.radius,g.follow_radius]};
+                    }""")
+                    for actual, expected in [('aim','target'),('dimensions','expectedDimensions'),('region','expectedRegion'),('radius','expectedRadius')]:
+                        assert all(abs(a-b)<.001 for a,b in zip(result[actual],result[expected])),result
+                    assert result['uniformScale'],result
+                    cases.append(dict(mode=mode,pose=posture,height=size))
+        checks.append('18 pose/height/stage cases preserve native aim, body dimensions, region and radii')
+        height.fill('22')
+        for posture in ('standing','crouching','wide'):
+            pose.select_option(posture)
+            expect(page.locator('.target-silhouette')).to_have_attribute('data-pose',posture)
+            page.get_by_role('button',name='打开观察窗口',exact=True).click()
+            dialog=page.get_by_role('dialog',name='范围观察')
+            expect(dialog.locator('.target-silhouette')).to_have_attribute('data-pose',posture)
+            identifiers=page.locator('svg [id]').evaluate_all('(es)=>es.map(e=>e.id)')
+            assert len(identifiers)==len(set(identifiers)),identifiers
+            dialog.screenshot(path=str(OUT/(posture+'.png')))
+            page.keyboard.press('Escape')
+        checks.append('Both diagrams have unique SVG definitions and show the same pose')
+        pose.select_option('standing')
+        page.locator('.preview-settings summary').click()
+        svg=page.locator('.preview-surface > svg')
+        svg.focus()
+        start=svg.locator('[data-target]').evaluate('(e)=>Number(e.getAttribute("cx"))')
+        page.keyboard.press('Shift+ArrowRight')
+        expect(svg.locator('[data-target]')).to_have_attribute('cx',str(int(start+10)))
+        box=svg.bounding_box()
+        client=page.context.new_cdp_session(page)
+        touch={'x':box['x']+30,'y':box['y']+30,'id':1}
+        client.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[touch]})
+        client.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{**touch,'x':touch['x']+20}]})
+        client.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+        after=svg.locator('[data-target]').evaluate('(e)=>Number(e.getAttribute("cx"))')
+        assert after>start+10,(start,after)
+        expect(svg).not_to_have_attribute('data-dragging','true')
+        checks.append('Shift+arrow moves 10 capture pixels; Chromium touch drag and cancellation release correctly')
+        contrast=page.evaluate("""()=>{
+          const root=getComputedStyle(document.documentElement);
+          const luminance=hex=>{const rgb=hex.trim().slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722};
+          return ['--ink','--muted'].flatMap(fg=>['--bg','--paper','--floating','--selected'].map(bg=>{
+            const a=luminance(root.getPropertyValue(fg)),b=luminance(root.getPropertyValue(bg));
+            return {fg,bg,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+          }));
+        }""")
+        assert all(row['ratio']>=4.5 for row in contrast),contrast
+        assert page.locator('*').evaluate_all('(es)=>es.every(e=>getComputedStyle(e).backdropFilter==="none")')
+        checks.append('Eight core text/surface contrast pairs exceed 4.5:1; no backdrop filters')
+        for width,tall in [(1360,900),(824,600)]:
+            page.set_viewport_size({'width':width,'height':tall})
+            for index,name in enumerate(['参数调校','响应曲线','配置管理','模型与设备','运行反馈']):
+                page.get_by_role('navigation',name='主导航').get_by_role('button',name=name,exact=True).click()
+                expect(page.get_by_role('heading',name=name,exact=True)).to_be_visible()
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+                assert page.locator('.window-controls').evaluate('(e)=>e.getBoundingClientRect().right<=innerWidth')
+                page.screenshot(path=str(OUT/f'page-{index}-{width}.png'))
+        page.emulate_media(reduced_motion='reduce')
+        assert page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+        checks.append('Five primary pages fit at 1360×900 and the 824×600 desktop minimum')
+        assert not errors,errors
+        result=dict(checks=checks,cases=cases,contrast=contrast,page_errors=errors)
+        (OUT/'results.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
+        print(json.dumps(result,ensure_ascii=False))
+        browser.close()
+
+
+if __name__=='__main__': main()

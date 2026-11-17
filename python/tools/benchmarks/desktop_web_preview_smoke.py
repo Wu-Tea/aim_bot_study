@@ -42,9 +42,9 @@ def main():
         expect(page.locator('.save-state')).to_have_text('已保存')
         page.screenshot(path=str(OUT/'palette.png'))
         checks.append('Both color inputs synchronize with HEX; invalid draft is preserved and recoverable')
-        page.get_by_role('button',name='持续跟随',exact=True).click()
+        page.get_by_label('调校分类').get_by_role('button',name='持续跟随',exact=True).click()
         expect(page.locator('.preview-readout')).to_be_visible()
-        svg = page.locator('.preview-surface svg')
+        svg = page.locator('.preview-surface > svg')
         target = svg.locator('[data-target]')
         def point(loc):
             return loc.evaluate('(e)=>[Number(e.getAttribute("cx")),Number(e.getAttribute("cy"))]')
@@ -72,7 +72,7 @@ def main():
         opener.click()
         dialog=page.get_by_role('dialog',name='范围观察')
         expect(dialog).to_be_visible()
-        observation=dialog.locator('svg[role="img"]')
+        observation=dialog.locator('.observation-surface > svg')
         expect(observation).to_have_attribute('viewBox','-320 -256 640 512')
         page.wait_for_timeout(250)
         assert calls.count('geometry')==count, 'Opening a second view must not duplicate geometry work'
@@ -109,7 +109,7 @@ def main():
         page.get_by_role('navigation').get_by_role('button',name='参数调校',exact=True).click()
         expect(page.locator('.preview-readout')).to_be_visible()
         opener.click()
-        expect(page.locator('.observation-surface svg')).to_have_attribute('viewBox','-480 -270 960 540')
+        expect(page.locator('.observation-surface > svg')).to_have_attribute('viewBox','-480 -270 960 540')
         page.screenshot(path=str(OUT/'observation-960x540.png'))
         checks.append('Capture dimensions follow the draft rather than a hard-coded 640x512')
         assert not errors,errors

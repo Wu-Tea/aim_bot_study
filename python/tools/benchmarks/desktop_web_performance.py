@@ -87,7 +87,7 @@ def main():
                     page.wait_for_timeout(120)
             row=measure('unrelated_color_edits',colors)
             if args.verify: assert row['requests'].get('geometry',0)==0,row
-            page.get_by_role('button',name='首次瞄准',exact=True).click()
+            page.get_by_label('调校分类').get_by_role('button',name='首次瞄准',exact=True).click()
             field=page.locator('[id="f-gamepad.ads.output_limit_x"]')
             original=field.input_value()
             page.wait_for_timeout(200)

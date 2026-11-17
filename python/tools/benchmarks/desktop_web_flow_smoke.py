@@ -56,7 +56,7 @@ def main():
         # Use the schema to exercise a collapsed advanced field and device page.
         page.get_by_role('button',name='输入与手动',exact=True).click()
         schema=page.evaluate('window.testBootstrap.fields')
-        advanced=next(f for f in schema if f['group']=='响应学习与手动介入' and f['kind']=='float')
+        advanced=next(f for f in schema if f['group']=='手动介入' and f['kind']=='float')
         advanced_input=page.locator('[id="f-'+advanced['path']+'"]')
         advanced_input.evaluate('e=>e.closest("details").open=true')
         old=advanced_input.input_value();advanced_input.fill('')
@@ -113,7 +113,7 @@ def main():
         nav('配置管理')
         page.get_by_role('button',name='编辑配置：交互验证',exact=True).click()
         expect(page.get_by_role('heading',name='参数调校',exact=True)).to_be_visible()
-        page.get_by_role('button',name='首次瞄准',exact=True).click();field.fill('42')
+        page.get_by_label('调校分类').get_by_role('button',name='首次瞄准',exact=True).click();field.fill('42')
         nav('配置管理')
         page.get_by_role('button',name='编辑配置：流程验证副本',exact=True).click()
         expect(field).to_have_value('100')

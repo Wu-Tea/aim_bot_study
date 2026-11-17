@@ -31,6 +31,17 @@ def main():
                 else:raise RuntimeError('WebView2 did not bootstrap: '+str(state))
                 picker=window.evaluate_js("({supported:CSS.supports('appearance','base-select'),appearance:getComputedStyle(document.querySelector('select')).appearance})")
                 assert picker == {'supported':True,'appearance':'base-select'}, picker
+                window.run_js('''(() => {
+                    const image=new Image(); image.onload=()=>window.poseAsset={width:image.naturalWidth,height:image.naturalHeight};
+                    image.onerror=()=>window.poseAsset={error:true};
+                    image.src=document.querySelector('[data-pose-image] image').href.baseVal;
+                })()''')
+                deadline=time.monotonic()+5
+                while time.monotonic()<deadline:
+                    asset=window.evaluate_js('window.poseAsset||null')
+                    if asset:break
+                    time.sleep(.05)
+                assert asset and asset.get('width',0)>0,asset
                 layouts=[]
                 for page_name in ['参数调校','响应曲线','配置管理','模型与设备','运行反馈']:
                     window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent===' + json.dumps(page_name) + ').click()')

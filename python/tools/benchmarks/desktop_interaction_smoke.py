@@ -16,7 +16,7 @@ BRIDGE = """window.calls=[];window.pywebview={api:{dispatch:async(command,payloa
  const r=await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command,payload})});
  const result=await r.json();
  if(command==='save' && window.delayApply && result.ok){window.delayApply=false;window.pendingReload=true;result.data.reload={status:1,request_id:771};}
- if(command==='status' && window.pendingReload && result.ok)result.data.learning={...result.data.learning,request_id:771,status:window.finishReload?2:1};
+ if(command==='status' && window.pendingReload && result.ok)result.data.control={...result.data.control,request_id:771,status:window.finishReload?2:1};
  if(command==='bootstrap' && result.ok) window.savedProfiles=result.data.profiles;
  if(result.ok && result.data?.profile) window.savedProfiles=window.savedProfiles.map(p=>p.id===result.data.profile.id?result.data.profile:p);
  if(command==='save' && window.failApply && result.ok){window.failApply=false;delete result.data.reload;result.data.error='配置已保存，尚未应用：测试热加载失败';}
@@ -31,7 +31,7 @@ def main():
         page=browser.new_page(viewport={'width':1348,'height':928})
         page.add_init_script(BRIDGE);page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto('http://127.0.0.1:8877');expect(page.locator('.save-state')).to_have_text('已保存')
-        btn=lambda name:page.get_by_role('button',name=name,exact=True)
+        btn=lambda name:(page.get_by_label('调校分类') if name in ('首次瞄准','持续跟随') else page).get_by_role('button',name=name,exact=True)
         nav=lambda name:page.get_by_role('navigation').get_by_role('button',name=name,exact=True).click()
         def rpc(command,payload=None):
             result=page.evaluate('([c,p])=>window.pywebview.api.dispatch(c,p)',[command,payload or {}])

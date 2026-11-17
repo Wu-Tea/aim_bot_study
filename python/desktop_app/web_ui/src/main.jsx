@@ -983,6 +983,7 @@ function App() {
                               valuesJson={geometryValuesJson}
                               disabled={!!busy}
                               mode={previewMode}
+                              active={!["assist", "fire"].includes(tab)}
                               showModeSwitch={tab === "target"}
                               setMode={changePreviewMode}
                             />

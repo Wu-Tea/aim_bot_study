@@ -24,7 +24,7 @@ def main():
         page.goto('http://127.0.0.1:8877')
         expect(page.locator('.save-state')).to_have_text('已保存')
         nav = lambda name: page.get_by_role('navigation').get_by_role('button', name=name, exact=True).click()
-        button = lambda name: page.get_by_role('button', name=name, exact=True)
+        button = lambda name: (page.get_by_label('调校分类') if name in ('首次瞄准','持续跟随') else page).get_by_role('button', name=name, exact=True)
         heading = lambda name: expect(page.get_by_role('heading', name=name, exact=True)).to_be_visible()
 
         nav('配置管理')
