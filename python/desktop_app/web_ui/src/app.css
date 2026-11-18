@@ -299,11 +299,13 @@
 .device-diagnostics[open] .capture-summary { display: none; }
 .feedback-panel { max-width: 850px; }
 .feedback-panel h2 { overflow-wrap: anywhere; }
-.feedback-panel h3 { font-size: 14px; }
 .feedback-panel .sectionhead button { flex-shrink: 0; }
-.fps-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 8px 0 16px; }
+.fps-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 8px 0; background: var(--paper); border: var(--border); border-radius: var(--radius-panel); }
+.fps-grid > div { min-width: 0; padding: 12px 16px; }
+.fps-grid > div + div { border-left: 1px solid var(--line-muted); }
 .fps-grid dt, .fps-grid small { color: var(--muted); font-size: var(--font-small); }
-.fps-grid dd { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; margin: 4px 0 0; }
+.fps-grid dd { font-size: 24px; font-weight: 500; font-variant-numeric: tabular-nums; margin: 4px 0 0; }
+.fps-message { margin: 8px 0 12px; }
 .empty { display: flex; align-items: center; flex-direction: column; gap: 16px; padding: 48px 24px; color: var(--muted); text-align: center; }
 .empty h1, .empty h2 { color: var(--ink); }
 .empty p { max-width: 550px; white-space: pre-wrap; overflow-wrap: anywhere; }

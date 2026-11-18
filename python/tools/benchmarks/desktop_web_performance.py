@@ -109,9 +109,15 @@ def main():
                 if args.verify:
                     # Identical snapshots may be skipped; any displayed state change must arrive.
                     page.get_by_role('navigation').get_by_role('button',name='运行反馈',exact=True).click()
+                    fps = page.locator('.fps-grid dd')
+                    expect(fps).to_have_text(['— FPS', '— FPS', '— FPS'])
                     for frames in (60,90):
-                        page.evaluate('(frames)=>probe.override={phase:"waiting_device",fusion:true,device:"状态刷新验证",rates:{vision_frames:frames,elapsed_ns:1e9}}',frames)
-                        expect(page.locator('.fps-grid dd').first).to_have_text(f'{frames:.1f} FPS')
+                        page.evaluate('''frames=>probe.override={
+                            phase:"waiting_device",fusion:true,device:"状态刷新验证",
+                            rates:{vision_frames:frames,elapsed_ns:1e9,aim_frames:20,aim_ns:.5e9,
+                                   recent_aim_frames:0,recent_aim_ns:.1e9}
+                        }''',frames)
+                        expect(fps).to_have_text([f'{frames:.1f} FPS', '40.0 FPS', '0.0 FPS'])
                         expect(page.locator('.run-state')).to_have_text('等待手柄')
                         expect(page.get_by_role('checkbox',name='Fusion',exact=True)).to_be_checked()
                     page.evaluate('probe.override={capture:{enabled:true,message:"采集状态刷新验证"}}')
@@ -123,6 +129,8 @@ def main():
                     expect(page.locator('#performance-capture-state')).to_have_text('采集状态刷新验证')
                     page.evaluate('probe.override=null')
                     expect(page.locator('#performance-capture')).not_to_be_checked()
+                    page.get_by_role('navigation').get_by_role('button',name='运行反馈',exact=True).click()
+                    expect(fps).to_have_text(['— FPS', '— FPS', '— FPS'])
             page.close()
         browser.close()
     result=dict(rows=rows,errors=errors)
