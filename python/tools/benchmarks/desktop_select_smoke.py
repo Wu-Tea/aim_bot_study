@@ -49,7 +49,15 @@ with sync_playwright() as p:
     behavior_tab(page, '目标规则')
     page.get_by_role('button',name='打开观察窗口',exact=True).click()
     dialog=page.get_by_role('dialog',name='范围观察')
+    assert dialog.evaluate("e=>getComputedStyle(e).backdropFilter")=='none'
     stage=dialog.get_by_label('观察阶段',exact=True);stage.click()
+    cdp=page.context.new_cdp_session(page)
+    def set_transparency(value):
+        cdp.send('Emulation.setEmulatedMedia', {'features': [{'name':'prefers-reduced-transparency','value':value}]})
+        assert page.evaluate('(value)=>matchMedia(`(prefers-reduced-transparency: ${value})`).matches',value)
+    for value, expected_blur in [('no-preference','blur(14px)'), ('reduce','none')]:
+        set_transparency(value)
+        assert stage.evaluate("e=>getComputedStyle(e,'::picker(select)').backdropFilter")==expected_blur
     stage.locator('option[value="follow"]').click();expect(stage).to_have_value('follow')
     page.keyboard.press('Escape');expect(dialog).to_have_count(0)
     page.emulate_media(forced_colors='active')
