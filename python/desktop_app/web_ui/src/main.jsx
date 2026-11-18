@@ -14,8 +14,9 @@ import {
   Square,
   Save,
   LoaderCircle,
-  CircleCheck,
   ArrowLeft,
+  RefreshCw,
+  ChevronRight,
 } from "lucide-react";
 import { IconButton, Menu, Select } from "./controls";
 import { Field, Group, isFieldValid } from "./fields";
@@ -68,12 +69,12 @@ function App() {
     [status, setStatus] = useState({ phase: "stopped" }),
     [devices, setDevices] = useState([]),
     [reload, setReload] = useState(null),
-    [connection, setConnection] = useState("正在连接桌面…");
+    [connection, setConnection] = useState(null);
   const pendingRef = useRef(false),
     statusEpoch = useRef(0),
     viewport = useRef(null);
   const draft = drafts[selected];
-  const inCurveLibrary = page === 'curves' && curveWorkspaceStates[selected]?.inLibrary;
+  const captureNote = status.capture?.message === '已关闭' ? '' : status.capture?.message;
   const requestModalClose = () => {
     if (busy) return;
     if (modal?.confirmDiscard) { setModal({ ...modal, confirmDiscard: false }); return; }
@@ -149,8 +150,8 @@ function App() {
       if (typeof result === "string") setNotice({ text: result });
       return result;
     } catch (e) {
-      setNotice({ error: true, text: e.message, field: e.field });
-      setModal((current) => current ? { ...current, error: e.message } : current);
+      if (modal) setModal((current) => current ? { ...current, error: e.message } : current);
+      else setNotice({ error: true, text: e.message, field: e.field });
       throw e;
     } finally {
       pendingRef.current = false;
@@ -222,13 +223,9 @@ function App() {
       if (state.status === 3) setRestartFor(status.record?.process_id);
       if (state.status === 2) setRestartFor(null);
       setApplication({ processId: status.record?.process_id, state: state.status === 2 ? 'applied' : 'failed' });
-      setNotice({
-        error: state.status !== 2,
-        text:
-          state.status === 2
-            ? "配置已热加载。"
-            : "配置已保存，需要重启才能全部生效。",
-      });
+      if (state.status !== 2) {
+        setNotice({ error: true, text: "配置已保存，需要重启才能全部生效。" });
+      }
     }
   }, [status.control, reload]);
   useEffect(() => {
@@ -294,27 +291,22 @@ function App() {
       setReload(r.status === 1 ? r : null);
       if (r.status === 3) setRestartFor(active?.process_id);
       if (r.status === 2) setRestartFor(null);
-      setNotice({
-        error: ![1, 2].includes(r.status),
-        text:
-          r.status === 2
-            ? "已保存并热加载。"
-            : r.status === 1
-              ? "已保存；等待新视觉帧，尚未全部生效。"
-              : "已保存，需要重启：" + r.message,
-      });
+      if (![1, 2].includes(r.status)) {
+        setNotice({ error: true, text: "已保存，需要重启：" + r.message });
+      }
     } else if (result.message) {
       if (result.profile && owned && !result.status) setApplication({ processId: active.process_id, state: 'pending' });
-      setNotice({ text: result.message });
+      if (!result.profile) setNotice({ text: result.message });
     }
   };
-  const proposal = (candidate = draft) => {
+  const proposal = (candidate = draft, { revealError = true } = {}) => {
     const invalid = boot.fields.find((field) =>
       !field.readonly && (!isFieldValid(field, candidate.values[field.path]) ||
         (field.path === 'gamepad.output_transfer.outer_deadzone' &&
           candidate.values['gamepad.output_transfer.deadzone'] + candidate.values[field.path] >= 1)),
     );
-    if (invalid) {
+    if (!invalid) return candidate;
+    if (revealError) {
       setSelected(candidate.id);
       const section = Object.entries(tuningGroups).find(([, names]) => names.includes(invalid.group));
       if (invalid.group === '响应标定' || invalid.group === '响应曲线') {
@@ -328,14 +320,13 @@ function App() {
         setDeviceTab(invalid.group === "捕获与模型" ? "capture" : "input");
       }
       setFocusField({ id: "f-" + invalid.path });
-      const error = Error(invalid.path === 'gamepad.output_transfer.outer_deadzone' &&
-        candidate.values['gamepad.output_transfer.deadzone'] + candidate.values[invalid.path] >= 1
-        ? '起点死区与终点死区之和必须小于 100%，请保留有效输入区间。'
-        : `请检查“${invalid.label}”，当前填写的值无效。`);
-      error.field = { profileId: candidate.id, path: invalid.path };
-      throw error;
     }
-    return candidate;
+    const error = Error(invalid.path === 'gamepad.output_transfer.outer_deadzone' &&
+      candidate.values['gamepad.output_transfer.deadzone'] + candidate.values[invalid.path] >= 1
+      ? '起点与终点死区之和须小于 100%。'
+      : `请检查「${invalid.label}」，当前值无效。`);
+    error.field = { profileId: candidate.id, path: invalid.path };
+    throw error;
   };
   const save = (apply = true) =>
     safely("正在校验并保存…", async () =>
@@ -416,7 +407,6 @@ function App() {
         },
       };
       const result = await rpc("model", { config });
-      if (!result) { setNotice({ text: '已取消选择模型' }); return; }
       if (result)
         setModal({
           kind: "modelSelect",
@@ -432,7 +422,6 @@ function App() {
   const chooseImport = () =>
     safely("正在读取配置文件…", async () => {
       const result = await rpc("import_choose");
-      if (!result) { setNotice({ text: '已取消导入' }); return; }
       if (result)
         setModal({
           kind: "import",
@@ -445,13 +434,14 @@ function App() {
     e?.preventDefault();
     if (!modal || busy) return;
     const m = modal;
+    const target = m.profileId ? drafts[m.profileId] : draft;
     await safely("正在处理…", async () => {
       if (m.kind === "create" || m.kind === "copy") {
         const p = await rpc(
           m.kind,
           m.kind === "create"
             ? { name: m.name }
-            : { ...proposal(), name: m.name },
+            : { ...proposal(target, { revealError: false }), name: m.name },
         );
         remember(p);
         setSelected(p.id);
@@ -459,25 +449,25 @@ function App() {
         setDeviceTab("capture");
         setNotice({ text: `${m.kind === 'create' ? '已创建配置' : '已创建副本'}“${p.name}”` });
       } else if (m.kind === "rename") {
-        const p = await rpc("rename", { ...draft, name: m.name });
+        const p = await rpc("rename", { ...target, name: m.name });
         setSaved((prev) => ({ ...prev, [p.id]: p }));
-        setDraft({ ...draft, name: p.name, revision: p.revision });
+        setDraft({ ...target, name: p.name, revision: p.revision });
         setNotice({ text: `已重命名为“${p.name}”` });
       } else if (m.kind === "delete") {
-        const archive = await rpc("delete", draft);
+        const archive = await rpc("delete", target);
         setDrafts((prev) => {
           const next = { ...prev };
-          delete next[draft.id];
+          delete next[target.id];
           return next;
         });
         setSaved((prev) => {
           const next = { ...prev };
-          delete next[draft.id];
+          delete next[target.id];
           return next;
         });
-        delete curveWorkspaceCache.current[draft.id];
-        setCurveWorkspaceStates((previous) => { const next = { ...previous }; delete next[draft.id]; return next; });
-        setSelected(Object.keys(drafts).find((id) => id !== draft.id) ?? null);
+        delete curveWorkspaceCache.current[target.id];
+        setCurveWorkspaceStates((previous) => { const next = { ...previous }; delete next[target.id]; return next; });
+        if (selected === target.id) setSelected(Object.keys(drafts).find((id) => id !== target.id) ?? null);
         setNotice({ text: "已移至可恢复备份：" + archive });
       } else if (m.kind === "import") {
         const p = await rpc("import", {
@@ -527,42 +517,53 @@ function App() {
     } else submitModal();
   };
   const groups = useMemo(() => boot ? Object.groupBy(boot.fields, (f) => f.group) : {}, [boot]);
-  const grouped = (names, fold = false) =>
-    names
-      .filter((name) => groups[name]?.length)
-      .map((name) => (
-        <Group
-          key={name}
-          name={name}
-          fields={groups[name]}
-          draft={draft}
-          setValue={setValue}
-          fold={fold}
-        />
-      ));
-  const namedModal = (kind, title) =>
+  const namedModal = (kind, title, profile = draft) =>
     setModal({
       kind,
       title,
+      profileId: profile?.id,
       name:
         kind === "rename"
-          ? draft.name
+          ? profile.name
           : kind === "copy"
-            ? draft.name + " 副本"
+            ? profile.name + " 副本"
             : "",
     });
   const logs = () =>
     safely("正在读取运行日志…", async () =>
       setModal({ kind: "logs", title: "运行日志", ...(await rpc("logs")) }),
     );
+  const profileActions = (profile) => [
+    { label: "重命名…", action: () => namedModal("rename", "重命名配置", profile) },
+    { label: "复制配置…", action: () => namedModal("copy", "复制配置", profile) },
+    {
+      label: "导出配置…",
+      action: () => safely("正在导出配置…", async () => {
+        const path = await rpc("export_profile", proposal(profile));
+        return path ? "已导出到 " + path : undefined;
+      }),
+    },
+    null,
+    {
+      label: "删除配置…",
+      danger: true,
+      disabled: active?.profile_id === profile.id,
+      action: () => setModal({
+        kind: "delete",
+        title: `删除「${profile.name}」？`,
+        profileId: profile.id,
+        description: "已保存的配置会移入备份。未保存的修改会丢失。",
+      }),
+    },
+  ];
   const menuItems = draft
     ? [
         ...(owned ? [{ label: "仅保存配置", action: () => save(false) }] : []),
-        {
-          label: owned ? "重启当前配置…" : active ? "切换并启动…" : "启动配置",
+        ...(owned ? [{
+          label: "重启当前配置…",
           action: () => start(),
           disabled: transitioning || !draft.values["runtime.vision.model_path"],
-        },
+        }] : []),
         {
           label: "编辑完整配置…",
           action: () =>
@@ -629,7 +630,6 @@ function App() {
               </button>
             ))}
           </nav>
-          {active && <p className="sidebar-note">关闭窗口不会停止运行</p>}
         </aside>
         <div className="shell">
           <header className="topbar">
@@ -648,13 +648,12 @@ function App() {
                   {Object.values(drafts).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
-                      {dirty(p) ? "（未保存）" : ""}
+                      {selected !== p.id && dirty(p) ? "（未保存）" : ""}
                     </option>
                   ))}
                 </Select>
-                <span className={"save-state" + (dirty(draft) ? " dirty" : "")} role="status">
-                  {!busy && draft && !dirty(draft) && <CircleCheck size={16} aria-hidden="true" />}
-                  {busy || (draft ? (dirty(draft) ? "未保存" : "已保存") : "尚无配置")}
+                <span className={"save-state " + (dirty(draft) ? "dirty" : "sr-only")} role="status">
+                  {draft ? (dirty(draft) ? "未保存" : "已保存") : "尚无配置"}
                 </span>
             </div>
             <div className="top-actions">
@@ -666,24 +665,25 @@ function App() {
                     appliedState === 'failed' ? '运行中 · 应用失败' : appliedState === 'pending' ? '运行中 · 待应用' :
                       appliedState === 'applied' ? '运行中 · 已应用' : curveBindingKnown ? "运行中" : "运行中 · 设置待确认" : phases[status.phase]}
               </span>
-              {draft && !owned && (
-                <button title="保存配置" disabled={!!busy || !dirty(draft)} onClick={() => save(false)}>
+              {draft && !owned && dirty(draft) && (
+                <button title="保存配置（Ctrl+S）" aria-label="保存配置" className="quiet" disabled={!!busy} onClick={() => save(false)}>
                   <Save size={16} />
                   保存配置
                 </button>
               )}
-              <button
+              {active && <button
                 title="停止"
-                disabled={!active || !!busy}
+                disabled={!!busy}
                 onClick={() => safely("正在请求退出…", () => rpc("stop"))}
               >
                 <Square size={13} />
                 停止
-              </button>
+              </button>}
               <button
                 className="primary"
                 disabled={!draft || !!busy || transitioning}
                 aria-busy={!!busy || transitioning}
+                title={owned ? '保存并应用（Ctrl+S）' : undefined}
                 onClick={primary}
               >
                 {busy || transitioning ? (
@@ -709,9 +709,9 @@ function App() {
                           ? "选择模型"
                           : "启动配置"}
               </button>
-              <Menu disabled={!draft || !!busy} items={menuItems} />
+              {draft && <Menu label="当前配置设置" disabled={!!busy} items={menuItems} />}
             </div>
-            <WindowControls onError={(text) => setNotice({error: true, text})} />
+            <WindowControls active={!!active} onError={(text) => setNotice({error: true, text})} />
           </header>
           {notice && (
             <div
@@ -731,17 +731,15 @@ function App() {
                 {status.error?.split("\n").filter(Boolean).at(-1) ||
                   "请查看日志"}
               </span>
-              <button onClick={logs}>查看详情</button>
+              <button onClick={logs}>查看日志</button>
             </div>
           )}
           <main className="viewport">
             <div className="workspace">
               {!boot ? (
                 <div className="empty">
-                  <Gamepad2 size={54} />
-                  <h1>连接工作空间</h1>
-                  <p>{connection}</p>
-                  <button onClick={() => location.reload()}>重新连接</button>
+                  <h1>{connection || '正在连接桌面…'}</h1>
+                  {connection && <button onClick={() => location.reload()}>重试连接</button>}
                 </div>
               ) : (
                 <>
@@ -751,13 +749,19 @@ function App() {
                       <h1>{titles[page]}</h1>
                     </div>
                     {page === "profiles" && (
-                      <button
-                        disabled={!!busy}
-                        onClick={() => namedModal("create", "新建配置")}
-                      >
-                        <Plus size={16} />
-                        新建配置
-                      </button>
+                      <div className="heading-actions">
+                        <button className="quiet" onClick={chooseImport} disabled={!!busy}>
+                          <FolderOpen size={16} />导入配置
+                        </button>
+                        <button
+                          className="primary"
+                          disabled={!!busy}
+                          onClick={() => namedModal("create", "新建配置")}
+                        >
+                          <Plus size={16} />
+                          新建配置
+                        </button>
+                      </div>
                     )}
                   </div>
                   <fieldset
@@ -767,14 +771,14 @@ function App() {
                   >
                     {page === "profiles" ? (
                       <>
-                        <div className="tablewrap">
+                        {Object.keys(drafts).length ? <div className="tablewrap">
                           <table className="profiletable profile-list">
                             <thead>
                               <tr>
                                 <th>配置名称</th>
                                 <th>曲线</th>
                                 <th>状态</th>
-                                <th>操作</th>
+                                <th><span className="sr-only">操作</span></th>
                               </tr>
                             </thead>
                             <tbody>
@@ -786,19 +790,10 @@ function App() {
                                   }
                                 >
                                   <td>
-                                    <div className="profilecell">
-                                      <span className="profile-icon">
-                                        <Gamepad2 size={19} />
-                                      </span>
-                                      <div>
-                                        <strong>{p.name}</strong>
-                                        <small>
-                                          {p.values["runtime.vision.model_path"]
-                                            ? "已选择模型"
-                                            : "待选择模型"}
-                                        </small>
-                                      </div>
-                                    </div>
+                                    <button className="quiet table-name" aria-label={"编辑配置：" + p.name} onClick={() => {
+                                      setSelected(p.id);
+                                      enterPage("tuning");
+                                    }}>{p.name}</button>
                                   </td>
                                   <td>
                                     {
@@ -810,87 +805,23 @@ function App() {
                                     }
                                   </td>
                                   <td>
-                                    {dirty(p)
-                                      ? "草稿未保存"
-                                      : active?.profile_id === p.id
-                                        ? "运行中"
-                                        : "已保存"}
+                                    {[active?.profile_id === p.id && '运行中', dirty(p) && '未保存',
+                                      !p.values['runtime.vision.model_path'] && '待选模型'].filter(Boolean).join(' · ') || '—'}
                                   </td>
                                   <td>
-                                    <button
-                                      aria-label={"编辑配置：" + p.name}
-                                      onClick={() => {
-                                        setSelected(p.id);
-                                        enterPage("tuning");
-                                      }}
-                                    >
-                                      编辑参数
-                                    </button>
+                                    <Menu label={'管理配置：' + p.name} items={profileActions(p)} />
                                   </td>
                                 </tr>
                               ))}
                             </tbody>
                           </table>
-                          {!Object.keys(drafts).length && (
-                            <div className="empty">
-                              <Library size={42} />
-                              <h2>创建第一份配置</h2>
-                              <p>填写名称即可创建，随后选择模型。</p>
-                            </div>
-                          )}
-                        </div>
-                        <div className="library-actions">
-                          <button onClick={chooseImport}>
-                            <FolderOpen size={16} />
-                            导入配置
-                          </button>
-                          {draft && (
-                            <Menu
-                              items={[
-                                {
-                                  label: "重命名…",
-                                  action: () =>
-                                    namedModal("rename", "重命名配置"),
-                                },
-                                {
-                                  label: "复制当前草稿…",
-                                  action: () => namedModal("copy", "复制配置"),
-                                },
-                                {
-                                  label: "导出当前草稿…",
-                                  action: () =>
-                                    safely("正在导出配置…", async () => {
-                                      const path = await rpc(
-                                        "export_profile",
-                                        proposal(),
-                                      );
-                                      return path
-                                        ? "已导出：" + path
-                                        : '已取消导出';
-                                    }),
-                                },
-                                null,
-                                {
-                                  label: "删除当前配置…",
-                                  danger: true,
-                                  action: () =>
-                                    setModal({
-                                      kind: "delete",
-                                      title: "删除配置",
-                                      description: `删除“${draft.name}”？未保存草稿将丢弃，已保存文件会移入可恢复备份。`,
-                                    }),
-                                },
-                              ]}
-                            />
-                          )}
-                        </div>
+                        </div> : <p className="empty">新建或导入一份配置。</p>}
                       </>
                     ) : page === "feedback" ? (
                       <Feedback status={status} logs={logs} run={safely} />
                     ) : !draft ? (
                       <div className="empty">
-                        <Library size={45} />
-                        <h2>还没有可编辑的配置</h2>
+                        <h2>暂无配置</h2>
                         <button onClick={() => setPage("profiles")}>
                           前往配置管理
                         </button>
@@ -1031,30 +962,27 @@ function App() {
                           className="section model-section"
                           hidden={deviceTab !== "capture"}
                         >
-                          <div className="field-label"><h2>识别模型</h2><FieldHelp field={boot.fields.find(f=>f.path==='runtime.vision.model_path')} value={draft.values['runtime.vision.model_path']}/></div>
                           <div className="model-file">
-                            <span className="fileicon">ENGINE</span>
                             <div className="model-name">
-                              <strong>
+                              <div className="field-label">
+                                <h2>识别模型</h2>
+                                <FieldHelp field={boot.fields.find(f => f.path === 'runtime.vision.model_path')} value={draft.values['runtime.vision.model_path']} />
+                              </div>
+                              <strong title={draft.values['runtime.vision.model_path']}>
                                 {draft.values["runtime.vision.model_path"]
                                   ?.split(/[\\/]/)
                                   .at(-1) || "尚未选择模型"}
                               </strong>
-                              <p className="small muted">
-                                {draft.values["runtime.vision.model_path"]
-                                  ? `模型输入 ${draft.values["runtime.vision.tensor_width"]} × ${draft.values["runtime.vision.tensor_height"]} px`
-                                  : "选择模型后读取输入尺寸"}
-                              </p>
-                              <p className="small muted path">
-                                {draft.values["runtime.vision.model_path"]}
-                              </p>
+                              {draft.values['runtime.vision.model_path'] && <p className="small muted">
+                                输入尺寸 {draft.values['runtime.vision.tensor_width']} × {draft.values['runtime.vision.tensor_height']} px
+                              </p>}
                             </div>
-                            <button onClick={chooseModel}>选择模型…</button>
+                            <button onClick={chooseModel}>{draft.values['runtime.vision.model_path'] ? '更换模型…' : '选择模型…'}</button>
                           </div>
                         </section>
                         <div className={"device-grid device-tab-" + deviceTab}>
                           <section>
-                            <h2>捕获与推理</h2>
+                            <h2>采集设置</h2>
                             {(groups["捕获与模型"] ?? [])
                               .filter(
                                 (f) =>
@@ -1074,63 +1002,63 @@ function App() {
                               ))}
                           </section>
                           <section>
-                            <div className="sectionhead">
-                              <h2>输入设备</h2>
-                              <button
-                                onClick={() =>
-                                  safely("正在枚举手柄…", async () => {
-                                    setDevices(await rpc("devices"));
-                                    return "手柄列表已刷新。";
-                                  })
-                                }
-                              >
-                                刷新
-                              </button>
-                            </div>
-                            <div className="stack">
-                              <div className="field-label"><label htmlFor="input-device">选择手柄</label><FieldHelp field={boot.fields.find(f=>f.path==='runtime.input.device_id')} value={draft.values['runtime.input.device_id']}/></div>
-                              <Select
-                                id="input-device"
-                                value={
-                                  draft.values["runtime.input.auto_detect"]
-                                    ? "auto"
-                                    : draft.values["runtime.input.device_id"]
-                                }
-                                onChange={(e) => {
-                                  const d = devices.find(
-                                    (x) => x.id === e.target.value,
-                                  );
-                                  valuesUpdate({
-                                    "runtime.input.auto_detect":
-                                      e.target.value === "auto",
-                                    "runtime.input.device_id": d?.id ?? "",
-                                    "runtime.input.device_name": d?.name ?? "",
-                                  });
-                                }}
-                              >
-                                <option value="auto">自动选择</option>
-                                {!draft.values["runtime.input.auto_detect"] &&
-                                  !devices.some(
-                                    (d) =>
-                                      d.id ===
-                                      draft.values["runtime.input.device_id"],
-                                  ) && (
-                                    <option
-                                      value={
-                                        draft.values["runtime.input.device_id"]
-                                      }
-                                    >
-                                      {draft.values[
-                                        "runtime.input.device_name"
-                                      ] || "保存的设备（未枚举）"}
+                            <div className="row field-row device-select-row">
+                              <div className="field-label">
+                                <label htmlFor="input-device">输入手柄</label>
+                                <FieldHelp field={boot.fields.find(f => f.path === 'runtime.input.device_id')} value={draft.values['runtime.input.device_id']} />
+                              </div>
+                              <div className="rowcontrol">
+                                <Select
+                                  id="input-device"
+                                  value={
+                                    draft.values["runtime.input.auto_detect"]
+                                      ? "auto"
+                                      : draft.values["runtime.input.device_id"]
+                                  }
+                                  onChange={(e) => {
+                                    const d = devices.find(
+                                      (x) => x.id === e.target.value,
+                                    );
+                                    valuesUpdate({
+                                      "runtime.input.auto_detect":
+                                        e.target.value === "auto",
+                                      "runtime.input.device_id": d?.id ?? "",
+                                      "runtime.input.device_name": d?.name ?? "",
+                                    });
+                                  }}
+                                >
+                                  <option value="auto">自动选择</option>
+                                  {!draft.values["runtime.input.auto_detect"] &&
+                                    !devices.some(
+                                      (d) =>
+                                        d.id ===
+                                        draft.values["runtime.input.device_id"],
+                                    ) && (
+                                      <option
+                                        value={
+                                          draft.values["runtime.input.device_id"]
+                                        }
+                                      >
+                                        {draft.values[
+                                          "runtime.input.device_name"
+                                        ] || "已保存的手柄（未检测到）"}
+                                      </option>
+                                    )}
+                                  {devices.map((d) => (
+                                    <option key={d.id} value={d.id}>
+                                      {d.name}
                                     </option>
-                                  )}
-                                {devices.map((d) => (
-                                  <option key={d.id} value={d.id}>
-                                    {d.name}
-                                  </option>
-                                ))}
-                              </Select>
+                                  ))}
+                                </Select>
+                                <IconButton className="icon-button quiet" label="刷新手柄列表" onClick={() =>
+                                  safely('正在查找手柄…', async () => {
+                                    const list = await rpc('devices');
+                                    setDevices(list);
+                                    return list.length ? `找到 ${list.length} 个手柄` : '未找到手柄，请检查连接。';
+                                  })}>
+                                  <RefreshCw size={16} />
+                                </IconButton>
+                              </div>
                             </div>
                             {(groups["输入设备"] ?? [])
                               .filter(
@@ -1145,57 +1073,55 @@ function App() {
                                   onChange={(v) => setValue(f.path, v)}
                                 />
                               ))}
-                            <p className="note">
-                              切换手柄后重新启动助手。刷新只更新可选设备，不会启动助手。
-                            </p>
-                            <h2 style={{ marginTop: 28 }}>诊断记录</h2>
-                            <div className="row field-row">
-                              <label htmlFor="performance-capture">性能采集</label>
-                              <input
-                                id="performance-capture"
-                                type="checkbox"
-                                className="switch"
-                                checked={!!status.capture?.enabled}
-                                disabled={!!active || !status.capture}
-                                aria-describedby="performance-capture-help"
-                                onChange={(event) => {
-                                  const enabled = event.target.checked;
-                                  safely(enabled ? "正在开启性能采集…" : "正在关闭性能采集…", async () => {
-                                    const result = await rpc("capture", { enabled });
-                                    ++statusEpoch.current;
-                                    setStatus(result.status);
-                                    return result.message;
-                                  });
-                                }}
-                              />
-                            </div>
-                            <p className="note" id="performance-capture-help">
-                              开启后记录每帧耗时、GPU 占用和游戏帧时间，用于排查卡顿，最多持续 12 小时。
-                              开关立即生效；关闭只停止记录，已有日志保留。
-                              {active ? "停止助手后可更改。" : "先开启采集，再启动助手。"}
-                            </p>
-                            <p className="note" role="status">
-                              {status.capture?.message ?? "正在读取采集状态…"}
-                            </p>
-                            {(groups["诊断记录"] ?? []).map((f) => (
-                              <Field
-                                key={f.path}
-                                field={f}
-                                value={draft.values[f.path]}
-                                onChange={(v) => setValue(f.path, v)}
-                              />
-                            ))}
+                            <details className="disclosure device-diagnostics">
+                              <summary>
+                                <span className="disclosure-name">诊断记录</span>
+                                {captureNote && <span className="small muted capture-summary">{captureNote}</span>}
+                                <ChevronRight className="disclosure-chevron" size={18} />
+                              </summary>
+                              <div className="inside">
+                                <div className="row field-row">
+                                  <div className="field-label">
+                                    <label htmlFor="performance-capture">性能采集</label>
+                                    <FieldHelp field={{ label: '性能采集', help: '记录每帧耗时、GPU 占用和游戏帧时间，最多 12 小时。开关立即生效，结束后保留日志。' }} />
+                                  </div>
+                                  <input
+                                    id="performance-capture"
+                                    type="checkbox"
+                                    className="switch"
+                                    checked={!!status.capture?.enabled}
+                                    disabled={!!active || !status.capture}
+                                    aria-describedby={active || captureNote ? 'performance-capture-state' : undefined}
+                                    onChange={(event) => {
+                                      const enabled = event.target.checked;
+                                      safely(enabled ? "正在开启性能采集…" : "正在关闭性能采集…", async () => {
+                                        const result = await rpc("capture", { enabled });
+                                        ++statusEpoch.current;
+                                        setStatus(result.status);
+                                        return result.message;
+                                      });
+                                    }}
+                                  />
+                                </div>
+                                {(active || captureNote) &&
+                                  <p className="note capture-status" id="performance-capture-state" role="status">
+                                    {[captureNote, active && '停止助手后可更改。'].filter(Boolean).join(' ')}
+                                  </p>}
+                                {(groups["诊断记录"] ?? []).map((f) => (
+                                  <Field
+                                    key={f.path}
+                                    field={f}
+                                    value={draft.values[f.path]}
+                                    onChange={(v) => setValue(f.path, v)}
+                                  />
+                                ))}
+                              </div>
+                            </details>
                           </section>
                         </div>
                       </>
                     ) : null}
                   </fieldset>
-                  <footer className="footer">
-                    <span>
-                      <kbd>Ctrl</kbd> + <kbd>S</kbd> {inCurveLibrary ? '保存曲线' : owned ? "保存并应用" : "保存配置"}
-                    </span>
-                    <span>运行状态来自原生程序</span>
-                  </footer>
                 </>
               )}
             </div>
@@ -1211,7 +1137,7 @@ function App() {
         <Dialog.Portal>
           <Dialog.Overlay className="dialog-overlay" />
           <Dialog.Content
-            aria-describedby={modal?.description || ["raw", "logs"].includes(modal?.kind) ? "desktop-dialog-description" : undefined}
+              aria-describedby={modal?.description || modal?.kind === "raw" ? "desktop-dialog-description" : undefined}
             className={
               "dialog-content " +
               (["raw", "logs"].includes(modal?.kind) ? "wide" : "")
@@ -1223,13 +1149,8 @@ function App() {
             onPointerDownOutside={(e) => e.preventDefault()}
           >
             <Dialog.Title>{modal?.title}</Dialog.Title>
-            {(modal?.description || ["raw", "logs"].includes(modal?.kind)) && <Dialog.Description id="desktop-dialog-description">
-              {modal?.description ||
-                (modal?.kind === "raw"
-                  ? "校验后载入当前草稿，保存后才写入配置。"
-                  : modal?.kind === "logs"
-                    ? "实际运行日志。错误会保留在这里。"
-                    : "")}
+            {(modal?.description || modal?.kind === "raw") && <Dialog.Description id="desktop-dialog-description">
+              {modal.description || "校验通过后载入草稿。"}
             </Dialog.Description>}
             <IconButton
               label="关闭对话框"
@@ -1239,7 +1160,7 @@ function App() {
             >
               <X size={18} />
             </IconButton>
-            <form onSubmit={submitModal}>
+            <form onSubmit={(event) => { event.preventDefault(); if (!modal?.confirmDiscard) modalAction(); }}>
               <fieldset className="modal-fields" disabled={!!busy}>
                 {["create", "copy", "rename", "import"].includes(
                   modal?.kind,
@@ -1300,10 +1221,9 @@ function App() {
                     <button type="button" disabled={!!busy} onClick={logs}>
                       刷新日志
                     </button>
-                    <h3>标准错误</h3>
-                    <pre>{modal.stderr || "暂无错误输出"}</pre>
-                    <h3>运行输出</h3>
-                    <pre>{modal.stdout || "暂无运行输出"}</pre>
+                    {modal.stderr && <><h3>错误输出</h3><pre>{modal.stderr}</pre></>}
+                    {modal.stdout && <><h3>运行输出</h3><pre>{modal.stdout}</pre></>}
+                    {!modal.stderr && !modal.stdout && <p className="small muted">暂无日志</p>}
                   </>
                 )}
                 {modal?.error && (
@@ -1324,13 +1244,12 @@ function App() {
                   </button>
                   {modal?.kind !== "logs" && (
                     <button
-                      type="button"
+                      type="submit"
                       className={
                         "primary " +
                         (modal?.kind === "delete" ? "danger-button" : "")
                       }
                       disabled={!!busy}
-                      onClick={modalAction}
                     >
                       {busy ||
                         ({

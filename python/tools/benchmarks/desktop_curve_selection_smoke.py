@@ -61,9 +61,9 @@ with sync_playwright() as p:
  expect(page.locator('.curve-preview-values')).to_contain_text('46.14%')
  expect(page.locator('.curve-preview-values')).to_contain_text('21.03%')
  preview_before=page.locator('#aiPreviewCurve').get_attribute('d')
- page.get_by_label('输入位置',exact=False).fill('25')
+ page.get_by_label('试算输入',exact=False).fill('25')
  expect(page.locator('.curve-preview-values output')).to_have_text('25%')
- page.get_by_label('输入位置',exact=False).fill('50')
+ page.get_by_label('试算输入',exact=False).fill('50')
  initial=page.get_by_role('spinbutton',name='腰射（Hipfire）',exact=True)
  initial.fill('8000'); assert initial.get_attribute('max') is None
  expect(page.locator('.save-state')).to_have_text('未保存')
@@ -79,10 +79,11 @@ with sync_playwright() as p:
   page.set_viewport_size({'width':w,'height':h})
   assert not page.evaluate('document.documentElement.scrollWidth>innerWidth')
   if w==1348:
-   # Include the save notice, as in the user's reported window layout.
+   # A successful save should leave the compact layout in place.
    initial.fill('8100');page.get_by_role('button',name='保存配置',exact=True).click()
-   expect(page.locator('.notice')).to_be_visible()
-   page.screenshot(path=str(out/'settings-with-notice.png'),full_page=True)
+   expect(page.locator('.save-state')).to_have_text('已保存')
+   expect(page.locator('.notice')).to_have_count(0)
+   page.screenshot(path=str(out/'settings-after-save.png'),full_page=True)
    layout=page.locator('.workspace-fields').evaluate('(e)=>({height:e.clientHeight,content:e.scrollHeight})')
    assert layout['content']<=layout['height'],layout
    assert initial.bounding_box()['y']<inputs.bounding_box()['y']<page.locator('#aiPreviewCurve').bounding_box()['y']
@@ -159,7 +160,7 @@ with sync_playwright() as p:
  # Deadzones belong to a library entry; preparation produces a standalone C.
  expect(page.get_by_role('spinbutton',name='起点死区',exact=True)).to_have_count(0)
  page.get_by_role('button',name='曲线库',exact=True).click()
- page.get_by_role('row').filter(has=page.get_by_role('cell',name='线性 1:1',exact=True)).get_by_role('button',name='查看 / 编辑').click()
+ page.get_by_role('button',name='线性 1:1',exact=True).click()
  start=page.get_by_role('spinbutton',name='起点死区',exact=True)
  end=page.get_by_role('spinbutton',name='终点死区',exact=True)
  start.fill('20');end.fill('10')
@@ -194,9 +195,9 @@ with sync_playwright() as p:
  ai.select_option('builtin:linear.json')
  expect(page.locator('.curve-readout dd').nth(1)).to_have_text('50.00%')
  for probe,expected in [('0','0.00%'),('1','20.70%'),('10','27.00%'),('50','55.00%'),('100','90.00%')]:
-  page.get_by_label('输入位置',exact=False).fill(probe)
+  page.get_by_label('试算输入',exact=False).fill(probe)
   expect(page.locator('.curve-readout dd').first).to_have_text(expected)
- page.get_by_label('输入位置',exact=False).fill('50')
+ page.get_by_label('试算输入',exact=False).fill('50')
  page.get_by_role('button',name='保存配置',exact=True).click()
  expect(page.locator('.save-state')).to_have_text('已保存')
  page.reload();expect(page.locator('.save-state')).to_have_text('已保存');curves()

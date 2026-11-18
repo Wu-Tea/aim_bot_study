@@ -12,7 +12,7 @@ function CaptionIcon({ name }) {
   </svg>;
 }
 
-export function WindowControls({ onError }) {
+export function WindowControls({ onError, active }) {
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
     const update = (event) => setMaximized(!!event.detail.maximized);
@@ -26,7 +26,7 @@ export function WindowControls({ onError }) {
     <button title="最小化" aria-label="最小化" onClick={() => action("window_minimize")}><CaptionIcon name="minimize" /></button>
     <button title={maximized ? "还原窗口" : "最大化"} aria-label={maximized ? "还原窗口" : "最大化"}
       onClick={() => action("window_toggle_maximize")}><CaptionIcon name={maximized ? "restore" : "maximize"} /></button>
-    <button className="window-close" title="关闭窗口" aria-label="关闭窗口"
+    <button className="window-close" title={active ? "关闭窗口（助手继续运行）" : "关闭窗口"} aria-label="关闭窗口"
       onClick={() => window.requestDesktopClose?.()}><CaptionIcon name="close" /></button>
   </div>
     {!maximized && <div className="window-resize-grips" aria-hidden="true">

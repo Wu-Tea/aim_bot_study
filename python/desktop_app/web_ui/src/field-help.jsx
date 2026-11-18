@@ -21,8 +21,7 @@ export function FieldHelp({ field, value }) {
     <Popover.Portal><Popover.Content className="field-help" sideOffset={8} collisionPadding={16} aria-label={field.label + '说明'}>
       <div className="field-help-heading"><strong>{field.label}</strong><Popover.Close aria-label="关闭说明"><X size={15}/></Popover.Close></div>
       <p>{field.help.split('$value').map((part, index) => <React.Fragment key={index}>{index > 0 && <strong className="field-help-value">{text}</strong>}{part}</React.Fragment>)}</p>
-      {field.hot_reload === false && <p className="field-help-timing">保存后需重启助手。</p>}
-      {field.hot_reload === true && <p className="field-help-timing">运行中可应用，无需重启。</p>}
+      {field.hot_reload === false && <p className="field-help-timing">重启后生效</p>}
     </Popover.Content></Popover.Portal>
   </Popover.Root>;
 }

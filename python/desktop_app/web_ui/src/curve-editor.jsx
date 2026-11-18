@@ -160,7 +160,6 @@ export function CurveEditor({
 
         <div className="sectionhead">
           <h2>编辑点位</h2>
-          <span className="pill">{points.length} 个点</span>
         </div>
         <label className="stack">
           控制点
@@ -195,15 +194,16 @@ export function CurveEditor({
                   text: pointText.map((x, j) => (j === i ? e.target.value : x)),
                 })
               }
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && pointEdit) exact();
+              }}
             />
           </div>
         ))}
         {pointError && <p className="inline-error">{pointError}</p>}
-        <button disabled={endpoint || !pointEdit} onClick={exact}>
-          应用点位
-        </button>
         {pointEdit && (
-          <>
+          <div className="curve-point-actions">
+            <button className="primary" onClick={exact}>应用点位</button>
             <button
               className="quiet"
               onClick={() => {
@@ -213,10 +213,9 @@ export function CurveEditor({
             >
               取消点位编辑
             </button>
-            <p className="note">点位尚未应用；保存曲线前请先应用或取消。</p>
-          </>
+          </div>
         )}
-        <div className="curve-point-actions">
+        {!pointEdit && <div className="curve-point-actions">
           <button
             disabled={
               !!pointEdit || points.length >= 128 || index === points.length - 1
@@ -244,7 +243,7 @@ export function CurveEditor({
           >
             删除点
           </button>
-        </div>
+        </div>}
       </aside>
     </div>
   );

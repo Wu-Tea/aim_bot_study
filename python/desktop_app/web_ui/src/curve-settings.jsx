@@ -78,7 +78,7 @@ export function CurveSettings({ draft, seeds, library, ready, fields, setValue, 
     </section>
     <section className="curve-settings-preview" aria-label="当前选择的曲线预览">
       <div className="chart">
-        <div className="curve-legend"><span className="curve-key-output">用户输入 · {input.name}</span><span className="curve-key-target">AI 响应 · {ai.name}</span></div>
+        <div className="curve-legend"><span className="curve-key-output">手动输出</span><span className="curve-key-target">AI 响应</span></div>
         <div className="chart-title"><span>输出 / 响应 %</span><span>输入 %</span></div>
         <svg viewBox="0 0 660 280" aria-label="用户输入转译曲线与 AI 响应曲线" className="curve-composition-plot">
           {[0,.25,.5,.75,1].map((f) => <g key={f}><path d={`M50 ${230-f*200}H610M${50+f*560} 30V230`} stroke="var(--line-muted)"/><text x="6" y={234-f*200}>{f*100}</text><text x={50+f*560} y="260" textAnchor="middle">{f*100}</text></g>)}
@@ -90,9 +90,8 @@ export function CurveSettings({ draft, seeds, library, ready, fields, setValue, 
         </svg>
       </div>
       <aside className="curve-preview-values">
-        <h2>曲线预览</h2>
-        <div className="curve-probe-control"><label htmlFor="curve-preview-probe">输入位置 <output>{probe}%</output></label><input id="curve-preview-probe" type="range" min="0" max="100" value={probe} onChange={(e) => setProbe(Number(e.target.value))}/></div>
-        <dl className="curve-readout"><div><dt>用户转译输出</dt><dd>{(inputResponse*100).toFixed(2)}%</dd></div><div><dt>AI 曲线响应</dt><dd>{(aiResponse*100).toFixed(2)}%</dd></div></dl>
+        <div className="curve-probe-control"><label htmlFor="curve-preview-probe">试算输入 <output>{probe}%</output></label><input id="curve-preview-probe" type="range" min="0" max="100" value={probe} onChange={(e) => setProbe(Number(e.target.value))}/></div>
+        <dl className="curve-readout"><div><dt>手动输出</dt><dd>{(inputResponse*100).toFixed(2)}%</dd></div><div><dt>AI 响应</dt><dd>{(aiResponse*100).toFixed(2)}%</dd></div></dl>
       </aside>
     </section>
 

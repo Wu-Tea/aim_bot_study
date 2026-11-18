@@ -10,9 +10,9 @@ MEASURE="""()=>{
  const elements=selector=>[...document.querySelectorAll(selector)].filter(visible);
  const controls=elements('button:not(select button),select,.number,.text-field').map(e=>({tag:e.tagName,label:e.getAttribute('aria-label')||e.textContent.trim().slice(0,24)||e.id,...rect(e)}));
  const rows=elements('.field-row,.scenario-motion,.observation-toolbar,.curve-use-selectors').map(e=>({label:e.textContent.trim().slice(0,36),...rect(e),controls:[...e.querySelectorAll(':scope > select,:scope > button,:scope > .rowcontrol > .number,:scope > .text-field')].filter(visible).map(c=>({tag:c.tagName,...rect(c)}))}));
- const regions=Object.fromEntries(['.brand','.topbar','.heading','.workspace-fields','.sectionnav','.footer','.dialog-content'].map(s=>{const e=document.querySelector(s);return [s,e&&visible(e)?{...rect(e),scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight}:null];}));
+ const regions=Object.fromEntries(['.brand','.topbar','.heading','.workspace-fields','.sectionnav','.dialog-content'].map(s=>{const e=document.querySelector(s);return [s,e&&visible(e)?{...rect(e),scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight}:null];}));
  const overflow=elements('.workspace,.workspace-fields,.dialog-content,.scenario-sidebar,.field-row,.topbar').filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>({class:e.className,scroll:e.scrollWidth,client:e.clientWidth}));
- const alignment=regions['.heading']&&regions['.workspace-fields']?Object.fromEntries([['heading','.heading'],['fields','.workspace-fields'],['footer','.footer']].map(([name,key])=>[name,regions[key].x+parseFloat(regions[key].padding[3])])):null;
+ const alignment=regions['.heading']&&regions['.workspace-fields']?Object.fromEntries([['heading','.heading'],['fields','.workspace-fields']].map(([name,key])=>[name,regions[key].x+parseFloat(regions[key].padding[3])])):null;
  const caption=elements('.window-controls button').map(rect);
  return {regions,controls,rows,overflow,alignment,caption};
 }"""

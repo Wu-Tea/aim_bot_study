@@ -37,8 +37,9 @@ with sync_playwright() as p:
     page.get_by_role('button',name='曲线库',exact=True).click()
     rows=page.locator('.profiletable tbody tr')
     expect(rows.first).to_be_visible()
-    long_curve=next(i for i,row in enumerate(rows.all()) if int(row.locator('td').nth(3).inner_text())>=20)
-    rows.nth(long_curve).get_by_role('button',name='查看 / 编辑').click()
+    entries=page.evaluate("async()=> (await window.pywebview.api.dispatch('curve_library')).data.entries")
+    long_curve=next(entry['name'] for entry in entries if len(entry['points'])>=20)
+    page.get_by_role('button',name=long_curve,exact=True).click()
     points=page.get_by_label('选择控制点',exact=True);points.click()
     assert len(points.locator('option').all())>=20
     assert float(points.evaluate("e=>getComputedStyle(e,'::picker(select)').height").replace('px',''))<=320

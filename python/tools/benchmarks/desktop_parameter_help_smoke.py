@@ -43,6 +43,7 @@ def main():
         page.get_by_role('button',name='新建曲线',exact=True).click();audit()
         page.get_by_role('navigation').get_by_role('button',name='模型与设备',exact=True).click();audit()
         page.get_by_role('button',name='手柄与诊断',exact=True).click();audit()
+        page.get_by_role('navigation').get_by_role('button',name='运行反馈',exact=True).click();audit()
         page.get_by_role('navigation').get_by_role('button',name='参数调校',exact=True).click()
         page.get_by_label('调校分类').get_by_role('button',name='输入与手动',exact=True).click()
         details=page.locator('.disclosure').filter(has=page.get_by_text('手动介入',exact=True))

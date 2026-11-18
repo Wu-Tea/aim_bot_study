@@ -69,7 +69,7 @@ def main():
         page.screenshot(path=str(OUT/'running-main.png'))
         aside.get_by_label('预览视图').select_option('detail')
         page.screenshot(path=str(OUT/'running-main-detail.png'))
-        aside.get_by_role('button',name='编辑 ADS参数').click()
+        aside.get_by_role('button',name='编辑首次瞄准参数').click()
         expect(compact.locator('[data-pose-image]')).to_have_attribute('data-pose-image','run_left')
         compact.get_by_role('button',name='打开观察窗口').click()
         dialog=page.get_by_role('dialog',name='范围观察')
@@ -83,6 +83,8 @@ def main():
         joint.focus();page.keyboard.press('ArrowRight')
         assert joint.get_attribute('cx')!=original
         assert dialog.locator('[data-target]').get_attribute('cx')==target
+        dialog.get_by_text('参考点数据',exact=True).click()
+        expect(dialog.get_by_label('演示参考点 JSON')).to_be_visible()
         data=json.loads(dialog.get_by_label('演示参考点 JSON').input_value())
         assert data['source']=='manual-demo-points' and len(data['points'])==17
         dialog.get_by_role('button',name='恢复参考点').click()
@@ -115,7 +117,7 @@ def main():
         expect(aside.get_by_label('当前规则判断')).to_be_visible()
         aside.get_by_role('button',name='播放移动',exact=True).click()
         page.wait_for_function('lastGeometry.request.motion===true')
-        aside.get_by_role('button',name='编辑 Body Lock参数').click()
+        aside.get_by_role('button',name='编辑持续跟随参数').click()
         page.wait_for_function('lastGeometry.request.motion===false')
         compact.get_by_role('button',name='查看效果与决策').click()
         expect(aside.get_by_role('button',name='播放移动',exact=True)).to_be_visible()
@@ -128,7 +130,7 @@ def main():
         assert page.evaluate('calls.filter(c=>c.command==="geometry").length')==calls
         page.get_by_label('调校分类').get_by_role('button',name='效果与决策',exact=True).click()
         expect(aside.get_by_role('button',name='播放移动',exact=True)).to_be_visible()
-        aside.get_by_role('button',name='编辑 Body Lock参数').click()
+        aside.get_by_role('button',name='编辑持续跟随参数').click()
         layouts=[]
         for width,height in [(1360,940),(824,600)]:
             page.set_viewport_size({'width':width,'height':height})

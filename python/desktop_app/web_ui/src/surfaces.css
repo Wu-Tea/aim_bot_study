@@ -141,7 +141,6 @@ input[type="range"]:focus-visible { outline-offset: 6px; }
 .switch:checked::before { transform: translateX(16px); }
 .switch:disabled { opacity: 0.55; }
 .stack { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
-.pill { display: inline-block; padding: 1px 7px; border: var(--border); border-radius: 10px; color: var(--muted); font-size: var(--font-small); white-space: nowrap; }
 kbd { display: inline-block; min-width: 20px; padding: 0 4px; text-align: center; background: var(--subtle); border: var(--border); border-radius: 4px; font: inherit; font-size: var(--font-small); }
 .danger, .field-error, .inline-error { color: var(--danger); }
 .inline-error { margin-top: 8px; font-size: var(--font-small); white-space: pre-wrap; overflow-wrap: anywhere; }

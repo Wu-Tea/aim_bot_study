@@ -31,7 +31,6 @@ export function Field({ field, value, onChange }) {
       <div className="field-label">
         <label htmlFor={id}>{field.label}</label>
         <FieldHelp field={field} value={value}/>
-        {field.hot_reload === false && <small>重启生效</small>}
       </div>
       {field.kind === "bool" ? (
         <input
@@ -154,7 +153,6 @@ export function Group({ name, fields, draft, setValue, fold = false, hideHeading
     <details className="disclosure">
       <summary>
         <span className="disclosure-name">{name}</span>
-        <span className="disclosure-count">{fields.length} 项</span>
         <ChevronRight className="disclosure-chevron" size={18} />
       </summary>
       <div className="inside">{content}</div>

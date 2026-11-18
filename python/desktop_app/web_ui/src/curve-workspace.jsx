@@ -1,4 +1,4 @@
-import { Select } from "./controls";
+import { Menu, Select } from "./controls";
 import React, { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { rpc, copy } from "./bridge";
@@ -60,7 +60,7 @@ export function CurveWorkspace({ draft, seeds, fields, setValue, onApply, run, c
   };
   const importCurve = () => run('正在导入…', async () => {
     const data = await rpc('curve_import');
-    if (!data) { setMessage('已取消导入'); return; }
+    if (!data) return;
     const entry = { ...data, id: `import-${Date.now()}`, temporary: true };
     setImported((prev) => [...prev, entry]);
     if (!preparing) openEditor(entry);
@@ -76,7 +76,7 @@ export function CurveWorkspace({ draft, seeds, fields, setValue, onApply, run, c
   });
   const exportCurve = (curve) => run('正在导出曲线…', async () => {
     const path = await rpc('curve_export', curve);
-    return path ? `已导出：${path}` : '已取消导出';
+    return path ? `已导出到 ${path}` : undefined;
   });
   const discardChanges = () => {
     if (discard === 'edit') { setEdit(null); setOriginal(null); setPointEdit(null); setEditorOpen(false); setArchiveConfirm(false); }
@@ -107,10 +107,18 @@ export function CurveWorkspace({ draft, seeds, fields, setValue, onApply, run, c
     output: evaluateCurve(result, probe / 100),
     actual: evaluateCurve(base, evaluateCurve(result, probe / 100)),
   };
+  const canSaveCurve = editValid && !pointEdit && !!edit?.name.trim();
+  const storedCurve = !!(edit?.id && !edit.readonly && !edit.temporary);
+  const editorActions = edit ? [
+    ...(storedCurve ? [{ label: '另存副本', disabled: !canSaveCurve, action: () => saveLibrary(true) }] : []),
+    { label: '导出曲线…', disabled: !canSaveCurve, action: () => exportCurve(edit) },
+    ...(editPending ? [{ label: '放弃修改', danger: true, action: () => setDiscard('edit') }] : []),
+    ...(storedCurve ? [{ label: '移入归档', disabled: editPending, action: () => setArchiveConfirm(true) }] : []),
+  ] : [];
   return <div className="curve-workspace">
     <div className="sectionnav" aria-label="曲线工作区">
-      <button className={tab === 'transfer' ? 'active' : ''} onClick={() => setTab('transfer')}>转译设置</button>
-      <button className={tab === 'library' ? 'active' : ''} onClick={() => { setTab('library'); setPreparing(false); if (edit && editorOpen) backToLibrary(); }}>曲线库</button>
+      <button className={tab === 'transfer' ? 'active' : ''} aria-pressed={tab === 'transfer'} onClick={() => setTab('transfer')}>转译设置</button>
+      <button className={tab === 'library' ? 'active' : ''} aria-pressed={tab === 'library'} onClick={() => { setTab('library'); setPreparing(false); if (edit && editorOpen) backToLibrary(); }}>曲线库</button>
     </div>
     {message && <p role="status" className="curve-status">{message}</p>}
     {loadError && <div className="inline-error">{loadError}<button onClick={() => setLoadAttempt((n) => n + 1)}>重新读取曲线库</button></div>}
@@ -127,11 +135,11 @@ export function CurveWorkspace({ draft, seeds, fields, setValue, onApply, run, c
           <option value="">选择目标响应曲线</option>
           {entries.map((e) => <option key={e.id} value={e.id}>{curveLabel(e)}</option>)}
         </Select></label>
-        <div className="curve-selection-actions"><button disabled={!base || !target || !ready} onClick={calculate}>计算转译曲线</button><button onClick={importCurve}>临时导入…</button></div>
+        <div className="curve-selection-actions"><button className="primary" disabled={!base || !target || !ready} onClick={calculate}>计算转译曲线</button><button className="quiet" onClick={importCurve}>临时导入…</button></div>
       </section>
       {sample ? <div className="curve-layout curve-result">
         <div className="chart">
-          <div className="curve-legend"><span className="curve-key-game">A · 基准响应</span><span className="curve-key-target">B · 目标响应</span><span className="curve-key-output">C · 转译输出</span></div>
+          <div className="curve-legend"><span className="curve-key-game">基准响应</span><span className="curve-key-target">目标响应</span><span className="curve-key-output">转译输出</span></div>
           <div className="chart-title"><span>输出 / 响应 %</span><span>输入 %</span></div>
           <svg viewBox="0 0 660 410" aria-label="基准、目标与转译三条曲线" className="curve-composition-plot">
             {[0,.25,.5,.75,1].map((f) => <g key={f}><path d={`M50 ${360-f*310}H610M${50+f*560} 50V360`} stroke="var(--line-muted)"/><text x="6" y={364-f*310}>{f*100}</text><text x={50+f*560} y="390" textAnchor="middle">{f*100}</text></g>)}
@@ -144,26 +152,27 @@ export function CurveWorkspace({ draft, seeds, fields, setValue, onApply, run, c
           <label className="stack">曲线名称<input aria-label="计算结果名称" maxLength="80" value={result.name} onChange={(e) => setResult({ ...result, name: e.target.value })}/></label>
           <div className="curve-probe-control"><label htmlFor="composition-probe">验证输入 <output>{probe}%</output></label><input id="composition-probe" type="range" min="0" max="100" value={probe} onChange={(e) => setProbe(Number(e.target.value))}/></div>
           <dl className="curve-readout"><div><dt>转译输出</dt><dd>{(sample.output*100).toFixed(2)}%</dd></div><div><dt>目标响应</dt><dd>{(sample.target*100).toFixed(2)}%</dd></div><div><dt>计算响应</dt><dd>{(sample.actual*100).toFixed(2)}%</dd></div><div><dt>偏差 / 百分点</dt><dd>{(Math.abs(sample.actual-sample.target)*100).toFixed(3)}</dd></div></dl>
-          <div className="curve-result-actions"><button disabled={!result.name.trim()} onClick={saveResult}>存入曲线库</button><button disabled={!result.name.trim()} onClick={() => exportCurve(result)}>导出…</button></div>
+          <div className="curve-result-actions"><button className="primary" title="存入曲线库（Ctrl+S）" disabled={!result.name.trim()} onClick={saveResult}>存入曲线库</button><button className="quiet" disabled={!result.name.trim()} onClick={() => exportCurve(result)}>导出…</button></div>
         </aside>
-      </div> : <div className="curve-empty">选择基准和目标曲线，计算转译结果。</div>}
+      </div> : null}
     </> : <>
       {(!edit || !editorOpen) && <>
       {edit && <div className="curve-library-toolbar"><button onClick={() => setEditorOpen(true)}>继续编辑</button><span>{edit.name} · 未保存</span><button onClick={() => setDiscard('edit')}>放弃修改</button></div>}
-      <div className="curve-library-toolbar"><button disabled={editPending} onClick={() => openEditor(copy(identity))}>新建曲线</button><button disabled={editPending} onClick={() => { setPreparing(true); setMessage(''); }}>{baseId || targetId ? '继续制作融合曲线' : '制作融合曲线'}</button><button disabled={editPending} onClick={importCurve}>导入曲线…</button></div>
+      <div className="curve-library-toolbar"><button className="primary" disabled={editPending} onClick={() => openEditor(copy(identity))}>新建曲线</button><button className="quiet" disabled={editPending} onClick={() => { setPreparing(true); setMessage(''); }}>{baseId || targetId ? '继续制作融合曲线' : '制作融合曲线'}</button><button className="quiet" disabled={editPending} onClick={importCurve}>导入曲线…</button></div>
       {library.errors.map((e) => <p className="inline-error" key={e}>{e}</p>)}
-      <div className="tablewrap"><table className="profiletable"><thead><tr><th>名称</th><th>来源</th><th>起点 / 终点死区</th><th>点数</th><th>操作</th></tr></thead><tbody>
-        {library.entries.map((e) => <tr key={e.id}><td>{e.name}</td><td>{e.readonly ? '内置 · ' : ''}{{measurement:'实测',analytic:'公式',calculated:'曲线换算',manual:'手动编辑'}[e.source?.kind] || '导入'}</td><td>{Number(((e.deadzone?.start ?? 0)*100).toFixed(2))}% / {Number(((e.deadzone?.end ?? 0)*100).toFixed(2))}%</td><td>{e.points.length}</td><td><button disabled={editPending} onClick={() => openEditor(e)}>查看 / 编辑</button></td></tr>)}
+      <div className="tablewrap"><table className="profiletable"><thead><tr><th>曲线名称</th><th>来源</th><th>起点 / 终点死区</th></tr></thead><tbody>
+        {library.entries.map((e) => <tr key={e.id}>
+          <td><button className="quiet table-name" disabled={editPending} onClick={() => openEditor(e)}>{e.name}</button></td>
+          <td>{e.readonly ? '内置 · ' : ''}{{measurement:'实测',analytic:'公式',calculated:'曲线换算',manual:'手动编辑'}[e.source?.kind] || '导入'}</td>
+          <td>{Number(((e.deadzone?.start ?? 0)*100).toFixed(2))}% / {Number(((e.deadzone?.end ?? 0)*100).toFixed(2))}%</td>
+        </tr>)}
       </tbody></table></div>
       </>}
       {edit && editorOpen && <section className="curve-library-editor">
-        <div className="curve-library-toolbar"><button onClick={backToLibrary}><ArrowLeft size={16} />返回曲线库</button><label>名称<input className="text-field" aria-label="库中曲线名称" maxLength="80" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })}/></label>
-          {editPending && <span className="save-state dirty">未保存</span>}
-          <button disabled={!editValid || !!pointEdit || !edit.name.trim()} onClick={() => saveLibrary(false)}>{edit.readonly ? '保存为副本' : '保存曲线'}</button>
-          {!edit.readonly && edit.id && !edit.temporary && <button disabled={!editValid || !!pointEdit} onClick={() => saveLibrary(true)}>另存副本</button>}
-          <button disabled={!editValid || !!pointEdit || !edit.name.trim()} onClick={() => exportCurve(edit)}>导出…</button>
-          {editPending && <button onClick={() => setDiscard('edit')}>放弃修改</button>}
-          {!edit.readonly && edit.id && !edit.temporary && <button disabled={editPending} onClick={() => setArchiveConfirm(true)}>移入归档</button>}
+        <div className="curve-library-toolbar"><button className="quiet" onClick={backToLibrary}><ArrowLeft size={16} />返回曲线库</button><label>名称<input className="text-field" aria-label="库中曲线名称" maxLength="80" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })}/></label>
+          {editPending && <span className="dirty">未保存</span>}
+          <button className="primary" title="保存曲线（Ctrl+S）" disabled={!canSaveCurve} onClick={() => saveLibrary(false)}>{edit.readonly ? '保存为副本' : '保存曲线'}</button>
+          <Menu label="曲线操作" items={editorActions} />
         </div>
         {archiveConfirm && <div className="curve-library-toolbar"><span>将“{edit.name}”移入归档？</span><button onClick={() => run('正在归档曲线…', async () => { setLibrary(await rpc('curve_library_archive', { id: edit.id })); setMessage(`已归档“${edit.name}”`); setEdit(null); setOriginal(null); setArchiveConfirm(false); })}>确认归档</button><button onClick={() => setArchiveConfirm(false)}>取消</button></div>}
         {edit.source?.url && /^https?:\/\//.test(edit.source.url) && <a href={edit.source.url} target="_blank" rel="noreferrer">数据来源</a>}

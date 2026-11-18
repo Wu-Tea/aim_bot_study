@@ -16,13 +16,13 @@ export function IconButton({ label, children, ...props }) {
     </button>
   );
 }
-export function Menu({ items, disabled }) {
+export function Menu({ items, disabled, label = "更多操作" }) {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <IconButton
           className="icon-button"
-          label="更多操作"
+          label={label}
           disabled={disabled}
         >
           <Ellipsis size={19} />

@@ -57,6 +57,7 @@ def main():
                     layouts.append({'page':page_name,**layout})
                 window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent==="模型与设备").click()')
                 window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="手柄与诊断").click()')
+                window.evaluate_js('document.querySelector(".device-diagnostics summary").click()')
                 time.sleep(.3)
                 def capture_ui():
                     return window.evaluate_js('''(() => {const e=document.getElementById('performance-capture');
