@@ -38,12 +38,11 @@ def main():
             for i,name in enumerate(BEHAVIOR_TABS):
                 page.get_by_label('行为分类').get_by_role('button',name=name,exact=True).click();shot(f'tuning-{i}',size)
             nav('场景试算');shot('scenario',size)
-            nav('响应曲线')
-            for i,name in enumerate(['转译设置','曲线库']):
-                page.get_by_role('button',name=name,exact=True).click();shot(f'curves-{i}',size)
+            nav('响应曲线');shot('curves-0',size)
+            nav('曲线库');shot('curves-1',size)
             page.get_by_role('button',name='制作融合曲线',exact=True).click();shot('curve-compose',size)
             page.get_by_role('button',name='返回曲线库',exact=True).click()
-            nav('配置库');shot('profiles',size)
+            nav('配置管理');shot('profiles',size)
             page.get_by_role('button',name='新建配置',exact=True).click();shot('dialog-create',size);page.keyboard.press('Escape')
             nav('手柄绑定');shot('devices-input',size)
             nav('运行反馈');shot('feedback',size)

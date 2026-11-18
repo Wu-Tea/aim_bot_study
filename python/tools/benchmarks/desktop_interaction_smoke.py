@@ -62,7 +62,7 @@ def main():
         page.evaluate("window.failNext='curve_library'");nav('响应曲线')
         expect(btn('重新读取曲线库')).to_be_visible();btn('重新读取曲线库').click()
         expect(page.get_by_label('用户输入转译曲线',exact=True)).to_be_enabled()
-        btn('曲线库').click();btn('新建曲线').click()
+        nav('曲线库');btn('新建曲线').click()
         name='交互闭环-'+str(time.time_ns())[-6:]
         field=page.get_by_label('库中曲线名称',exact=True);field.fill(name)
         close_warning()
@@ -81,7 +81,7 @@ def main():
         assert any(x['name']==name for x in rpc('curve_library')['entries'])
         row.get_by_role('button',name=name,exact=True).click();field.fill(name+'-草稿')
         curve_menu('放弃修改');btn('保留修改').click();expect(field).to_have_value(name+'-草稿')
-        btn('返回曲线库').click();nav('运行反馈');close_warning();nav('响应曲线')
+        btn('返回曲线库').click();nav('运行反馈');close_warning();nav('曲线库')
         btn('继续编辑').click();expect(field).to_have_value(name+'-草稿')
         curve_menu('放弃修改');btn('确认放弃').click()
         expect(row).to_be_visible();row.get_by_role('button',name=name,exact=True).click();expect(field).to_have_value(name)
@@ -149,7 +149,7 @@ def main():
         assert profile()['values']['gamepad.ads.output_limit_x']==0.48
         checks.append('Raw-config validation failure is recoverable; cancel protects edits; Apply updates draft and Save persists it')
 
-        nav('配置库')
+        nav('配置管理')
         def profile_menu(label, name=None):
             name = name or page.locator('.profile-select option:checked').inner_text()
             btn('管理配置：' + name).click()
@@ -165,7 +165,7 @@ def main():
         profile_menu('复制配置…');dialog.get_by_role('button',name='取消',exact=True).click()
         expect(page.locator('.profile-select option:checked')).to_have_text(renamed)
         profile_menu('复制配置…');dialog.get_by_role('button',name='创建副本',exact=True).click()
-        expect(page.locator('.notice')).to_contain_text('已创建副本');btn('返回配置库').click()
+        expect(page.locator('.notice')).to_contain_text('已创建副本');btn('返回配置管理').click()
         page.evaluate("window.cancelNext='export_profile'");profile_menu('导出配置…', renamed)
         expect(btn('管理配置：' + renamed)).to_be_enabled();expect(page.locator('.notice')).to_have_count(0)
         profile_menu('导出配置…', renamed);expect(page.locator('.notice')).to_contain_text('已导出到')
@@ -174,7 +174,7 @@ def main():
         btn('导入配置').click();expect(dialog).to_be_visible()
         dialog.get_by_role('textbox',name='名称').fill(renamed+'-导入')
         dialog.get_by_role('button',name='导入配置',exact=True).click()
-        expect(page.locator('.notice')).to_contain_text('已导入配置');btn('返回配置库').click()
+        expect(page.locator('.notice')).to_contain_text('已导入配置');btn('返回配置管理').click()
         imported_id=page.locator('.profile-select').input_value()
         profile_menu('删除配置…');dialog.get_by_role('button',name='取消',exact=True).click()
         expect(page.locator('.profile-select')).to_have_value(imported_id)

@@ -10,8 +10,7 @@ import { evaluateCurve, displayPoints, curveLabel, curvePath } from "./curve-pre
 const identity = { schema_version: 1, kind: 'normalized_stick_response', name: '新曲线',
   interpolation: 'piecewise_linear', points: [[0, 0], [1, 1]], source: { kind: 'manual' } };
 
-export function CurveWorkspace({ draft, seeds, fields, setValue, onApply, run, cache, onStateChange, saveRef }) {
-  const [tab, setTab] = useState(cache.tab || 'transfer');
+export function CurveWorkspace({ view, draft, seeds, fields, setValue, onApply, run, cache, onStateChange, saveRef }) {
   const [library, setLibrary] = useState({ entries: [], errors: [] });
   const [baseId, setBaseId] = useState(cache.baseId || ''), [targetId, setTargetId] = useState(cache.targetId || '');
   const [preparing, setPreparing] = useState(cache.preparing || false);
@@ -35,9 +34,9 @@ export function CurveWorkspace({ draft, seeds, fields, setValue, onApply, run, c
   const editValid = !edit || validWindow(edit);
   const compositionPending = !!(baseId || targetId || result);
   const changeSelection = (setter, value) => { setter(value); setResult(null); setMessage(''); };
-  useEffect(() => { Object.assign(cache, { tab, edit, original, pointEdit, editorOpen }); }, [tab, edit, original, pointEdit, editorOpen]);
-  useEffect(() => { Object.assign(cache, { baseId, targetId, preparing, result, probe, imported }); }, [baseId, targetId, preparing, result, probe, imported]);
-  useEffect(() => { onStateChange(draft.id, { pending: editPending || compositionPending, inLibrary: tab === 'library' }); }, [draft.id, editPending, compositionPending, tab, onStateChange]);
+  useEffect(() => { Object.assign(cache, { edit, original, pointEdit, editorOpen }); }, [cache, edit, original, pointEdit, editorOpen]);
+  useEffect(() => { Object.assign(cache, { baseId, targetId, preparing, result, probe, imported }); }, [cache, baseId, targetId, preparing, result, probe, imported]);
+  useEffect(() => { onStateChange(editPending || compositionPending); }, [editPending, compositionPending, onStateChange]);
   useEffect(() => {
     let active = true;
     setReady(false); setLoadError('');
@@ -85,7 +84,7 @@ export function CurveWorkspace({ draft, seeds, fields, setValue, onApply, run, c
   };
   // Ctrl+S belongs to the current workspace; library edits never save a profile.
   useEffect(() => {
-    const saveCurrent = tab === 'library' ? () => {
+    const saveCurrent = view === 'library' ? () => {
       if (edit && !preparing) {
         setEditorOpen(true);
         if (pointEdit) { setMessage('请先应用或取消点位编辑，再保存曲线。'); return; }
@@ -116,14 +115,10 @@ export function CurveWorkspace({ draft, seeds, fields, setValue, onApply, run, c
     ...(storedCurve ? [{ label: '移入归档', disabled: editPending, action: () => setArchiveConfirm(true) }] : []),
   ] : [];
   return <div className="curve-workspace">
-    <div className="sectionnav" aria-label="曲线工作区">
-      <button className={tab === 'transfer' ? 'active' : ''} aria-pressed={tab === 'transfer'} onClick={() => setTab('transfer')}>转译设置</button>
-      <button className={tab === 'library' ? 'active' : ''} aria-pressed={tab === 'library'} onClick={() => { setTab('library'); setPreparing(false); if (edit && editorOpen) backToLibrary(); }}>曲线库</button>
-    </div>
-    {message && <p role="status" className="curve-status">{message}</p>}
+    {view === 'library' && message && <p role="status" className="curve-status">{message}</p>}
     {loadError && <div className="inline-error">{loadError}<button onClick={() => setLoadAttempt((n) => n + 1)}>重新读取曲线库</button></div>}
-    {discard && <div className="curve-library-toolbar" role="alert"><span>放弃这次{discard === 'edit' ? '曲线编辑' : '融合制作'}？未保存的修改将丢失。</span><button onClick={discardChanges}>确认放弃</button><button onClick={() => setDiscard(null)}>保留修改</button></div>}
-    {tab === 'transfer' ? <CurveSettings draft={draft} seeds={seeds}
+    {view === 'library' && discard && <div className="curve-library-toolbar" role="alert"><span>放弃这次{discard === 'edit' ? '曲线编辑' : '融合制作'}？未保存的修改将丢失。</span><button onClick={discardChanges}>确认放弃</button><button onClick={() => setDiscard(null)}>保留修改</button></div>}
+    {view === 'transfer' ? <CurveSettings key={draft.id} draft={draft} seeds={seeds}
       library={library.entries} ready={ready} fields={fields} setValue={setValue}
       onStage={onApply}/> : preparing ? <>
       <div className="curve-library-toolbar"><button onClick={() => setPreparing(false)}><ArrowLeft size={16} />返回曲线库</button><h2>制作融合曲线</h2>{compositionPending && <button onClick={() => setDiscard('composition')}>放弃制作</button>}</div>
@@ -186,7 +181,7 @@ export function CurveWorkspace({ draft, seeds, fields, setValue, onApply, run, c
         </section>
         {!editValid && <p role="alert" className="inline-error">起点与终点之和必须小于 100%，请保留有效区间。</p>}
         {edit.compensation && <p className="curve-status">补偿输出范围 {(100*edit.compensation.start).toFixed(2)}%～{(100*(1-edit.compensation.end)).toFixed(2)}%</p>}
-        {editValid && <CurveEditor key={edit.id || 'new'} draft={{ ...draft, curve: { algorithm:'custom_lut', definition: edit } }}
+        {editValid && <CurveEditor key={edit.id || 'new'} draft={{ curve: { algorithm:'custom_lut', definition: edit } }}
           onCurve={(curve) => setEdit({ ...edit, points: curve.definition.points, source: { ...edit.source, kind:'manual' } })}
           pointEdit={pointEdit} onPointEdit={setPointEdit}/>}
       </section>}

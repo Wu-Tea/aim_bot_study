@@ -65,7 +65,7 @@ def child(root, output):
             marks['preview_ready_ms']=(time.perf_counter()-ENTRY)*1000
             marks['navigation']=window.evaluate_js('JSON.parse(JSON.stringify(performance.getEntriesByType("navigation")[0]))')
             first_views={}
-            for name in ['配置库','场景试算','运行反馈','行为设置']:
+            for name in ['曲线库','场景试算','运行反馈','行为设置']:
                 before=time.perf_counter()
                 window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent==='+json.dumps(name)+').click()')
                 wait('document.querySelector("h1")?.textContent==='+json.dumps(name))

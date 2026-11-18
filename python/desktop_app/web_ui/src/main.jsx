@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { Dialog } from "radix-ui";
 import {
@@ -33,12 +33,13 @@ import "./solid-glass.css";
 const titles = {
   tuning: "行为设置",
   curves: "响应曲线",
-  profiles: "配置库",
+  curveLibrary: "曲线库",
+  profiles: "配置管理",
   devices: "手柄绑定",
   scenario: "场景试算",
   feedback: "运行反馈",
 };
-const parentPage = { curves: "tuning", devices: "profiles" };
+const parentPage = { curves: "tuning" };
 function App() {
   const [boot, setBoot] = useState(null),
     [drafts, setDrafts] = useState({}),
@@ -49,11 +50,8 @@ function App() {
   const [previewMode, setPreviewMode] = useState("acquire");
   const [returnView, setReturnView] = useState(null);
   const returnScroll = useRef(null);
-  const [curveWorkspaceStates, setCurveWorkspaceStates] = useState({});
+  const [curveDraftPending, setCurveDraftPending] = useState(false);
   const curveSaveRef = useRef(null);
-  const onCurveWorkspaceState = useCallback((id, state) => {
-    setCurveWorkspaceStates((previous) => previous[id]?.pending === state.pending && previous[id]?.inLibrary === state.inLibrary ? previous : { ...previous, [id]: state });
-  }, []);
   const [focusField, setFocusField] = useState(null);
   const [restartFor, setRestartFor] = useState(null);
   const [application, setApplication] = useState(null);
@@ -108,7 +106,7 @@ function App() {
     editBehavior("control");
     setFocusField({ id: previewMode === "acquire" ? "f-gamepad.ads.output_limit_x" : "f-gamepad.bodylock.output_limit_x" });
   };
-  const anyDirty = Object.values(dirtyById).some(Boolean) || Object.values(curveWorkspaceStates).some((state) => state.pending),
+  const anyDirty = Object.values(dirtyById).some(Boolean) || curveDraftPending,
     active = status.record,
     owned = !!(
       draft &&
@@ -120,7 +118,7 @@ function App() {
     );
   const unsavedNames = [
     ...Object.values(drafts).filter((p) => dirtyById[p.id]).map((p) => `配置“${p.name}”`),
-    ...Object.entries(curveWorkspaceStates).filter(([, state]) => state.pending).map(([id]) => `“${drafts[id]?.name || '当前配置'}”的曲线草稿`),
+    ...(curveDraftPending ? ["曲线库草稿"] : []),
   ].join('、');
   const transitioning =
     owned && ["starting", "stopping"].includes(status.phase);
@@ -367,9 +365,9 @@ function App() {
     const key = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
-        if (draft && !modal && !busy) {
-          if (page === 'curves' && curveSaveRef.current) curveSaveRef.current();
-          else save();
+        if (!modal && !busy) {
+          if (page === 'curveLibrary') curveSaveRef.current?.();
+          else if (draft) save();
         }
       }
     };
@@ -454,8 +452,6 @@ function App() {
           delete next[target.id];
           return next;
         });
-        delete curveWorkspaceCache.current[target.id];
-        setCurveWorkspaceStates((previous) => { const next = { ...previous }; delete next[target.id]; return next; });
         if (selected === target.id) setSelected(Object.keys(drafts).find((id) => id !== target.id) ?? null);
         setNotice({ text: "已移至可恢复备份：" + archive });
       } else if (m.kind === "import") {
@@ -544,8 +540,11 @@ function App() {
       }),
     },
   ];
-  const menuItems = draft
-    ? [
+  const menuItems = [
+    { label: "管理配置", action: () => enterPage("profiles") },
+    ...(draft ? [
+        { label: "手柄绑定", action: () => enterPage("devices") },
+        null,
         ...(owned ? [{ label: "仅保存配置", action: () => save(false) }] : []),
         ...(owned ? [{
           label: "重启当前配置…",
@@ -584,8 +583,8 @@ function App() {
                 "将创建或导入时的参数和曲线载入草稿。保存后才影响配置文件。",
             }),
         },
-      ]
-    : [];
+      ] : []),
+  ];
   const runState = owned && status.initialized
     ? needsRestart ? "运行中 · 待重启"
       : reload ? "运行中 · 等待应用"
@@ -596,7 +595,7 @@ function App() {
     : phases[status.phase];
   const runningProfile = active ? drafts[active.profile_id]?.name ??
     (owned ? draft.name : "未知配置") : null;
-  const editingCurveLibrary = page === "curves" && curveWorkspaceStates[selected]?.inLibrary;
+  const editingCurveLibrary = page === "curveLibrary";
   const canApply = owned && !needsRestart;
   const showSave = draft && !editingCurveLibrary && (dirty(draft) || canApply);
   const saveLabel = canApply ? appliedState === "failed" ? "重试应用" : "保存并应用" : "保存配置";
@@ -684,7 +683,7 @@ function App() {
           </div>
           <nav className="nav" aria-label="主导航">
             {[
-              [Library, "profiles"],
+              [Library, "curveLibrary"],
               [SlidersHorizontal, "tuning"],
               [ScanLine, "scenario"],
               [Activity, "feedback"],
@@ -736,7 +735,7 @@ function App() {
                   <Save size={16} /><span>{saveLabel}</span>
                 </button>
               )}
-              {draft && <Menu label="当前配置设置" disabled={!!busy} items={menuItems} />}
+              {boot && <Menu label="当前配置设置" disabled={!!busy} items={menuItems} />}
             </div>
             <div className="top-actions">
               {active && <button title="停止" aria-label="停止" disabled={!!busy}
@@ -793,7 +792,6 @@ function App() {
                     </div>
                     {page === "profiles" && (
                       <div className="heading-actions">
-                        {draft && <button className="quiet" disabled={!!busy} onClick={() => enterPage("devices")}>手柄绑定</button>}
                         <button className="quiet" onClick={chooseImport} disabled={!!busy}>
                           <FolderOpen size={16} />导入配置
                         </button>
@@ -807,6 +805,8 @@ function App() {
                         </button>
                       </div>
                     )}
+                    {page === "curveLibrary" && draft && <button className="quiet" disabled={!!busy}
+                      onClick={() => enterPage("curves")}>转译设置</button>}
                     {page === "scenario" && draft && <button className="quiet" disabled={!!busy} onClick={editStageResponse}>
                       编辑{previewMode === "acquire" ? "首次瞄准" : "持续跟随"}参数
                     </button>}
@@ -830,18 +830,8 @@ function App() {
                             </thead>
                             <tbody>
                               {Object.values(drafts).map((p) => (
-                                <tr
-                                  key={p.id}
-                                  className={
-                                    selected === p.id ? "selected-row" : ""
-                                  }
-                                >
-                                  <td>
-                                    <button className="quiet table-name" aria-label={"编辑配置：" + p.name} onClick={() => {
-                                      setSelected(p.id);
-                                      enterPage("tuning");
-                                    }}>{p.name}</button>
-                                  </td>
+                                <tr key={p.id}>
+                                  <td>{p.name}</td>
                                   <td>
                                     {
                                       {
@@ -869,22 +859,23 @@ function App() {
                         <Feedback status={status} logs={logs} run={safely} />
                         {renderDiagnostics()}
                       </>
-                    ) : !draft ? (
-                      <div className="empty">
-                        <h2>暂无配置</h2>
-                        <button onClick={() => setPage("profiles")}>
-                          打开配置库
-                        </button>
-                      </div>
-                    ) : page === "curves" ? (
-                      <CurveWorkspace key={selected} draft={draft} seeds={boot.seeds}
-                        cache={curveWorkspaceCache.current[selected] ??= {}}
-                        saveRef={curveSaveRef} onStateChange={onCurveWorkspaceState}
+                    ) : page === "curveLibrary" || (page === "curves" && draft) ? (
+                      <CurveWorkspace view={editingCurveLibrary ? "library" : "transfer"}
+                        draft={draft} seeds={boot.seeds}
+                        cache={curveWorkspaceCache.current}
+                        saveRef={curveSaveRef} onStateChange={setCurveDraftPending}
                         fields={boot.fields.filter((f) => f.group === '响应标定')}
                         setValue={setValue} run={safely}
                         onApply={(curve, changes) => {
                           setDraft({ ...draft, curve, values: { ...draft.values, ...changes } });
                         }} />
+                    ) : !draft ? (
+                      <div className="empty">
+                        <h2>暂无配置</h2>
+                        <button onClick={() => setPage("profiles")}>
+                          打开配置管理
+                        </button>
+                      </div>
                     ) : page === "devices" ? (
                       <section className="device-settings tuning-panel" aria-label="输入设备">
                             <div className="row field-row device-select-row">

@@ -43,7 +43,7 @@ def main():
                     time.sleep(.05)
                 assert asset and asset.get('width',0)>0,asset
                 layouts=[]
-                for page_name in ['行为设置','配置库','场景试算','运行反馈']:
+                for page_name in ['行为设置','曲线库','场景试算','运行反馈']:
                     window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent===' + json.dumps(page_name) + ').click()')
                     time.sleep(.2)
                     layout=window.evaluate_js('''(() => {
