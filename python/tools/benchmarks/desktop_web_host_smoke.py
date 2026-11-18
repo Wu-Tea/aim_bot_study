@@ -43,7 +43,7 @@ def main():
                     time.sleep(.05)
                 assert asset and asset.get('width',0)>0,asset
                 layouts=[]
-                for page_name in ['参数调校','响应曲线','配置管理','模型与设备','运行反馈']:
+                for page_name in ['行为设置','配置库','场景试算','运行反馈']:
                     window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent===' + json.dumps(page_name) + ').click()')
                     time.sleep(.2)
                     layout=window.evaluate_js('''(() => {
@@ -55,8 +55,7 @@ def main():
                     })()''')
                     assert all(layout[key][0]<=layout[key][1]+1 for key in ['outer','body']), (page_name,layout)
                     layouts.append({'page':page_name,**layout})
-                window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent==="模型与设备").click()')
-                window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="手柄与诊断").click()')
+                window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent==="运行反馈").click()')
                 window.evaluate_js('document.querySelector(".device-diagnostics summary").click()')
                 time.sleep(.3)
                 def capture_ui():
@@ -87,8 +86,8 @@ def main():
                     time.sleep(.1)
                 else:raise RuntimeError('Capture toggle remained editable during runtime')
                 service.manager.record=None
-                window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent==="参数调校").click()')
-                window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="目标与识别").click()')
+                window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent==="行为设置").click()')
+                window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="动作联动").click()')
                 time.sleep(.2)
                 haptics=window.evaluate_js('''(() => {
                     const enabled=document.getElementById('f-gamepad.detection_haptics.enabled');
@@ -97,6 +96,7 @@ def main():
                         visible:enabled.getBoundingClientRect().height>0 && strength.getBoundingClientRect().height>0};
                 })()''')
                 assert haptics=={'enabled':False,'strength':'24','visible':True}, haptics
+                window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="画面感知").click()')
                 palette=window.evaluate_js('''(() => {
                     const input=document.querySelector('[aria-label="敌人标识颜色色盘"]');
                     return {type:input.type,value:input.value};
@@ -110,6 +110,8 @@ def main():
                     })()''')
                     actual=window.evaluate_js('document.getElementById("f-runtime.vision.enemy_marker_color").value')
                     assert actual==color.upper(), actual
+                window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="目标规则").click()')
+                time.sleep(.2)
                 window.evaluate_js('document.querySelector("[aria-label=\\"打开观察窗口\\"]").click()')
                 time.sleep(.2)
                 observation=window.evaluate_js('''(() => {
@@ -119,6 +121,7 @@ def main():
                 })()''')
                 assert observation=={'viewBox':'-320 -256 640 512','equalScale':True}, observation
                 window.evaluate_js('document.querySelector("[aria-label=\\"关闭观察窗口\\"]").click()')
+                window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="动作联动").click()')
                 window.evaluate_js('''(() => {
                     document.getElementById('f-gamepad.detection_haptics.enabled').click();
                     const input=document.getElementById('f-gamepad.detection_haptics.strength');
@@ -141,10 +144,10 @@ def main():
                 # Wait for React to re-enable navigation before clicking it.
                 deadline=time.monotonic()+5
                 while time.monotonic()<deadline:
-                    if window.evaluate_js('''(() => {const e=Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="首次瞄准");return !!e && !e.matches(':disabled');})()'''):break
+                    if window.evaluate_js('''(() => {const e=Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="控制响应");return !!e && !e.matches(':disabled');})()'''):break
                     time.sleep(.05)
                 else:raise RuntimeError('Save bridge did not re-enable tuning navigation')
-                window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="首次瞄准").click()')
+                window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="控制响应").click()')
                 time.sleep(.2)
                 window.evaluate_js("document.querySelector('[aria-label=\"当前配置\"]').focus()")
                 window.evaluate_js('''(() => {

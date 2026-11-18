@@ -6,7 +6,7 @@ import { Maximize2, X, Play, Pause, RotateCcw } from "lucide-react";
 import { RangePlot } from "./range-plot";
 import { POSES, POSE_ASSETS, referencePoints } from "./pose-assets";
 
-export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,showModeSwitch=false,active=true,detailed=false,onOpenDetails,onEditParameters}) {
+export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,showModeSwitch=false,active=true,detailed=false,onOpenDetails}) {
   const [height,setHeight]=useState(22),[pose,setPose]=useState('standing');
   const [offset,setOffset]=useState([70,0]),[geometry,setGeometry]=useState(null),[error,setError]=useState('');
   const [observing,setObserving]=useState(false),[focus,setFocus]=useState(false);
@@ -177,7 +177,6 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
   );
   return <Dialog.Root open={observing} onOpenChange={observe}>
     {detailed?<section className="algorithm-workspace">
-      <div className="algorithm-heading"><h2>场景试算</h2><button className="quiet" onClick={onEditParameters}>编辑{mode==='acquire'?'首次瞄准':'持续跟随'}参数</button></div>
       {!observing&&details()}
     </section>:<aside className="aside scenario-preview compact-preview">
       <div>
@@ -192,7 +191,7 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
           <p className="scenario-scale">{POSES[pose]} · {focus?'目标细节':'范围全景'}</p>
           <p className="scenario-state" data-admitted={!!admitted} data-inside={inside}>{pending?'正在更新计算…':state}</p>
         </div><div className="preview-readout"><span>实际半径</span><strong>{g?radius.toFixed(1):'—'} <small>px</small></strong></div></div>
-        <button className="preview-details-link quiet" onClick={onOpenDetails}>查看效果与决策 <span aria-hidden="true">→</span></button>
+        <button className="preview-details-link quiet" onClick={onOpenDetails}>打开场景试算 <span aria-hidden="true">→</span></button>
       </div>
     </aside>}
     <Dialog.Portal><Dialog.Overlay className="dialog-overlay"/>

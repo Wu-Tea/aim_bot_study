@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
+from desktop_test_navigation import behavior_tab
 from project_paths import PROJECT_ROOT
 
 OUT = PROJECT_ROOT / 'output/playwright/preview-controls'
@@ -23,7 +24,7 @@ def main():
         page.goto('http://127.0.0.1:8877')
         expect(page.locator('.profile-select option:checked')).to_have_text('交互验证')
         expect(page.locator('.preview-readout')).to_be_visible()
-        page.get_by_role('button',name='目标与识别',exact=True).click()
+        behavior_tab(page, '画面感知')
         enemy = page.get_by_role('textbox',name='敌人标识颜色',exact=True)
         picker = page.get_by_label('敌人标识颜色色盘',exact=True)
         expect(picker).to_have_value('#ff00ff')
@@ -42,7 +43,8 @@ def main():
         expect(page.locator('.save-state')).to_have_text('已保存')
         page.screenshot(path=str(OUT/'palette.png'))
         checks.append('Both color inputs synchronize with HEX; invalid draft is preserved and recoverable')
-        page.get_by_label('调校分类').get_by_role('button',name='持续跟随',exact=True).click()
+        behavior_tab(page, '目标规则')
+        page.get_by_label('预览阶段').select_option('follow')
         expect(page.locator('.preview-readout')).to_be_visible()
         svg = page.locator('.preview-surface > svg')
         target = svg.locator('[data-target]')
@@ -103,10 +105,10 @@ def main():
         assert point(target)[0]>0
         expect(page.locator('.save-state')).to_have_text('已保存')
         checks.append('Presets and stage changes share state; Escape returns focus without changing the profile')
-        page.get_by_role('navigation').get_by_role('button',name='模型与设备',exact=True).click()
+        behavior_tab(page, '画面感知')
         page.get_by_role('spinbutton',name='捕获宽度',exact=True).fill('960')
         page.get_by_role('spinbutton',name='捕获高度',exact=True).fill('540')
-        page.get_by_role('navigation').get_by_role('button',name='参数调校',exact=True).click()
+        behavior_tab(page, '目标规则')
         expect(page.locator('.preview-readout')).to_be_visible()
         opener.click()
         expect(page.locator('.observation-surface > svg')).to_have_attribute('viewBox','-480 -270 960 540')

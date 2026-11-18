@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Dialog } from "radix-ui";
 import {
   SlidersHorizontal,
-  ChartSpline,
+  ScanLine,
   Library,
   Gamepad2,
   Activity,
@@ -20,40 +20,33 @@ import {
 } from "lucide-react";
 import { IconButton, Menu, Select } from "./controls";
 import { Field, isFieldValid } from "./fields";
-import { TuningFields } from "./tuning-fields";
+import { BehaviorFields, behaviorSectionFor, behaviorTabs } from "./behavior-fields";
 import { FieldHelp } from './field-help';
 import { Preview } from "./preview";
 import { CurveWorkspace } from "./curve-workspace";
-import { Feedback } from "./feedback";
+import { Feedback, RuntimeStrip } from "./feedback";
 import { WindowControls } from "./window-controls";
 import { copy, eq, rpc, phases } from "./bridge";
 import "./surfaces.css";
 import "./app.css";
 import "./solid-glass.css";
 const titles = {
-  tuning: "参数调校",
+  tuning: "行为设置",
   curves: "响应曲线",
-  profiles: "配置管理",
-  devices: "模型与设备",
+  profiles: "配置库",
+  devices: "手柄绑定",
+  scenario: "场景试算",
   feedback: "运行反馈",
 };
-const tuningGroups = {
-  acquire: ["首次瞄准"],
-  follow: ["持续跟随"],
-  assist: ["辅助输入", "手动介入"],
-  target: ["目标与识别", "人物震动提醒"],
-  fire: ["开火与压枪"],
-  preview: [],
-};
+const parentPage = { curves: "tuning", devices: "profiles" };
 function App() {
   const [boot, setBoot] = useState(null),
     [drafts, setDrafts] = useState({}),
     [saved, setSaved] = useState({}),
     [selected, setSelected] = useState(null),
     [page, setPage] = useState("tuning"),
-    [tab, setTab] = useState("acquire");
+    [tab, setTab] = useState("target");
   const [previewMode, setPreviewMode] = useState("acquire");
-  const [deviceTab, setDeviceTab] = useState("capture");
   const [returnView, setReturnView] = useState(null);
   const returnScroll = useRef(null);
   const [curveWorkspaceStates, setCurveWorkspaceStates] = useState({});
@@ -83,17 +76,18 @@ function App() {
       setModal({ ...modal, confirmDiscard: true });
     else setModal(null);
   };
-  const enterPage = (destination) => {
-    if (destination !== page) {
-      setReturnView((parent) => ({ page, tab, deviceTab, previewMode, scroll: viewport.current?.scrollTop || 0, parent }));
+  const enterPage = (destination, behaviorSection) => {
+    if (destination !== page || (behaviorSection && behaviorSection !== tab)) {
+      setReturnView((parent) => ({ page, tab, scroll: viewport.current?.scrollTop || 0, parent }));
       setPage(destination);
     }
+    if (behaviorSection) setTab(behaviorSection);
   };
   const goBack = () => {
     if (!returnView) return;
     returnScroll.current = returnView.scroll;
-    setPage(returnView.page); setTab(returnView.tab); setDeviceTab(returnView.deviceTab);
-    setPreviewMode(returnView.previewMode);
+    setPage(returnView.page);
+    if (returnView.page === "tuning") setTab(returnView.tab);
     setReturnView(returnView.parent);
   };
   const dirtyById = useMemo(() => Object.fromEntries(
@@ -109,10 +103,11 @@ function App() {
   const geometryValuesJson = useMemo(() => draft && boot ? JSON.stringify(
     Object.fromEntries(boot.geometry_fields.map((path) => [path, draft.values[path]])),
   ) : null, [draft?.values, boot]);
-  const changePreviewMode = useCallback((mode) => {
-    setPreviewMode(mode);
-    if (tab === "acquire" || tab === "follow") setTab(mode);
-  }, [tab]);
+  const editBehavior = (section) => enterPage("tuning", section);
+  const editStageResponse = () => {
+    editBehavior("control");
+    setFocusField({ id: previewMode === "acquire" ? "f-gamepad.ads.output_limit_x" : "f-gamepad.bodylock.output_limit_x" });
+  };
   const anyDirty = Object.values(dirtyById).some(Boolean) || Object.values(curveWorkspaceStates).some((state) => state.pending),
     active = status.record,
     owned = !!(
@@ -253,7 +248,7 @@ function App() {
   useEffect(() => {
     viewport.current?.scrollTo(0, returnScroll.current ?? 0);
     returnScroll.current = null;
-  }, [page]);
+  }, [page, tab]);
   useEffect(() => {
     if (!focusField || busy) return;
     const input = document.getElementById(focusField.id);
@@ -267,7 +262,7 @@ function App() {
       input.scrollIntoView({ block: "center", behavior: "auto" });
     }
     setFocusField(null);
-  }, [focusField, busy, page, tab, deviceTab, selected]);
+  }, [focusField, busy, page, tab, selected]);
   const valuesUpdate = (changes) =>
     setDraft({ ...draft, values: { ...draft.values, ...changes } });
   const setValue = (path, value) => {
@@ -309,16 +304,13 @@ function App() {
     if (!invalid) return candidate;
     if (revealError) {
       setSelected(candidate.id);
-      const section = Object.entries(tuningGroups).find(([, names]) => names.includes(invalid.group));
+      const section = behaviorSectionFor(invalid.path);
       if (invalid.group === '响应标定' || invalid.group === '响应曲线') {
         enterPage('curves');
       } else if (section) {
-        enterPage("tuning");
-        setTab(section[0]);
-        if (["acquire", "follow"].includes(section[0])) setPreviewMode(section[0]);
+        editBehavior(section);
       } else {
-        enterPage("devices");
-        setDeviceTab(invalid.group === "捕获与模型" ? "capture" : "input");
+        enterPage(invalid.group === "诊断记录" ? "feedback" : "devices");
       }
       setFocusField({ id: "f-" + invalid.path });
     }
@@ -365,12 +357,9 @@ function App() {
       applyResult(result);
       if (!result.error) setRestartFor(null);
     });
-  const primary = () => {
-    if (needsRestart) start();
-    else if (owned) save();
-    else if (!draft?.values["runtime.vision.model_path"]) {
-      enterPage("devices");
-      setDeviceTab("capture");
+  const startSelection = () => {
+    if (!draft?.values["runtime.vision.model_path"]) {
+      editBehavior("perception");
       chooseModel();
     } else start();
   };
@@ -386,7 +375,7 @@ function App() {
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [draft, modal, busy, page, tab, deviceTab, previewMode]);
+  }, [draft, modal, busy, page, tab, previewMode]);
   useEffect(() => {
     if (selected && boot)
       rpc("select", { id: selected }).catch((e) =>
@@ -446,8 +435,7 @@ function App() {
         );
         remember(p);
         setSelected(p.id);
-        enterPage("devices");
-        setDeviceTab("capture");
+        editBehavior("perception");
         setNotice({ text: `${m.kind === 'create' ? '已创建配置' : '已创建副本'}“${p.name}”` });
       } else if (m.kind === "rename") {
         const p = await rpc("rename", { ...target, name: m.name });
@@ -478,8 +466,7 @@ function App() {
         });
         remember(p);
         setSelected(p.id);
-        enterPage("devices");
-        setDeviceTab("capture");
+        editBehavior("perception");
         setNotice({ text: `已导入配置“${p.name}”` });
       } else if (m.kind === "raw") {
         const p = await rpc("raw_apply", { ...draft, text: m.text });
@@ -599,6 +586,92 @@ function App() {
         },
       ]
     : [];
+  const runState = owned && status.initialized
+    ? needsRestart ? "运行中 · 待重启"
+      : reload ? "运行中 · 等待应用"
+      : appliedState === "failed" ? "运行中 · 应用失败"
+      : appliedState === "pending" ? "运行中 · 待应用"
+      : appliedState === "applied" ? "运行中 · 已应用"
+      : curveBindingKnown ? "运行中" : "运行中 · 设置待确认"
+    : phases[status.phase];
+  const runningProfile = active ? drafts[active.profile_id]?.name ??
+    (owned ? draft.name : "未知配置") : null;
+  const editingCurveLibrary = page === "curves" && curveWorkspaceStates[selected]?.inLibrary;
+  const canApply = owned && !needsRestart;
+  const showSave = draft && !editingCurveLibrary && (dirty(draft) || canApply);
+  const saveLabel = canApply ? appliedState === "failed" ? "重试应用" : "保存并应用" : "保存配置";
+  const startLabel = needsRestart ? "保存并重启"
+    : !draft?.values["runtime.vision.model_path"] ? "选择模型"
+    : active ? "切换并启动" : "启动配置";
+  const renderModel = () => (
+    <section
+      className="tuning-panel model-section"
+    >
+      <div className="model-file">
+        <div className="model-name">
+          <div className="field-label">
+            <h2>识别模型</h2>
+            <FieldHelp field={boot.fields.find(f => f.path === 'runtime.vision.model_path')} value={draft.values['runtime.vision.model_path']} />
+          </div>
+          <strong className="copyable" title={draft.values['runtime.vision.model_path']}>
+            {draft.values["runtime.vision.model_path"]
+              ?.split(/[\\/]/)
+              .at(-1) || "尚未选择模型"}
+          </strong>
+          {draft.values['runtime.vision.model_path'] && <p className="small muted">
+            输入尺寸 {draft.values['runtime.vision.tensor_width']} × {draft.values['runtime.vision.tensor_height']} px
+          </p>}
+        </div>
+        <button onClick={chooseModel}>{draft.values['runtime.vision.model_path'] ? '更换模型…' : '选择模型…'}</button>
+      </div>
+    </section>
+  );
+  const renderDiagnostics = () => (
+    <details className="disclosure device-diagnostics">
+      <summary>
+        <span className="disclosure-name">诊断记录</span>
+        {captureNote && <span className="small muted capture-summary">{captureNote}</span>}
+        <ChevronRight className="disclosure-chevron" size={18} />
+      </summary>
+      <div className="inside">
+        <div className="row field-row">
+          <div className="field-label">
+            <label htmlFor="performance-capture">性能采集</label>
+            <FieldHelp field={{ label: '性能采集', help: '记录每帧耗时、GPU 占用和游戏帧时间，最多 12 小时。开关立即生效，结束后保留日志。' }} />
+          </div>
+          <input
+            id="performance-capture"
+            type="checkbox"
+            className="switch"
+            checked={!!status.capture?.enabled}
+            disabled={!!active || !status.capture}
+            aria-describedby={active || captureNote ? 'performance-capture-state' : undefined}
+            onChange={(event) => {
+              const enabled = event.target.checked;
+              safely(enabled ? "正在开启性能采集…" : "正在关闭性能采集…", async () => {
+                const result = await rpc("capture", { enabled });
+                ++statusEpoch.current;
+                setStatus(result.status);
+                return result.message;
+              });
+            }}
+          />
+        </div>
+        {(active || captureNote) &&
+          <p className="note capture-status copyable" id="performance-capture-state" role="status">
+            {[captureNote, active && '停止助手后可更改。'].filter(Boolean).join(' ')}
+          </p>}
+        {draft && (groups["诊断记录"] ?? []).map((f) => (
+          <Field
+            key={f.path}
+            field={f}
+            value={draft.values[f.path]}
+            onChange={(v) => setValue(f.path, v)}
+          />
+        ))}
+      </div>
+    </details>
+  );
   return (
     <>
       <div className="app">
@@ -611,17 +684,16 @@ function App() {
           </div>
           <nav className="nav" aria-label="主导航">
             {[
-              [SlidersHorizontal, "tuning"],
-              [ChartSpline, "curves"],
               [Library, "profiles"],
-              [Gamepad2, "devices"],
+              [SlidersHorizontal, "tuning"],
+              [ScanLine, "scenario"],
               [Activity, "feedback"],
             ].map(([Icon, id]) => (
               <button
                 key={id}
-                className={page === id ? "active" : ""}
+                className={(parentPage[page] ?? page) === id ? "active" : ""}
                 disabled={!!busy}
-                aria-current={page === id ? "page" : undefined}
+                aria-current={(parentPage[page] ?? page) === id ? "page" : undefined}
                 title={titles[id]}
                 aria-label={titles[id]}
                 onClick={() => { setReturnView(null); setPage(id); }}
@@ -635,7 +707,9 @@ function App() {
         <div className="shell">
           <header className="topbar">
             <div className="profile-top">
+                <label className="profile-caption" htmlFor="editing-profile">编辑配置</label>
                 <Select
+                  id="editing-profile"
                   className="profile-select"
                   aria-label="当前配置"
                   value={selected ?? ""}
@@ -656,61 +730,25 @@ function App() {
                 <span className={"save-state " + (dirty(draft) ? "dirty" : "sr-only")} role="status">
                   {draft ? (dirty(draft) ? "未保存" : "已保存") : "尚无配置"}
                 </span>
-            </div>
-            <div className="top-actions">
-              <span className="run-state" role="status" title={active && drafts[active.profile_id]
-                ? `运行配置：${drafts[active.profile_id].name}` : undefined}>
-                <i className={"dot " + (active ? "" : "off")} />
-                {active && !owned && status.phase === "running" ? "其他配置运行中" :
-                  owned && status.initialized ? needsRestart ? "运行中 · 待重启" : reload ? "运行中 · 等待应用" :
-                    appliedState === 'failed' ? '运行中 · 应用失败' : appliedState === 'pending' ? '运行中 · 待应用' :
-                      appliedState === 'applied' ? '运行中 · 已应用' : curveBindingKnown ? "运行中" : "运行中 · 设置待确认" : phases[status.phase]}
-              </span>
-              {draft && !owned && dirty(draft) && (
-                <button title="保存配置（Ctrl+S）" aria-label="保存配置" className="quiet" disabled={!!busy} onClick={() => save(false)}>
-                  <Save size={16} />
-                  保存配置
+              {showSave && (
+                <button title={saveLabel + "（Ctrl+S）"} aria-label={saveLabel} className="quiet profile-save"
+                  disabled={!!busy || transitioning} onClick={() => save(canApply)}>
+                  <Save size={16} /><span>{saveLabel}</span>
                 </button>
               )}
-              {active && <button
-                title="停止"
-                disabled={!!busy}
-                onClick={() => safely("正在请求退出…", () => rpc("stop"))}
-              >
-                <Square size={13} />
-                停止
-              </button>}
-              <button
-                className="primary"
-                disabled={!draft || !!busy || transitioning}
-                aria-busy={!!busy || transitioning}
-                title={owned ? '保存并应用（Ctrl+S）' : undefined}
-                onClick={primary}
-              >
-                {busy || transitioning ? (
-                  <LoaderCircle className="busy-spinner" size={15} />
-                ) : owned ? (
-                  <Save size={15} />
-                ) : (
-                  <Play size={15} />
-                )}{" "}
-                {busy
-                  ? busy === "正在校验模型与配置…"
-                    ? "正在检查…"
-                    : "正在处理…"
-                  : transitioning
-                    ? phases[status.phase]
-                    : owned
-                      ? needsRestart
-                        ? "保存并重启"
-                        : appliedState === 'failed' ? '重试应用' : "保存并应用"
-                      : active
-                        ? "切换并启动"
-                        : !draft?.values["runtime.vision.model_path"]
-                          ? "选择模型"
-                          : "启动配置"}
-              </button>
               {draft && <Menu label="当前配置设置" disabled={!!busy} items={menuItems} />}
+            </div>
+            <div className="top-actions">
+              {active && <button title="停止" aria-label="停止" disabled={!!busy}
+                onClick={() => safely("正在请求退出…", () => rpc("stop"))}>
+                <Square size={13} />停止
+              </button>}
+              {(!owned || needsRestart) && <button className="primary"
+                disabled={!draft || !!busy || transitioning} aria-busy={!!busy || transitioning}
+                onClick={startSelection}>
+                {busy || transitioning ? <LoaderCircle className="busy-spinner" size={15} /> : <Play size={15} />}
+                {busy || transitioning ? "正在处理…" : startLabel}
+              </button>}
             </div>
             <WindowControls active={!!active} onError={(text) => setNotice({error: true, text})} />
           </header>
@@ -746,11 +784,16 @@ function App() {
                 <>
                   <div className="heading">
                     <div className="heading-title">
-                      {returnView && <button disabled={!!busy} onClick={goBack}><ArrowLeft size={16} />返回{titles[returnView.page]}</button>}
+                      {returnView && <button disabled={!!busy} onClick={goBack}><ArrowLeft size={16} />返回{
+                        returnView.page === page && page === "tuning"
+                          ? behaviorTabs.find(([id]) => id === returnView.tab)[1]
+                          : titles[returnView.page]
+                      }</button>}
                       <h1>{titles[page]}</h1>
                     </div>
                     {page === "profiles" && (
                       <div className="heading-actions">
+                        {draft && <button className="quiet" disabled={!!busy} onClick={() => enterPage("devices")}>手柄绑定</button>}
                         <button className="quiet" onClick={chooseImport} disabled={!!busy}>
                           <FolderOpen size={16} />导入配置
                         </button>
@@ -764,6 +807,9 @@ function App() {
                         </button>
                       </div>
                     )}
+                    {page === "scenario" && draft && <button className="quiet" disabled={!!busy} onClick={editStageResponse}>
+                      编辑{previewMode === "acquire" ? "首次瞄准" : "持续跟随"}参数
+                    </button>}
                   </div>
                   <fieldset
                     ref={viewport}
@@ -819,70 +865,17 @@ function App() {
                         </div> : <p className="empty">新建或导入一份配置。</p>}
                       </>
                     ) : page === "feedback" ? (
-                      <Feedback status={status} logs={logs} run={safely} />
+                      <>
+                        <Feedback status={status} logs={logs} run={safely} />
+                        {renderDiagnostics()}
+                      </>
                     ) : !draft ? (
                       <div className="empty">
                         <h2>暂无配置</h2>
                         <button onClick={() => setPage("profiles")}>
-                          前往配置管理
+                          打开配置库
                         </button>
                       </div>
-                    ) : page === "tuning" ? (
-                      <>
-                        <div
-                          className="sectionnav"
-                          role="group"
-                          aria-label="调校分类"
-                        >
-                          {[
-                            ["acquire", "首次瞄准"],
-                            ["follow", "持续跟随"],
-                            ["assist", "输入与手动"],
-                            ["target", "目标与识别"],
-                            ["fire", "开火与压枪"],
-                            ["preview", "效果与决策"],
-                          ].map(([id, label]) => (
-                            <button
-                              key={id}
-                              className={tab === id ? "active" : ""}
-                              aria-pressed={tab === id}
-                              onClick={() => {
-                                setTab(id);
-                                if (id === "acquire" || id === "follow")
-                                  setPreviewMode(id);
-                              }}
-                            >
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                        <div
-                          className={
-                            "split tuning-layout " +
-                            (["assist", "fire"].includes(tab)
-                              ? "without-preview"
-                              : tab === "preview" ? "preview-detail" : "")
-                          }
-                        >
-                          <div key={tab} hidden={tab === "preview"}>
-                            <TuningFields tab={tab} fields={boot.fields} values={draft.values} setValue={setValue} />
-                          </div>
-                          <div hidden={["assist", "fire"].includes(tab)}>
-                            <Preview
-                              key={selected}
-                              valuesJson={geometryValuesJson}
-                              disabled={!!busy}
-                              mode={previewMode}
-                              active={!["assist", "fire"].includes(tab)}
-                              showModeSwitch={tab === "target"}
-                              setMode={changePreviewMode}
-                              detailed={tab === "preview"}
-                              onOpenDetails={() => setTab("preview")}
-                              onEditParameters={() => setTab(previewMode)}
-                            />
-                          </div>
-                        </div>
-                      </>
                     ) : page === "curves" ? (
                       <CurveWorkspace key={selected} draft={draft} seeds={boot.seeds}
                         cache={curveWorkspaceCache.current[selected] ??= {}}
@@ -893,70 +886,7 @@ function App() {
                           setDraft({ ...draft, curve, values: { ...draft.values, ...changes } });
                         }} />
                     ) : page === "devices" ? (
-                      <>
-                        <div
-                          className="sectionnav"
-                          role="group"
-                          aria-label="设备分类"
-                        >
-                          {[
-                            ["capture", "模型与采集"],
-                            ["input", "手柄与诊断"],
-                          ].map(([key, label]) => (
-                            <button
-                              key={key}
-                              className={deviceTab === key ? "active" : ""}
-                              aria-pressed={deviceTab === key}
-                              onClick={() => setDeviceTab(key)}
-                            >
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                        <section
-                          className="section model-section"
-                          hidden={deviceTab !== "capture"}
-                        >
-                          <div className="model-file">
-                            <div className="model-name">
-                              <div className="field-label">
-                                <h2>识别模型</h2>
-                                <FieldHelp field={boot.fields.find(f => f.path === 'runtime.vision.model_path')} value={draft.values['runtime.vision.model_path']} />
-                              </div>
-                              <strong className="copyable" title={draft.values['runtime.vision.model_path']}>
-                                {draft.values["runtime.vision.model_path"]
-                                  ?.split(/[\\/]/)
-                                  .at(-1) || "尚未选择模型"}
-                              </strong>
-                              {draft.values['runtime.vision.model_path'] && <p className="small muted">
-                                输入尺寸 {draft.values['runtime.vision.tensor_width']} × {draft.values['runtime.vision.tensor_height']} px
-                              </p>}
-                            </div>
-                            <button onClick={chooseModel}>{draft.values['runtime.vision.model_path'] ? '更换模型…' : '选择模型…'}</button>
-                          </div>
-                        </section>
-                        <div className={"device-grid device-tab-" + deviceTab}>
-                          <section>
-                            <h2>采集设置</h2>
-                            {(groups["捕获与模型"] ?? [])
-                              .filter(
-                                (f) =>
-                                  ![
-                                    "runtime.vision.model_path",
-                                    "runtime.vision.tensor_width",
-                                    "runtime.vision.tensor_height",
-                                  ].includes(f.path),
-                              )
-                              .map((f) => (
-                                <Field
-                                  key={f.path}
-                                  field={f}
-                                  value={draft.values[f.path]}
-                                  onChange={(v) => setValue(f.path, v)}
-                                />
-                              ))}
-                          </section>
-                          <section>
+                      <section className="device-settings tuning-panel" aria-label="输入设备">
                             <div className="row field-row device-select-row">
                               <div className="field-label">
                                 <label htmlFor="input-device">输入手柄</label>
@@ -1028,59 +958,42 @@ function App() {
                                   onChange={(v) => setValue(f.path, v)}
                                 />
                               ))}
-                            <details className="disclosure device-diagnostics">
-                              <summary>
-                                <span className="disclosure-name">诊断记录</span>
-                                {captureNote && <span className="small muted capture-summary">{captureNote}</span>}
-                                <ChevronRight className="disclosure-chevron" size={18} />
-                              </summary>
-                              <div className="inside">
-                                <div className="row field-row">
-                                  <div className="field-label">
-                                    <label htmlFor="performance-capture">性能采集</label>
-                                    <FieldHelp field={{ label: '性能采集', help: '记录每帧耗时、GPU 占用和游戏帧时间，最多 12 小时。开关立即生效，结束后保留日志。' }} />
-                                  </div>
-                                  <input
-                                    id="performance-capture"
-                                    type="checkbox"
-                                    className="switch"
-                                    checked={!!status.capture?.enabled}
-                                    disabled={!!active || !status.capture}
-                                    aria-describedby={active || captureNote ? 'performance-capture-state' : undefined}
-                                    onChange={(event) => {
-                                      const enabled = event.target.checked;
-                                      safely(enabled ? "正在开启性能采集…" : "正在关闭性能采集…", async () => {
-                                        const result = await rpc("capture", { enabled });
-                                        ++statusEpoch.current;
-                                        setStatus(result.status);
-                                        return result.message;
-                                      });
-                                    }}
-                                  />
-                                </div>
-                                {(active || captureNote) &&
-                                  <p className="note capture-status copyable" id="performance-capture-state" role="status">
-                                    {[captureNote, active && '停止助手后可更改。'].filter(Boolean).join(' ')}
-                                  </p>}
-                                {(groups["诊断记录"] ?? []).map((f) => (
-                                  <Field
-                                    key={f.path}
-                                    field={f}
-                                    value={draft.values[f.path]}
-                                    onChange={(v) => setValue(f.path, v)}
-                                  />
-                                ))}
-                              </div>
-                            </details>
-                          </section>
-                        </div>
-                      </>
+                      </section>
                     ) : null}
+                    {draft && <div hidden={page !== "tuning" && page !== "scenario"}>
+                      {page === "tuning" && <div className="sectionnav" role="group" aria-label="行为分类">
+                        {behaviorTabs.map(([id, label]) => (
+                          <button key={id} className={tab === id ? "active" : ""}
+                            aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
+                        ))}
+                      </div>}
+                      <div className={"split tuning-layout " + (page === "scenario" ? "preview-detail" :
+                        tab === "target" ? "" : "without-preview")}>
+                        <div key={tab} hidden={page === "scenario"}>
+                          {page === "tuning" && <>
+                          {tab === "perception" && renderModel()}
+                          {tab === "control" && <div className="behavior-links">
+                            <button onClick={() => enterPage("curves")}>响应曲线与标定</button>
+                            <button className="quiet" onClick={() => enterPage("scenario")}>在场景中试算</button>
+                          </div>}
+                          <BehaviorFields tab={tab} fields={boot.fields} values={draft.values} setValue={setValue} />
+                          </>}
+                        </div>
+                        <div hidden={page !== "scenario" && (page !== "tuning" || tab !== "target")}>
+                          <Preview key={selected} valuesJson={geometryValuesJson} disabled={!!busy}
+                            mode={previewMode} setMode={setPreviewMode}
+                            active={page === "scenario" || (page === "tuning" && tab === "target")} showModeSwitch
+                            detailed={page === "scenario"} onOpenDetails={() => enterPage("scenario")} />
+                        </div>
+                      </div>
+                    </div>}
                   </fieldset>
                 </>
               )}
             </div>
           </main>
+          {boot && <RuntimeStrip status={status} state={runState} profileName={runningProfile}
+            onOpen={() => { if (!busy) enterPage("feedback"); }} />}
         </div>
       </div>
       <Dialog.Root

@@ -3,9 +3,8 @@ import { FileText } from "lucide-react";
 import { rpc } from "./bridge";
 import { FieldHelp } from "./field-help";
 
-export function Feedback({ status, logs, run }) {
-  const rates = status.rates;
-  const metrics = [
+function frameRates(rates) {
+  return [
     ["全程平均", "vision_frames", "elapsed_ns"],
     ["开镜平均", "aim_frames", "aim_ns"],
     ["近 5 秒开镜", "recent_aim_frames", "recent_aim_ns"],
@@ -15,6 +14,28 @@ export function Feedback({ status, logs, run }) {
       ? ((rates[count] * 1e9) / rates[duration]).toFixed(1)
       : "—",
   }));
+}
+
+export function RuntimeStrip({ status, state, profileName, onOpen }) {
+  return (
+    <footer className="runtime-strip" aria-label="运行状态与帧率">
+      <span className="run-state" role="status">
+        <i className={"dot " + (status.record ? "" : "off")} />
+        {state}
+      </span>
+      {profileName && <span className="runtime-profile" title={profileName}>运行配置：{profileName}</span>}
+      <button type="button" className="quiet runtime-fps" aria-label="打开运行反馈" onClick={onOpen}>
+        {frameRates(status.rates).map(({ label, value }) => (
+          <span key={label}>{label} <strong>{value}</strong></span>
+        ))}
+        <span>FPS</span>
+      </button>
+    </footer>
+  );
+}
+
+export function Feedback({ status, logs, run }) {
+  const metrics = frameRates(status.rates);
   const waitingForSample = metrics.every(metric => metric.value === "—");
   return (
     <>

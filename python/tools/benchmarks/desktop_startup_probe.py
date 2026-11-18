@@ -59,13 +59,13 @@ def child(root, output):
                     if window.evaluate_js(expression): return
                     time.sleep(.01)
                 raise AssertionError(expression)
-            wait('!!document.getElementById("f-gamepad.ads.output_limit_x") && document.querySelector(".save-state")?.textContent==="已保存"')
+            wait('!!document.getElementById("f-gamepad.ads.pickup_base_radius_px") && document.querySelector(".save-state")?.textContent==="已保存"')
             marks['form_ready_ms']=(time.perf_counter()-ENTRY)*1000
             wait('!!document.querySelector(".preview-readout")')
             marks['preview_ready_ms']=(time.perf_counter()-ENTRY)*1000
             marks['navigation']=window.evaluate_js('JSON.parse(JSON.stringify(performance.getEntriesByType("navigation")[0]))')
             first_views={}
-            for name in ['响应曲线','配置管理','模型与设备','运行反馈','参数调校']:
+            for name in ['配置库','场景试算','运行反馈','行为设置']:
                 before=time.perf_counter()
                 window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent==='+json.dumps(name)+').click()')
                 wait('document.querySelector("h1")?.textContent==='+json.dumps(name))

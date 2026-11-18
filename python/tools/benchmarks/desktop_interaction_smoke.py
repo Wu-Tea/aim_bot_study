@@ -5,6 +5,7 @@ RPC fault injection exercises UI boundary responses without touching user data.
 import json
 import time
 from playwright.sync_api import sync_playwright, expect
+from desktop_test_navigation import BEHAVIOR_TABS, behavior_tab, open_page
 from project_paths import PROJECT_ROOT
 
 OUT = PROJECT_ROOT / 'output/playwright/interaction'
@@ -31,8 +32,8 @@ def main():
         page=browser.new_page(viewport={'width':1348,'height':928})
         page.add_init_script(BRIDGE);page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto('http://127.0.0.1:8877');expect(page.locator('.save-state')).to_have_text('已保存')
-        btn=lambda name:(page.get_by_label('调校分类') if name in ('首次瞄准','持续跟随') else page).get_by_role('button',name=name,exact=True)
-        nav=lambda name:page.get_by_role('navigation').get_by_role('button',name=name,exact=True).click()
+        btn=lambda name:(page.get_by_label('行为分类') if name in BEHAVIOR_TABS else page).get_by_role('button',name=name,exact=True)
+        nav = lambda name: open_page(page, name)
         def rpc(command,payload=None):
             result=page.evaluate('([c,p])=>window.pywebview.api.dispatch(c,p)',[command,payload or {}])
             assert result['ok'],result
@@ -110,7 +111,7 @@ def main():
         checks.append('Partial fusion drafts are protected on close and can explicitly be discarded')
         print('PASS library save/cancel/failure paths',flush=True)
 
-        nav('参数调校');btn('首次瞄准').click()
+        nav('行为设置');btn('控制响应').click()
         value=page.locator('[id="f-gamepad.ads.output_limit_x"]');value.fill('47')
         page.evaluate("window.failNext='save'");btn('保存配置').click()
         expect(page.locator('.notice')).to_contain_text('写入失败');expect(value).to_have_value('47')
@@ -148,7 +149,7 @@ def main():
         assert profile()['values']['gamepad.ads.output_limit_x']==0.48
         checks.append('Raw-config validation failure is recoverable; cancel protects edits; Apply updates draft and Save persists it')
 
-        nav('配置管理')
+        nav('配置库')
         def profile_menu(label, name=None):
             name = name or page.locator('.profile-select option:checked').inner_text()
             btn('管理配置：' + name).click()
@@ -164,7 +165,7 @@ def main():
         profile_menu('复制配置…');dialog.get_by_role('button',name='取消',exact=True).click()
         expect(page.locator('.profile-select option:checked')).to_have_text(renamed)
         profile_menu('复制配置…');dialog.get_by_role('button',name='创建副本',exact=True).click()
-        expect(page.locator('.notice')).to_contain_text('已创建副本');btn('返回配置管理').click()
+        expect(page.locator('.notice')).to_contain_text('已创建副本');btn('返回配置库').click()
         page.evaluate("window.cancelNext='export_profile'");profile_menu('导出配置…', renamed)
         expect(btn('管理配置：' + renamed)).to_be_enabled();expect(page.locator('.notice')).to_have_count(0)
         profile_menu('导出配置…', renamed);expect(page.locator('.notice')).to_contain_text('已导出到')
@@ -173,7 +174,7 @@ def main():
         btn('导入配置').click();expect(dialog).to_be_visible()
         dialog.get_by_role('textbox',name='名称').fill(renamed+'-导入')
         dialog.get_by_role('button',name='导入配置',exact=True).click()
-        expect(page.locator('.notice')).to_contain_text('已导入配置');btn('返回配置管理').click()
+        expect(page.locator('.notice')).to_contain_text('已导入配置');btn('返回配置库').click()
         imported_id=page.locator('.profile-select').input_value()
         profile_menu('删除配置…');dialog.get_by_role('button',name='取消',exact=True).click()
         expect(page.locator('.profile-select')).to_have_value(imported_id)
@@ -189,7 +190,7 @@ def main():
 
         candidate=profile();candidate['values']['runtime.vision.model_path']='test.engine'
         result=rpc('start',candidate);assert 'error' not in result,result
-        page.reload();expect(page.locator('.run-state')).to_have_text('运行中')
+        page.reload();expect(page.locator('.run-state')).to_have_text('运行中');behavior_tab(page, '控制响应')
         value=page.locator('[id="f-gamepad.ads.output_limit_x"]');value.fill('49')
         menu('仅保存配置');expect(page.locator('.run-state')).to_have_text('运行中 · 待应用')
         page.evaluate('window.failApply=true');btn('保存并应用').click()

@@ -1,0 +1,83 @@
+import React from "react";
+import { ChevronRight } from "lucide-react";
+import { Field } from "./fields";
+
+const paths = (prefix, ...keys) => keys.map(key => prefix + "." + key);
+const vision = (...keys) => paths("runtime.vision", ...keys);
+const ads = (...keys) => paths("gamepad.ads", ...keys);
+const track = (...keys) => paths("gamepad.bodylock", ...keys);
+const assist = (...keys) => paths("gamepad.assist", ...keys);
+const fire = (...keys) => paths("gamepad.auto_fire", ...keys);
+
+// The same ownership definition drives rendering and validation navigation.
+const sections = {
+  perception: {
+    title: "画面感知",
+    panels: [
+      { title: "画面采集", fields: vision("capture_width", "capture_height", "capture_fps", "idle_capture_fps") },
+      { title: "颜色线索", fields: vision("enemy_cue_enabled", "enemy_marker_color", "friendly_marker_color") },
+    ],
+  },
+  target: {
+    title: "目标规则",
+    panels: [
+      { title: "介入范围", fields: [...ads("pickup_base_radius_px"), ...track("activation_range_px")],
+        extra: { title: "L2 触发阈值", fields: ads("activation_trigger", "scope_ready_trigger") } },
+      { title: "目标与瞄点", fields: vision("friendly_filter_enabled", "target_height_ratio",
+        "target_wide_low_height_ratio", "cue_pickup_offset_y_px") },
+    ],
+  },
+  control: {
+    title: "控制响应",
+    panels: [
+      { title: "首次瞄准", fields: ads("output_limit_x", "output_limit_y", "response_time_ms") },
+      { title: "持续跟随", fields: track("output_limit_x", "output_limit_y", "response_time_x_ms", "response_time_y_ms") },
+      { title: "手动协作", fields: paths("gamepad.ai_aim", "manual_intent_begin", "manual_intent_full") },
+      { title: "辅助响应", fields: assist("hipfire_ratio", "input_deadzone"),
+        extra: { title: "低速与收尾", fields: assist("minimum_position_stick", "arrival_radius_px") } },
+      { title: "压枪补偿", fields: paths("gamepad.recoil", "enabled", "output_amount", "hipfire_multiplier") },
+    ],
+  },
+  actions: {
+    title: "动作联动",
+    panels: [
+      { title: "开火联动", fields: fire("manual_fire_input", "fire_output", "ads_press_delay_ms"),
+        extra: { title: "连发时序", fields: fire("pulse_period_ms", "pulse_width_ms") } },
+      { title: "标记与提醒", fields: ["gamepad.enemy_mark.enabled",
+        ...paths("gamepad.detection_haptics", "enabled", "strength")] },
+    ],
+  },
+};
+
+export const behaviorTabs = Object.entries(sections).map(([id, section]) => [id, section.title]);
+
+const sectionByPath = new Map(Object.entries(sections).flatMap(([id, section]) =>
+  section.panels.flatMap(({ fields, extra }) => [...fields, ...(extra?.fields ?? [])].map(path => [path, id]))));
+
+export function behaviorSectionFor(path) {
+  return sectionByPath.get(path);
+}
+
+export function BehaviorFields({ tab, fields, values, setValue }) {
+  const byPath = new Map(fields.map(field => [field.path, field]));
+  const renderFields = (keys) => keys.map(path => {
+    const field = byPath.get(path);
+    return field && <Field key={path} field={field} value={values[path]} onChange={value => setValue(path, value)} />;
+  });
+  return (
+    <div className={"tuning-form" + (tab === "target" ? "" : " paired")}>
+      {sections[tab].panels.map(({ title, fields: keys, extra }) => (
+        <section className="tuning-panel" aria-label={title} key={title}>
+          <h2>{title}</h2>
+          <div className="tuning-rows">{renderFields(keys)}</div>
+          {extra && (
+            <details className="disclosure tuning-disclosure">
+              <summary>{extra.title}<ChevronRight className="disclosure-chevron" size={16} /></summary>
+              <div className="tuning-rows">{renderFields(extra.fields)}</div>
+            </details>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}

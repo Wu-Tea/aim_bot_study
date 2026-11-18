@@ -17,7 +17,7 @@ def main():
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto('http://127.0.0.1:8877')
         expect(page.locator('.save-state')).to_have_text('已保存')
-        page.get_by_role('button',name='目标与识别',exact=True).click()
+        page.get_by_role('button',name='画面感知',exact=True).click()
         switch=page.locator('.switch').first
         geometry=switch.evaluate('''e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e),k=getComputedStyle(e,'::before');return {width:r.width,height:r.height,left:parseFloat(k.left),top:parseFloat(k.top),knob:parseFloat(k.width),border:parseFloat(s.borderLeftWidth)};}''')
         assert geometry==dict(width=36,height=20,left=2,top=2,knob=14,border=1),geometry

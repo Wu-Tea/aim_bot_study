@@ -5,6 +5,7 @@ The native geometry response is the reference, not a duplicated geometry formula
 """
 import json
 from playwright.sync_api import sync_playwright, expect
+from desktop_test_navigation import PRIMARY_PAGES, behavior_tab, open_page
 from project_paths import PROJECT_ROOT
 
 OUT = PROJECT_ROOT / 'output/playwright/solid-glass'
@@ -29,7 +30,7 @@ def main():
         page.locator('.profile-select').select_option(label='交互验证')
         expect(page.locator('.target-silhouette')).to_have_attribute('data-pose', 'standing')
         page.screenshot(path=str(OUT/'workspace.png'))
-        page.get_by_role('button',name='查看效果与决策').click()
+        page.get_by_role('button',name='打开场景试算').click()
         height = page.get_by_role('slider', name='目标高度', exact=False)
         pose = page.get_by_role('combobox', name='姿态', exact=True)
         for mode in ('acquire', 'follow'):
@@ -63,7 +64,8 @@ def main():
                     assert result['uniformScale'],result
                     cases.append(dict(mode=mode,pose=posture,height=size))
         checks.append('18 pose/height/stage cases preserve native aim, body dimensions, region and radii')
-        page.get_by_role('button',name='编辑 Body Lock参数').click()
+        page.get_by_role('button',name='编辑持续跟随参数').click()
+        behavior_tab(page, '目标规则')
         for posture in ('standing','crouching','wide'):
             page.get_by_role('button',name='打开观察窗口',exact=True).click()
             dialog=page.get_by_role('dialog',name='范围观察')
@@ -104,15 +106,15 @@ def main():
         checks.append('Eight core text/surface contrast pairs exceed 4.5:1; no backdrop filters')
         for width,tall in [(1360,900),(824,600)]:
             page.set_viewport_size({'width':width,'height':tall})
-            for index,name in enumerate(['参数调校','响应曲线','配置管理','模型与设备','运行反馈']):
-                page.get_by_role('navigation',name='主导航').get_by_role('button',name=name,exact=True).click()
+            for index,name in enumerate(PRIMARY_PAGES):
+                open_page(page, name)
                 expect(page.get_by_role('heading',name=name,exact=True)).to_be_visible()
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
                 assert page.locator('.window-controls').evaluate('(e)=>e.getBoundingClientRect().right<=innerWidth')
                 page.screenshot(path=str(OUT/f'page-{index}-{width}.png'))
         page.emulate_media(reduced_motion='reduce')
         assert page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
-        checks.append('Five primary pages fit at 1360×900 and the 824×600 desktop minimum')
+        checks.append('Four primary pages fit at 1360×900 and the 824×600 desktop minimum')
         assert not errors,errors
         result=dict(checks=checks,cases=cases,contrast=contrast,page_errors=errors)
         (OUT/'results.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')

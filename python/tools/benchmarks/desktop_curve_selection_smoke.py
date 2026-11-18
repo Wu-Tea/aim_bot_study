@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 from project_paths import PROJECT_ROOT
 from playwright.sync_api import sync_playwright, expect
+from desktop_test_navigation import open_page
 out=PROJECT_ROOT/'output/playwright/curve-selection'
 out.mkdir(parents=True,exist_ok=True)
 bridge="""window.rpcCalls=[]; window.pywebview={api:{dispatch:async(command,payload={})=>{
@@ -17,7 +18,7 @@ with sync_playwright() as p:
  page.add_init_script(bridge);page.on('pageerror',lambda e:errors.append(str(e)));page.on('console',lambda m:print(m.text) if m.type=='error' else None)
  page.goto('http://127.0.0.1:8877')
  expect(page.locator('.save-state')).to_have_text('已保存')
- def curves(): page.get_by_role('navigation').get_by_role('button',name='响应曲线',exact=True).click()
+ def curves(): open_page(page, '响应曲线')
  def dispatch(command,payload=None):
   result=page.evaluate('([command,payload])=>window.pywebview.api.dispatch(command,payload)',[command,payload or {}])
   assert result['ok'],result
@@ -28,7 +29,7 @@ with sync_playwright() as p:
  expect(page.locator('.curve-prior-grid input')).to_have_count(2)
  expect(page.get_by_role('checkbox',name='自动学习响应',exact=True)).to_have_count(0)
  expect(page.locator('.curve-workspace')).not_to_contain_text('减速区域')
- page.get_by_role('navigation').get_by_role('button',name='运行反馈',exact=True).click()
+ open_page(page, '运行反馈')
  table=page.get_by_role('table').filter(has_text='响应标定')
  expect(table).to_have_count(0)
  curves()

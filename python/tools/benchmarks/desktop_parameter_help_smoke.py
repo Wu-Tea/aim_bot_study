@@ -1,6 +1,7 @@
 """Review all exposed field explanations and live display-unit substitution."""
 import json
 from playwright.sync_api import sync_playwright,expect
+from desktop_test_navigation import BEHAVIOR_TABS, behavior_tab, open_page
 from desktop_app.web_service import schema
 from project_paths import PROJECT_ROOT
 
@@ -37,21 +38,21 @@ def main():
                     expect(help.locator('.field-help-value').first).to_have_text(expected)
                 page.keyboard.press('Escape')
         tuning_paths = []
-        for tab in ['首次瞄准','持续跟随','输入与手动','目标与识别','开火与压枪']:
-            page.get_by_label('调校分类').get_by_role('button',name=tab,exact=True).click();audit()
+        for tab in BEHAVIOR_TABS:
+            page.get_by_label('行为分类').get_by_role('button',name=tab,exact=True).click();audit()
             tuning_paths += page.locator('.tuning-form :is(input, select)[id^="f-"]').evaluate_all(
                 'controls => controls.map(control => control.id.slice(2))')
-        tuning_groups = {'首次瞄准','持续跟随','辅助输入','手动介入','目标与识别','人物震动提醒','开火与压枪'}
-        expected_paths = sorted(f['path'] for f in fields if f['group'] in tuning_groups)
+        tuning_groups = {'首次瞄准','持续跟随','辅助输入','手动介入','目标与识别','人物震动提醒','开火与压枪','捕获与模型'}
+        expected_paths = sorted(f['path'] for f in fields if f['group'] in tuning_groups and not f['readonly']
+                                and f['path'] != 'runtime.vision.model_path')
         assert sorted(tuning_paths) == expected_paths, (tuning_paths, expected_paths)
-        page.get_by_role('navigation').get_by_role('button',name='响应曲线',exact=True).click();audit()
+        open_page(page, '响应曲线');audit()
         page.get_by_role('button',name='曲线库',exact=True).click()
         page.get_by_role('button',name='新建曲线',exact=True).click();audit()
-        page.get_by_role('navigation').get_by_role('button',name='模型与设备',exact=True).click();audit()
-        page.get_by_role('button',name='手柄与诊断',exact=True).click();audit()
-        page.get_by_role('navigation').get_by_role('button',name='运行反馈',exact=True).click();audit()
-        page.get_by_role('navigation').get_by_role('button',name='参数调校',exact=True).click()
-        page.get_by_label('调校分类').get_by_role('button',name='输入与手动',exact=True).click()
+        open_page(page, '手柄绑定');audit()
+        open_page(page, '运行反馈');audit()
+        open_page(page, '行为设置')
+        behavior_tab(page, '控制响应')
         entry=page.locator('[id="f-gamepad.ai_aim.manual_intent_begin"]')
         entry.fill('15.25')
         page.get_by_role('button',name='说明：忽略手动意图阈值',exact=True).click()
@@ -65,7 +66,7 @@ def main():
         page.screenshot(path=str(OUT/'manual-intent.png'))
         live_value('');expect(help.locator('.field-help-value')).to_have_text('未填写')
         live_value('15');page.keyboard.press('Escape')
-        page.get_by_label('调校分类').get_by_role('button',name='开火与压枪',exact=True).click()
+        behavior_tab(page, '动作联动')
         page.get_by_role('button',name='说明：开镜后禁火',exact=True).click()
         expect(page.locator('.field-help-value')).to_have_text('0 ms')
         page.screenshot(path=str(OUT/'milliseconds.png'));page.keyboard.press('Escape')

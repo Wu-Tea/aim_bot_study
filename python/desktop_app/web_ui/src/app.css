@@ -13,12 +13,20 @@
 .topbar { min-height: 76px; padding: 16px 32px; border-bottom: var(--border); background: var(--bg); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; }
 .profile-top { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .profile-select { width: 184px; min-width: 110px; max-width: 100%; font-weight: 500; }
+.profile-caption { color: var(--muted); font-size: var(--font-small); white-space: nowrap; }
 .save-state { display: flex; align-items: center; gap: 8px; font-size: var(--font-small); color: var(--muted); white-space: nowrap; }
 .dirty { color: var(--warning); }
 .top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .run-state { display: flex; align-items: center; gap: 8px; font-size: var(--font-small); color: var(--muted); white-space: nowrap; margin-right: 12px; }
 .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--success); flex-shrink: 0; }
 .dot.off { background: var(--disabled); }
+.runtime-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; flex-shrink: 0;
+  padding: 4px 24px; background: var(--bg); border-top: var(--border); color: var(--muted); font-size: 12px; }
+.runtime-strip .run-state { margin: 0; }
+.runtime-profile { min-width: 0; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runtime-fps.quiet { margin-left: auto; gap: 4px 12px; flex-wrap: wrap; min-height: 30px; padding-block: 2px; }
+.runtime-fps strong { color: var(--ink); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.runtime-fps span { white-space: nowrap; }
 .notice, .runtime-failure { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 12px 32px 0; padding: 8px 12px; border: var(--border); border-radius: var(--radius); background: var(--tint); color: var(--ink); font-size: var(--font-small); max-height: 140px; overflow: auto; flex-shrink: 0; white-space: pre-wrap; }
 .notice.error, .runtime-failure { background: var(--danger-bg); border-color: var(--danger); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
@@ -42,9 +50,12 @@
 .split > div { min-width: 0; }
 .tuning-layout.without-preview { grid-template-columns: minmax(0, 1fr); }
 .tuning-form { display: grid; gap: 12px; align-items: start; }
-.tuning-form.paired { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.tuning-form.paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tuning-panel { min-width: 0; padding: 12px 16px; }
 .tuning-panel h2 { font-size: 15px; margin-bottom: 4px; }
+.behavior-links { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.model-section { margin-bottom: 12px; }
+.model-section .model-file { border: 0; padding: 0; }
 .tuning-panel .field-row { min-height: 46px; padding-block: 5px; gap: 8px 12px; }
 .tuning-panel .field-row:last-child { border-bottom: 0; }
 .tuning-panel .field-label { min-width: 0; flex-wrap: nowrap; font-size: 14px; gap: 6px; }
@@ -136,9 +147,6 @@
 .reference-points circle:focus { stroke: var(--ink); stroke-width: 2; }
 .tuning-layout.preview-detail { grid-template-columns: minmax(0,1fr); }
 .tuning-layout.preview-detail > div:first-child { display: none; }
-.algorithm-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
-.algorithm-heading h2 { font-size: 17px; }
-.algorithm-heading > button { flex-shrink: 0; }
 .algorithm-workspace .observation-surface { width: min(100%,520px,calc(360px * var(--capture-ratio))); }
 .decision-panel { margin-top: 12px; }
 .decision-panel > summary, .reference-settings summary { cursor: pointer; }
@@ -161,6 +169,7 @@
 .compact-preview-summary .scenario-state { text-align: left; margin: 6px 0 0; }
 .preview-details-link { width: 100%; justify-content: space-between; margin-top: 10px; padding: 8px 0; border-top: 1px solid var(--line-muted); border-radius: 0; font-size: 13px; }
 @media (max-width: 720px) {
+  .tuning-form.paired { grid-template-columns: minmax(0, 1fr); }
   .scenario-observation-layout { grid-template-columns: minmax(0,1fr); gap: 16px; }
   .scenario-window .observation-surface { max-height: 280px; }
 }
@@ -286,12 +295,7 @@
 .model-name { min-width: 0; overflow-wrap: anywhere; }
 .model-name strong { display: block; margin-top: 4px; font-weight: 400; }
 .model-file > button { margin-left: auto; flex-shrink: 0; }
-.device-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
-.device-grid > section { min-width: 0; }
-.device-tab-capture > section:nth-child(2), .device-tab-input > section:first-child { display: none; }
-.device-tab-capture > section:first-child { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; }
-.device-tab-capture > section:first-child > h2 { grid-column: 1 / -1; }
-.device-tab-input { max-width: 900px; }
+.device-settings, .device-diagnostics { max-width: 850px; }
 .device-select-row .rowcontrol { max-width: 100%; min-width: 0; gap: 8px; }
 #input-device { min-width: 0; max-width: min(360px, 48vw); }
 .capture-status { margin-block: 8px; }
@@ -336,16 +340,17 @@
   .nav button { padding: 8px; justify-content: center; }
   .profile-select { width: 140px; }
   .sectionnav { gap: 16px; }
-  .device-tab-capture > section:first-child { column-gap: 20px; }
   .run-state { margin-right: 4px; }
+  .profile-top { gap: 6px; }
+  .profile-save span { display: none; }
+  .runtime-strip { padding-inline: 16px; }
 }
 @media (max-width: 720px) {
   .workspace { padding: 20px 16px 12px; }
   .topbar { padding: 12px 16px; flex-wrap: wrap; gap: 8px; }
   .profile-top { flex: 1; }
   .top-actions { margin-left: auto; }
-  .split, .curve-layout, .device-tab-capture > section:first-child { grid-template-columns: minmax(0, 1fr); }
-  .device-tab-capture > section:first-child { display: block; }
+  .split, .curve-layout { grid-template-columns: minmax(0, 1fr); }
   .preview-surface { max-width: 260px; }
   .sectionnav { flex-wrap: nowrap; overflow-x: auto; gap: 20px; }
   .sectionnav button { flex-shrink: 0; }

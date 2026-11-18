@@ -1,6 +1,7 @@
 """Exercise shared preview scenarios using temporary profiles and no actuators."""
 import json
 from playwright.sync_api import sync_playwright,expect
+from desktop_test_navigation import behavior_tab, open_page
 from project_paths import PROJECT_ROOT
 
 OUT=PROJECT_ROOT/'output/playwright/integrated-preview'
@@ -27,8 +28,13 @@ def main():
             scope.locator('image').evaluate('async e=>{const image=new Image();image.src=e.href.baseVal;await image.decode();if(!image.naturalWidth)throw Error("missing image");}')
         page.screenshot(path=str(OUT/'workspace.png'))
         expect(compact.get_by_label('姿态',exact=True)).to_have_count(0)
-        compact.get_by_role('button',name='查看效果与决策').click()
+        compact.get_by_role('button',name='打开场景试算').click()
         expect(aside).to_be_visible()
+        aside.get_by_label('观察阶段').select_option('follow')
+        page.get_by_role('button',name='返回行为设置',exact=True).click()
+        expect(compact.get_by_label('预览阶段')).to_have_value('follow')
+        compact.get_by_role('button',name='打开场景试算').click()
+        aside.get_by_label('观察阶段').select_option('acquire')
         for pose in ['standing','crouching','wide','run_left','run_right']:
             aside.get_by_label('姿态',exact=True).select_option(pose)
             expect(aside.locator('[data-pose-image]')).to_have_attribute('data-pose-image',pose)
@@ -66,10 +72,17 @@ def main():
         assert response0!=aside.locator('[data-response-axis="0"]').inner_text()
         assert page.evaluate('calls.filter(c=>c.command==="geometry").length')==before+1
         aside.get_by_role('button',name='暂停移动',exact=True).click();settled()
+        x_before_feedback = aside.locator('[data-target]').get_attribute('cx')
+        page.get_by_role('button',name='打开运行反馈',exact=True).click()
+        expect(page.get_by_role('heading',name='运行反馈',exact=True)).to_be_visible()
+        page.get_by_role('button',name='返回场景试算',exact=True).click()
+        expect(aside.get_by_label('姿态',exact=True)).to_have_value('run_left')
+        expect(aside.locator('[data-target]')).to_have_attribute('cx',x_before_feedback)
         page.screenshot(path=str(OUT/'running-main.png'))
         aside.get_by_label('预览视图').select_option('detail')
         page.screenshot(path=str(OUT/'running-main-detail.png'))
-        aside.get_by_role('button',name='编辑首次瞄准参数').click()
+        page.get_by_role('button',name='编辑首次瞄准参数').click()
+        behavior_tab(page, '目标规则')
         expect(compact.locator('[data-pose-image]')).to_have_attribute('data-pose-image','run_left')
         compact.get_by_role('button',name='打开观察窗口').click()
         dialog=page.get_by_role('dialog',name='范围观察')
@@ -106,31 +119,35 @@ def main():
         expect(page.locator('.save-state')).to_have_text('已保存')
         assert not page.evaluate('calls.some(c=>["save","start","reload","stop"].includes(c.command))')
         # Current tuning values are used by the same scene, even after playback.
+        behavior_tab(page, '控制响应')
         field=page.locator('[id="f-gamepad.bodylock.output_limit_x"]')
         field.fill('20')
+        behavior_tab(page, '目标规则')
         page.wait_for_function('lastGeometry.request.values["gamepad.bodylock.output_limit_x"]===.2')
         assert page.evaluate('lastGeometry.request.values["gamepad.bodylock.output_limit_x"]')==.2
         assert abs(page.evaluate('lastGeometry.response.stick[0]'))<=.20001
-        compact.get_by_role('button',name='查看效果与决策').click()
+        compact.get_by_role('button',name='打开场景试算').click()
         expect(aside.get_by_label('姿态',exact=True)).to_have_value('run_right')
         expect(aside.get_by_label('观察阶段')).to_have_value('follow')
         expect(aside.get_by_label('当前规则判断')).to_be_visible()
         aside.get_by_role('button',name='播放移动',exact=True).click()
         page.wait_for_function('lastGeometry.request.motion===true')
-        aside.get_by_role('button',name='编辑持续跟随参数').click()
+        page.get_by_role('button',name='编辑持续跟随参数').click()
+        behavior_tab(page, '目标规则')
         page.wait_for_function('lastGeometry.request.motion===false')
-        compact.get_by_role('button',name='查看效果与决策').click()
+        compact.get_by_role('button',name='打开场景试算').click()
         expect(aside.get_by_role('button',name='播放移动',exact=True)).to_be_visible()
         aside.get_by_role('button',name='播放移动',exact=True).click()
         page.wait_for_function('lastGeometry.request.motion===true')
-        page.get_by_label('调校分类').get_by_role('button',name='开火与压枪',exact=True).click()
+        open_page(page, '行为设置');behavior_tab(page, '动作联动')
         page.wait_for_timeout(200)
         calls=page.evaluate('calls.filter(c=>c.command==="geometry").length')
         page.wait_for_timeout(300)
         assert page.evaluate('calls.filter(c=>c.command==="geometry").length')==calls
-        page.get_by_label('调校分类').get_by_role('button',name='效果与决策',exact=True).click()
+        open_page(page, '场景试算')
         expect(aside.get_by_role('button',name='播放移动',exact=True)).to_be_visible()
-        aside.get_by_role('button',name='编辑持续跟随参数').click()
+        page.get_by_role('button',name='编辑持续跟随参数').click()
+        behavior_tab(page, '目标规则')
         layouts=[]
         for width,height in [(1360,940),(824,600)]:
             page.set_viewport_size({'width':width,'height':height})
