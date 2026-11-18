@@ -9,15 +9,19 @@ const encode = (points) => points.map((p) => p.join(':')).join(';');
 const sameCurve = (a, b) => !!a && !!b && Object.entries(runtimeMapping(a)).every(([key,value]) => Math.abs(value-runtimeMapping(b)[key]) < 1e-9) && [...a.points, ...b.points].every(([x]) =>
   Math.abs(interpolate(a.points, x) - interpolate(b.points, x)) < 1e-7);
 
-export function curveOptions(library, snapshots) {
+export function curveOptions(library, snapshots, preset) {
   const options = [...library];
   const selected = snapshots.map((snapshot, index) => {
-    let match = options.find((e) => e.name === snapshot.name && sameCurve(e, snapshot)) || options.find((e) => sameCurve(e, snapshot));
+    let match = options.find((e) => e.name === snapshot.name && sameCurve(e, snapshot));
+    // Older presets used a generic name. Resolve them against built-ins only.
+    if (!match && snapshot === preset) match = library.find(e => e.readonly && sameCurve(e, snapshot));
     if (!match) { match = { ...snapshot, id: `snapshot-${index}` }; options.push(match); }
     return match.id;
   });
   return { options, selected };
 }
+
+const optionLabel = (curve) => curveLabel(curve) + (curve.id.startsWith('snapshot-') ? '（配置内副本）' : '');
 
 const inputSnapshot = (profile, seeds) => {
   const v = profile.values;
@@ -42,7 +46,8 @@ export function CurveSettings({ draft, seeds, library, ready, fields, setValue, 
   const [probe, setProbe] = useState(50);
   const aiSnapshot = draft.curve.definition;
   const manualSnapshot = inputSnapshot(draft, seeds);
-  const catalog = useMemo(() => curveOptions(library, [manualSnapshot, aiSnapshot]), [library, draft.curve, draft.values, seeds]);
+  const catalog = useMemo(() => curveOptions(library, [manualSnapshot, aiSnapshot],
+    draft.curve.algorithm !== 'custom_lut' ? aiSnapshot : null), [library, draft.curve, draft.values, seeds]);
   const [inputId, aiId] = catalog.selected;
   const input = catalog.options.find((e) => e.id === inputId), ai = catalog.options.find((e) => e.id === aiId);
   const enabled = draft.values['gamepad.output_transfer.enabled'];
@@ -72,9 +77,9 @@ export function CurveSettings({ draft, seeds, library, ready, fields, setValue, 
     <section className="curve-use-selectors">
       <div className="curve-input-field"><div className="field-label"><label htmlFor="input-curve">用户输入转译曲线</label><FieldHelp field={{label:'用户输入转译曲线',help:'按“$value”把你的摇杆输入转换为输出。曲线越陡，相同输入带来的输出变化越大；不影响另一项 AI 输出解算曲线。'}} value={curveLabel(input)}/></div>
         <Select id="input-curve" aria-label="用户输入转译曲线" value={inputId} disabled={!ready}
-          onChange={(e) => stage(catalog.options.find((item) => item.id === e.target.value), ai)}>{catalog.options.map((e) => <option key={e.id} value={e.id}>{curveLabel(e)}</option>)}</Select></div>
+          onChange={(e) => stage(catalog.options.find((item) => item.id === e.target.value), ai)}>{catalog.options.map((e) => <option key={e.id} value={e.id}>{optionLabel(e)}</option>)}</Select></div>
       <div className="stack"><div className="field-label"><label htmlFor="ai-curve">AI 输出解算曲线</label><FieldHelp field={{label:'AI 输出解算曲线',help:'按“$value”把 AI 所需的镜头响应换算成摇杆输出。应与游戏的实际响应一致；选择它不会更换你的手动输入曲线。'}} value={curveLabel(ai)}/></div><Select id="ai-curve" aria-label="AI 输出解算曲线" value={aiId} disabled={!ready}
-        onChange={(e) => stage(input, catalog.options.find((item) => item.id === e.target.value))}>{catalog.options.map((e) => <option key={e.id} value={e.id}>{curveLabel(e)}</option>)}</Select></div>
+        onChange={(e) => stage(input, catalog.options.find((item) => item.id === e.target.value))}>{catalog.options.map((e) => <option key={e.id} value={e.id}>{optionLabel(e)}</option>)}</Select></div>
     </section>
     <section className="curve-settings-preview" aria-label="当前选择的曲线预览">
       <div className="chart">

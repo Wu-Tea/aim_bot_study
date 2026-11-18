@@ -32,6 +32,8 @@ class TestRuntime:
         if self.fail_start: raise ValueError('测试启动失败')
         self.record = dict(game=game,config_path=str(path),profile_id=identifier,process_id=123,process_created=133333333333333337)
         from desktop_app.curve_binding import runtime_curve_binding
+        from desktop_app.settings import lookup
+        self.record['model_path'] = lookup(document, 'runtime.vision.model_path', '')
         self.record['curve_binding'] = runtime_curve_binding(document, game)
         return self.record
     def stop(self): self.stops += 1; self.record = None
@@ -524,6 +526,24 @@ class WebServiceTests(unittest.TestCase):
         self.assertEqual(len(boot['errors']),1)
         self.assertIn(bad.name,boot['errors'][0])
         self.assertEqual(bad.read_bytes(),b'{broken')
+
+    def test_selected_profile_opens_before_catalog_without_losing_its_revision(self):
+        current=self.call('create',{'name':'正在编辑'})
+        self.call('select',current)
+        with patch.object(self.service.repo,'read',wraps=self.service.repo.read) as reader:
+            boot=self.call('bootstrap',{'selected_only':True})
+            self.assertTrue(boot['profiles_pending'])
+            self.assertEqual([item['id'] for item in boot['profiles']],[current['id']])
+            reader.assert_called_once_with(self.service.repo.path(current['id']))
+        current=boot['profiles'][0]
+        current['values']['gamepad.ads.output_limit_x']=.47
+        saved=self.call('save',current)['profile']
+        with patch.object(self.service.repo,'read',wraps=self.service.repo.read) as reader:
+            rest=self.call('profile_catalog',{'selected':current['id']})
+            reader.assert_called_once_with(self.service.repo.path(self.profile['id']))
+        self.assertEqual(rest['order'],[self.profile['id'],current['id']])
+        self.assertEqual([item['id'] for item in rest['profiles']],[self.profile['id']])
+        self.assertEqual(self.call('save',saved)['profile']['values']['gamepad.ads.output_limit_x'],.47)
 
     def test_reset_recovers_invalid_draft(self):
         p=deepcopy(self.profile);p['values']['runtime.vision.capture_fps']=''

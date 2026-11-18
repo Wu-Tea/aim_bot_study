@@ -1,4 +1,4 @@
-import standingImage from './assets/poses/standing.png';
+import standingImage from './assets/poses/standing.webp';
 import crouchingImage from './assets/poses/crouching.png';
 import proneImage from './assets/poses/wide.png';
 import runLeftImage from './assets/poses/run_left.png';

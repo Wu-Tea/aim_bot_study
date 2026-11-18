@@ -274,7 +274,8 @@ class RuntimeManager:
                 raise ValueError('已有其他入口启动了控制程序，请从原入口停止后再启动。')
             validate_fields(document, [game])
             settings = effective(document, game)
-            model = self.root / lookup(settings, 'runtime.vision.model_path', '')
+            model_path = lookup(settings, 'runtime.vision.model_path', '')
+            model = self.root / model_path
             if not self.executable.is_file():
                 raise ValueError('运行程序不存在，请先完成 Native 构建。')
             if not model.is_file():
@@ -303,6 +304,7 @@ class RuntimeManager:
                 raise ValueError(tail(stderr) or '程序启动后立即退出，请查看日志。')
             from .curve_binding import runtime_curve_binding
             record = {'process_id': self.child.pid, 'process_created': identity['created'], 'game': game,
+                      'model_path': model_path,
                       'curve_binding': runtime_curve_binding(document, game),
                       'executable_path': str(self.executable), 'config_path': str(config_path), 'profile_id': profile_id,
                       'stdout_path': str(stdout), 'stderr_path': str(stderr),

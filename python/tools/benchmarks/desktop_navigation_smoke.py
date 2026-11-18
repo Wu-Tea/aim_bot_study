@@ -34,6 +34,49 @@ def main():
         button = lambda name: (page.get_by_label('行为分类') if name in BEHAVIOR_TABS else page).get_by_role('button', name=name, exact=True)
         heading = lambda name: expect(page.get_by_role('heading', name=name, exact=True)).to_be_visible()
 
+        page.evaluate("""() => {
+          const start = document.startViewTransition.bind(document);
+          window.contentTransitions = [];
+          document.startViewTransition = update => {
+            const transition = start(update);
+            const entry = {names: [], opacity: []};
+            window.contentTransitions.push(entry);
+            transition.ready.then(() => {
+              const fades = document.getAnimations().filter(a => a.animationName?.includes('content-fade-'));
+              entry.names = fades.map(a => a.animationName);
+              const originalTimes = fades.map(a => a.currentTime);
+              for (const time of [35, 70, 105]) {
+                fades.forEach(a => { a.currentTime = time; });
+                entry.opacity.push(['old','new'].map(side =>
+                  Number(getComputedStyle(document.documentElement, `::view-transition-${side}(desktop-content)`).opacity)));
+              }
+              fades.forEach((a,index) => { a.currentTime = originalTimes[index]; });
+            }, () => {});
+            return transition;
+          };
+        }""")
+        button('控制响应').click()
+        page.wait_for_function("""contentTransitions.some(({names}) =>
+            names.some(name => name?.includes('fade-in')) &&
+            names.some(name => name?.includes('fade-out')))""")
+        early, midpoint, late = page.evaluate('contentTransitions[0].opacity')
+        assert early[0] > 0 and early[1] == 0, early
+        assert midpoint == [0, 0], midpoint
+        assert late[0] == 0 and late[1] > 0, late
+        page.evaluate("""() => {
+          const tabs = [...document.querySelectorAll('.sectionnav button')];
+          tabs.find(button => button.textContent === '动作联动').click();
+          tabs.find(button => button.textContent === '目标规则').click();
+        }""")
+        expect(button('目标规则')).to_have_attribute('aria-pressed', 'true')
+        page.emulate_media(reduced_motion='reduce')
+        count = page.evaluate('contentTransitions.length')
+        button('控制响应').click()
+        expect(button('控制响应')).to_have_attribute('aria-pressed', 'true')
+        assert page.evaluate('contentTransitions.length') == count
+        page.emulate_media(reduced_motion='no-preference')
+        checks.append('Behavior tabs fade out then in without overlap, honor reduced motion and keep the latest rapid selection')
+
         nav('行为设置')
         heading('行为设置')
         button('控制响应').click()
@@ -60,8 +103,14 @@ def main():
         checks.append('Configuration management preserves the selected profile and draft; new-profile setup returns to the list')
 
         nav('行为设置');button('目标规则').click()
-        page.locator('.top-actions').get_by_role('button',name='选择模型',exact=True).click()
-        heading('行为设置');button('返回目标规则').click()
+        button('设置识别模型').click()
+        heading('行为设置')
+        expect(button('设置识别模型')).to_have_count(0)
+        expect(button('选择模型…')).to_be_focused()
+        button('选择模型…').click()
+        expect(button('选择模型…')).to_be_enabled()
+        expect(page.get_by_role('dialog')).to_have_count(0)
+        button('返回目标规则').click()
         expect(page.locator('.sectionnav button.active')).to_have_text('目标规则')
         checks.append('Cancelled model selection returns to the originating tuning tab')
 

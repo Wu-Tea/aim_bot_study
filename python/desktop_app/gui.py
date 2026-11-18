@@ -1,13 +1,8 @@
 """Application entry: WebView2 window and native runtime command actions."""
 from project_paths import PROJECT_ROOT
 import argparse
-import json
 import os
 from pathlib import Path
-import time
-
-from .runtime import RuntimeManager
-from .settings import ConfigStore, effective, lookup
 
 
 def main():
@@ -18,6 +13,11 @@ def main():
     args = parser.parse_args()
     project = Path(args.root).resolve()
     if args.action:
+        import json
+        import time
+        from .runtime import RuntimeManager
+        from .settings import ConfigStore, effective, lookup
+
         store = ConfigStore(project)
         if args.action == 'migrate':
             print(json.dumps({'migrated': store.migrate_games()}))
@@ -49,7 +49,10 @@ def main():
     import ctypes
     import hashlib
     from ctypes import wintypes
-    from .runtime import kernel
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+    kernel.CreateMutexW.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     lock_name = 'Local\\gamepad_assistant_' + hashlib.sha256(os.path.normcase(str(project)).encode()).hexdigest()[:16]
     ui_lock = kernel.CreateMutexW(None, False, lock_name)
     if not ui_lock:

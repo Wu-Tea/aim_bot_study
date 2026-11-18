@@ -143,12 +143,12 @@ class ProfileRepository:
     def entries(self):
         return [data for data, _raw in self.read_entries()]
 
-    def read_entries(self):
+    def read_entries(self, opened=None):
         """Validated documents with the exact bytes used for optimistic writes."""
         entries, self.errors = [], []
         for path in sorted(self.folder.glob('p_*.json')):
             try:
-                entries.append(self.read(path))
+                entries.append(opened if opened and path.stem == opened[0]['id'] else self.read(path))
             except (OSError, ValueError, TypeError, KeyError) as error:
                 self.errors.append(f'{path.name}：{error}')
         return sorted(entries,key=lambda entry:(entry[0].get('created_at_utc',''),entry[0]['id']))

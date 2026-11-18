@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from project_paths import PROJECT_ROOT
 from desktop_app.test_desktop import require_isolated_gui
-from desktop_app.web_host import launch
+from desktop_app.web_host import UI_URL, launch
 from desktop_app.web_service import WorkspaceService
 sys.path.insert(0,str(PROJECT_ROOT/'python/tests'))
 from test_desktop_web_service import TestRuntime
@@ -23,12 +23,22 @@ def main():
         if not result['ok']:raise RuntimeError(result['error'])
         def check(window,_):
             try:
+                def wait_for(selector):
+                    deadline=time.monotonic()+5
+                    while time.monotonic()<deadline:
+                        if window.evaluate_js('!!document.querySelector(' + json.dumps(selector) + ')'):
+                            return
+                        time.sleep(.02)
+                    raise AssertionError(selector)
+
                 deadline=time.monotonic()+25
                 while time.monotonic()<deadline:
                     state=window.evaluate_js('({title:document.title,text:document.body.innerText,bridge:!!window.pywebview?.api})')
                     if state and '宿主桥接验证' in state['text']:break
                     time.sleep(.2)
                 else:raise RuntimeError('WebView2 did not bootstrap: '+str(state))
+                assert window.evaluate_js('location.href') == UI_URL
+                assert window.native.Controls.Find('startupSkeleton', False).Length == 0
                 picker=window.evaluate_js("({supported:CSS.supports('appearance','base-select'),appearance:getComputedStyle(document.querySelector('select')).appearance})")
                 assert picker == {'supported':True,'appearance':'base-select'}, picker
                 window.run_js('''(() => {
@@ -45,6 +55,8 @@ def main():
                 layouts=[]
                 for page_name in ['行为设置','曲线库','场景试算','运行反馈']:
                     window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent===' + json.dumps(page_name) + ').click()')
+                    if page_name == '曲线库':
+                        wait_for('.curve-workspace table tbody tr')
                     time.sleep(.2)
                     layout=window.evaluate_js('''(() => {
                         const outer=document.querySelector('.viewport');
@@ -97,6 +109,7 @@ def main():
                 })()''')
                 assert haptics=={'enabled':False,'strength':'24','visible':True}, haptics
                 window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="画面感知").click()')
+                wait_for('[aria-label="敌人标识颜色色盘"]')
                 palette=window.evaluate_js('''(() => {
                     const input=document.querySelector('[aria-label="敌人标识颜色色盘"]');
                     return {type:input.type,value:input.value};
@@ -122,6 +135,7 @@ def main():
                 assert observation=={'viewBox':'-320 -256 640 512','equalScale':True}, observation
                 window.evaluate_js('document.querySelector("[aria-label=\\"关闭观察窗口\\"]").click()')
                 window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="动作联动").click()')
+                wait_for('[id="f-gamepad.detection_haptics.enabled"]')
                 window.evaluate_js('''(() => {
                     document.getElementById('f-gamepad.detection_haptics.enabled').click();
                     const input=document.getElementById('f-gamepad.detection_haptics.strength');

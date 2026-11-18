@@ -61,7 +61,8 @@ def child(root, output):
                 raise AssertionError(expression)
             wait('!!document.getElementById("f-gamepad.ads.pickup_base_radius_px") && document.querySelector(".save-state")?.textContent==="已保存"')
             marks['form_ready_ms']=(time.perf_counter()-ENTRY)*1000
-            wait('!!document.querySelector(".preview-readout")')
+            assert not window.evaluate_js('!!document.getElementById("startup-screen")')
+            wait('!!document.querySelector("[data-pose-image]")')
             marks['preview_ready_ms']=(time.perf_counter()-ENTRY)*1000
             marks['navigation']=window.evaluate_js('JSON.parse(JSON.stringify(performance.getEntriesByType("navigation")[0]))')
             first_views={}
@@ -70,7 +71,7 @@ def child(root, output):
                 window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent==='+json.dumps(name)+').click()')
                 wait('document.querySelector("h1")?.textContent==='+json.dumps(name))
                 first_views[name]=(time.perf_counter()-before)*1000
-            wait('!!document.querySelector(".preview-readout")')
+            wait('!!document.querySelector("[aria-label=打开观察窗口]:enabled")')
             before=time.perf_counter()
             window.evaluate_js('document.querySelector("[aria-label=打开观察窗口]").click()')
             wait('!!document.querySelector(".observation-window")')
@@ -105,25 +106,33 @@ def main():
         service=WorkspaceService(root,ReadOnlyRuntime(PROJECT_ROOT),curve_source=PROJECT_ROOT)
         created=service.dispatch('create',{'name':'启动验证'})
         assert created['ok'],created.get('error')
+        selected=created['data']['id']
+        assert service.dispatch('select',{'id':selected})['ok']
         seed=service.repo.read(service.repo.path(created['data']['id']))[0]
         for count in (4,40):
             for i in range(len(service.repo.entries()),count):
                 doc=deepcopy(seed);doc['id']='p_'+uuid.uuid4().hex;doc['name']=f'启动验证 {i+1}'
                 service.repo.path(doc['id']).write_text(json.dumps(doc,ensure_ascii=False),encoding='utf-8')
             for trial in range(5):
-                probe=WorkspaceService(root,ReadOnlyRuntime(PROJECT_ROOT),curve_source=PROJECT_ROOT)
-                reads=[]
-                read=probe.repo.read
-                def counted(path):
-                    reads.append(str(path))
-                    return read(path)
-                probe.repo.read=counted
-                before=time.perf_counter()
-                result=probe.dispatch('bootstrap')
-                elapsed=(time.perf_counter()-before)*1000
-                assert result['ok'],result.get('error')
-                assert len(result['data']['profiles'])==count
-                backend.append(dict(profiles=count,trial=trial,ms=elapsed,reads=len(reads)))
+                for selected_only in (False,True):
+                    probe=WorkspaceService(root,ReadOnlyRuntime(PROJECT_ROOT),curve_source=PROJECT_ROOT)
+                    reads=[]
+                    read=probe.repo.read
+                    def counted(path):
+                        reads.append(str(path))
+                        return read(path)
+                    probe.repo.read=counted
+                    before=time.perf_counter()
+                    result=probe.dispatch('bootstrap',{'selected_only':selected_only})
+                    elapsed=(time.perf_counter()-before)*1000
+                    assert result['ok'],result.get('error')
+                    expected=1 if selected_only else count
+                    assert len(result['data']['profiles'])==len(reads)==expected
+                    backend.append(dict(profiles=count,trial=trial,selected_only=selected_only,ms=elapsed,reads=len(reads)))
+                    if selected_only:
+                        catalog=probe.dispatch('profile_catalog',{'selected':selected})
+                        assert catalog['ok'] and len(catalog['data']['profiles'])==count-1
+                        assert len(reads)==count
             if count==4:
                 for trial in range(3):
                     result_file=out/f'{args.label}-host-{trial}.json'

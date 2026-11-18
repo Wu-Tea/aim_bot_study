@@ -16,9 +16,10 @@ def main():
         root=Path(folder)
         runtime=TestRuntime()
         service=WorkspaceService(root,runtime,curve_source=PROJECT_ROOT)
+        model_paths = iter(('test.engine', 'replacement.engine'))
         def dialogs(mode,name,filters):
             if mode=='save':return str(root/name)
-            if 'TensorRT' in filters[0]:return str(root/'test.engine')
+            if 'TensorRT' in filters[0]:return str(root / next(model_paths, 'replacement.engine'))
             for path in root.glob('*.json'):
                 data=json.loads(path.read_text(encoding='utf-8'))
                 if ('响应曲线' in filters[0]) == (data.get('kind')=='normalized_stick_response'):

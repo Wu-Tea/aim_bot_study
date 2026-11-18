@@ -67,8 +67,19 @@ export function CurveWorkspace({ view, draft, seeds, fields, setValue, onApply, 
   });
   const saveLibrary = (asNew = false) => run('正在保存曲线…', async () => {
     if (!editValid) { setMessage('起点与终点之和必须小于 100%，请保留有效区间。'); return; }
-    const data = await rpc('curve_library_save', { ...edit, id: !asNew && !edit.readonly && !edit.temporary ? edit.id : undefined });
-    setLibrary(data); setEdit(null); setOriginal(null); setMessage('已保存到曲线库');
+    const id = !asNew && !edit.readonly && !edit.temporary ? edit.id : undefined;
+    const data = await rpc('curve_library_save', { ...edit, id });
+    const recalculate = id && result && (id === baseId || id === targetId);
+    if (recalculate) setResult(null);
+    setLibrary(data); setEdit(null); setOriginal(null);
+    setMessage(recalculate ? '曲线已保存。请重新计算融合曲线。' : '已保存到曲线库');
+  });
+  const archiveCurve = () => run('正在归档曲线…', async () => {
+    setLibrary(await rpc('curve_library_archive', { id: edit.id }));
+    if (baseId === edit.id) changeSelection(setBaseId, '');
+    if (targetId === edit.id) changeSelection(setTargetId, '');
+    setMessage(`已归档“${edit.name}”`);
+    setEdit(null); setOriginal(null); setArchiveConfirm(false);
   });
   const saveResult = () => run('正在保存曲线…', async () => {
     setLibrary(await rpc('curve_library_save', result)); setMessage('转译曲线已保存到曲线库'); setPreparing(false); setResult(null); setBaseId(''); setTargetId('');
@@ -169,7 +180,7 @@ export function CurveWorkspace({ view, draft, seeds, fields, setValue, onApply, 
           <button className="primary" title="保存曲线（Ctrl+S）" disabled={!canSaveCurve} onClick={() => saveLibrary(false)}>{edit.readonly ? '保存为副本' : '保存曲线'}</button>
           <Menu label="曲线操作" items={editorActions} />
         </div>
-        {archiveConfirm && <div className="curve-library-toolbar"><span>将“{edit.name}”移入归档？</span><button onClick={() => run('正在归档曲线…', async () => { setLibrary(await rpc('curve_library_archive', { id: edit.id })); setMessage(`已归档“${edit.name}”`); setEdit(null); setOriginal(null); setArchiveConfirm(false); })}>确认归档</button><button onClick={() => setArchiveConfirm(false)}>取消</button></div>}
+        {archiveConfirm && <div className="curve-library-toolbar"><span>归档“{edit.name}”？使用它的配置会保留已保存的曲线。</span><button disabled={editPending} onClick={archiveCurve}>确认归档</button><button onClick={() => setArchiveConfirm(false)}>取消</button></div>}
         {edit.source?.url && /^https?:\/\//.test(edit.source.url) && <a href={edit.source.url} target="_blank" rel="noreferrer">数据来源</a>}
         {edit.source?.kind === 'calculated' && <p className="curve-status">{edit.source.base_name} → {edit.source.target_name}</p>}
         <section className="curve-deadzones" aria-label="曲线死区">

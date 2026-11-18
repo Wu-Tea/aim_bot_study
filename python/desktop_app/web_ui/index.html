@@ -1,1 +1,78 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><link rel="icon" href="data:,"><title>手柄助手</title></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>手柄助手</title>
+  <style>
+    #startup-screen {
+      position: fixed; inset: 0; z-index: 1; pointer-events: none;
+      display: grid; grid-template: 56px minmax(0, 1fr) 39px / 224px minmax(0, 1fr);
+      overflow: hidden; background: #141414; color: #f2f2f2;
+    }
+    #startup-screen * { box-sizing: border-box; }
+    :where(#startup-screen) span { display: block; height: 12px; border-radius: 5px; background: #ffffff10; }
+    .startup-brand, .startup-bar {
+      display: flex; align-items: center; padding: 0 24px; border-bottom: 1px solid #ffffff0d;
+    }
+    .startup-brand { font: 500 17px/24px "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI", sans-serif; }
+    .startup-bar span { width: 184px; height: 36px; border-radius: 11px; }
+    .startup-sidebar {
+      grid-row: 2 / 4; display: grid; align-content: start; gap: 22px; padding: 32px;
+      background: #101010; border-right: 1px solid #ffffff0d;
+    }
+    .startup-sidebar span { width: 82px; }
+    .startup-main { overflow: hidden; padding: 18px 32px 0 36px; }
+    .startup-main > span:first-child { width: 100px; height: 24px; margin: 4px 0 20px; }
+    .startup-main > span:nth-child(2) { width: min(332px, 100%); height: 40px; margin-bottom: 16px; }
+    .startup-panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 400px); gap: 16px; }
+    .startup-card { padding: 16px; background: #1e1e1e; border: 1px solid #ffffff0d; border-radius: 14px; }
+    .startup-card > span:first-child { width: 82px; height: 14px; margin-bottom: 15px; }
+    .startup-row { display: flex; align-items: center; justify-content: space-between; height: 46px; border-top: 1px solid #ffffff0d; }
+    .startup-row > span:first-child { width: min(40%, 124px); }
+    .startup-row > span:last-child { width: 88px; height: 30px; border-radius: 9px; }
+    .startup-preview > span:last-child { height: 144px; margin: 0 auto; border: 1px dashed #ffffff16; background: none; }
+    .startup-footer { grid-column: 2; border-top: 1px solid #ffffff0d; }
+    @media (max-width: 1150px) {
+      #startup-screen { grid-template-columns: 176px minmax(0, 1fr); }
+      .startup-main { padding-inline: 28px; }
+      .startup-panels { grid-template-columns: minmax(0, 1fr) minmax(260px, .8fr); }
+    }
+    @media (max-width: 900px) {
+      #startup-screen { grid-template-columns: 60px minmax(0, 1fr); }
+      .startup-brand { width: 60px; overflow: hidden; padding: 0; justify-content: center; }
+      .startup-brand strong { display: none; }
+      .startup-brand::after { content: ""; width: 20px; height: 14px; border: 2px solid #ffffff50; border-radius: 5px; }
+      .startup-sidebar { padding-inline: 19px; }
+      .startup-sidebar span { width: 20px; }
+    }
+    @media (max-width: 720px) {
+      .startup-panels { grid-template-columns: minmax(0, 1fr); }
+      .startup-preview { display: none; }
+    }
+  </style>
+</head>
+<body style="margin: 0; background: #141414">
+  <div id="startup-screen" role="status" aria-label="正在加载配置">
+    <div class="startup-brand" aria-hidden="true"><strong>手柄助手</strong></div>
+    <div class="startup-bar" aria-hidden="true"><span></span></div>
+    <div class="startup-sidebar" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+    <div class="startup-main" aria-hidden="true">
+      <span></span><span></span>
+      <div class="startup-panels">
+        <div class="startup-card">
+          <span></span>
+          <div class="startup-row"><span></span><span></span></div>
+          <div class="startup-row"><span></span><span></span></div>
+          <div class="startup-row"><span></span><span></span></div>
+        </div>
+        <div class="startup-card startup-preview"><span></span><span></span></div>
+      </div>
+    </div>
+    <div class="startup-footer" aria-hidden="true"></div>
+  </div>
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+</html>

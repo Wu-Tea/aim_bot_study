@@ -1,11 +1,15 @@
 """Use the real desktop navigation in browser smoke checks."""
 
+from playwright.sync_api import expect
+
 PRIMARY_PAGES = ("曲线库", "行为设置", "场景试算", "运行反馈")
 BEHAVIOR_TABS = ("画面感知", "目标规则", "控制响应", "动作联动")
 
 
 def behavior_tab(page, label):
-    page.get_by_label("行为分类").get_by_role("button", name=label, exact=True).click()
+    tab = page.get_by_label("行为分类").get_by_role("button", name=label, exact=True)
+    tab.click()
+    expect(tab).to_have_attribute("aria-pressed", "true")
 
 
 def open_page(page, label):

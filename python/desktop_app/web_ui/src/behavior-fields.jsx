@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { ChevronRight } from "lucide-react";
 import { Field } from "./fields";
 
@@ -58,7 +58,7 @@ export function behaviorSectionFor(path) {
   return sectionByPath.get(path);
 }
 
-export function BehaviorFields({ tab, fields, values, setValue }) {
+export const BehaviorFields = memo(function BehaviorFields({ tab, fields, values, setValue }) {
   const byPath = new Map(fields.map(field => [field.path, field]));
   const renderFields = (keys) => keys.map(path => {
     const field = byPath.get(path);
@@ -80,4 +80,4 @@ export function BehaviorFields({ tab, fields, values, setValue }) {
       ))}
     </div>
   );
-}
+});

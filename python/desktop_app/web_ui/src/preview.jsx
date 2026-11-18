@@ -17,7 +17,7 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
   const requestX=playing?0:offset[0],requestY=offset[1];
   const key=useMemo(()=>JSON.stringify([valuesJson,mode,height,pose,requestX,requestY,playing]),[valuesJson,mode,height,pose,requestX,requestY,playing]);
   useEffect(()=>{
-    if(!active)return;
+    if(!active || geometry?.key===key)return;
     let alive=true;
     const serial=++request.current;
     const timer=setTimeout(()=>{

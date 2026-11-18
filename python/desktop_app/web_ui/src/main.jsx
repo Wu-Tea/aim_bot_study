@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Dialog } from "radix-ui";
 import {
@@ -17,19 +18,20 @@ import {
   ArrowLeft,
   RefreshCw,
   ChevronRight,
+  Box,
 } from "lucide-react";
 import { IconButton, Menu, Select } from "./controls";
 import { Field, isFieldValid } from "./fields";
 import { BehaviorFields, behaviorSectionFor, behaviorTabs } from "./behavior-fields";
 import { FieldHelp } from './field-help';
 import { Preview } from "./preview";
-import { CurveWorkspace } from "./curve-workspace";
 import { Feedback, RuntimeStrip } from "./feedback";
 import { WindowControls } from "./window-controls";
 import { copy, eq, rpc, phases } from "./bridge";
 import "./surfaces.css";
 import "./app.css";
 import "./solid-glass.css";
+const CurveWorkspace = lazy(() => import("./curve-workspace").then(module => ({ default: module.CurveWorkspace })));
 const titles = {
   tuning: "行为设置",
   curves: "响应曲线",
@@ -40,6 +42,8 @@ const titles = {
   feedback: "运行反馈",
 };
 const parentPage = { curves: "tuning" };
+const modelPath = (profile) => profile?.values["runtime.vision.model_path"] || "";
+const modelName = (path) => path.split(/[\\/]/).at(-1);
 function App() {
   const [boot, setBoot] = useState(null),
     [drafts, setDrafts] = useState({}),
@@ -48,8 +52,11 @@ function App() {
     [page, setPage] = useState("tuning"),
     [tab, setTab] = useState("target");
   const [previewMode, setPreviewMode] = useState("acquire");
+  const [catalogState, setCatalogState] = useState(null);
   const [returnView, setReturnView] = useState(null);
   const returnScroll = useRef(null);
+  const navigationTransition = useRef(null);
+  const selectionInitialized = useRef(false);
   const [curveDraftPending, setCurveDraftPending] = useState(false);
   const curveSaveRef = useRef(null);
   const [focusField, setFocusField] = useState(null);
@@ -66,6 +73,7 @@ function App() {
     statusEpoch = useRef(0),
     viewport = useRef(null);
   const draft = drafts[selected];
+  const selectedModel = modelPath(draft);
   const captureNote = status.capture?.message === '已关闭' ? '' : status.capture?.message;
   const requestModalClose = () => {
     if (busy) return;
@@ -74,28 +82,54 @@ function App() {
       setModal({ ...modal, confirmDiscard: true });
     else setModal(null);
   };
-  const enterPage = (destination, behaviorSection) => {
+  const cancelNavigation = useCallback(() => {
+    const transition = navigationTransition.current;
+    navigationTransition.current = null;
+    transition?.skipTransition();
+  }, []);
+  const enterPage = useCallback((destination, behaviorSection) => {
+    cancelNavigation();
     if (destination !== page || (behaviorSection && behaviorSection !== tab)) {
       setReturnView((parent) => ({ page, tab, scroll: viewport.current?.scrollTop || 0, parent }));
       setPage(destination);
     }
     if (behaviorSection) setTab(behaviorSection);
+  }, [cancelNavigation, page, tab]);
+  const openScenario = useCallback(() => enterPage("scenario"), [enterPage]);
+  const switchBehaviorTab = (id) => {
+    if (tab === id && !navigationTransition.current) return;
+    cancelNavigation();
+    const update = () => setTab(id);
+    if (!boot || !document.startViewTransition || !CSS.supports("selector(:active-view-transition)") ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      update();
+      return;
+    }
+    const transition = document.startViewTransition(() => {
+      if (navigationTransition.current === transition) flushSync(update);
+    });
+    navigationTransition.current = transition;
+    const finish = () => {
+      if (navigationTransition.current === transition) navigationTransition.current = null;
+    };
+    transition.finished.then(finish, finish);
   };
   const goBack = () => {
     if (!returnView) return;
+    cancelNavigation();
     returnScroll.current = returnView.scroll;
     setPage(returnView.page);
     if (returnView.page === "tuning") setTab(returnView.tab);
     setReturnView(returnView.parent);
   };
-  const dirtyById = useMemo(() => Object.fromEntries(
-    Object.values(drafts).map((p) => [p.id,
-      !eq(
-        { values: p.values, curve: p.curve, config: p.config },
-        { values: saved[p.id]?.values, curve: saved[p.id]?.curve, config: saved[p.id]?.config },
-      ),
-    ]),
-  ), [drafts, saved]);
+  const dirtyById = useMemo(() => Object.fromEntries(Object.values(drafts).map((p) => {
+    const previous = saved[p.id];
+    return [p.id, p !== previous && (
+      (p.values !== previous?.values && !eq(p.values, previous?.values)) ||
+      (p.curve !== previous?.curve && !eq(p.curve, previous?.curve)) ||
+      (p.config !== previous?.config && !eq(p.config, previous?.config))
+    )];
+  })), [drafts, saved]);
   const dirty = (p) => !!p && dirtyById[p.id];
   // A primitive snapshot keeps unrelated edits out of preview rendering/RPC.
   const geometryValuesJson = useMemo(() => draft && boot ? JSON.stringify(
@@ -122,19 +156,23 @@ function App() {
   ].join('、');
   const transitioning =
     owned && ["starting", "stopping"].includes(status.phase);
-  // Saved bindings survive reopening the desktop; process-local reload state does not.
+  // The launch record survives reopening the desktop; local reload state does not.
   const curveBindingKnown = !!(active?.curve_binding && saved[selected]?.curve_binding);
+  const modelBindingKnown = typeof active?.model_path === "string";
   const needsRestart = owned && (restartFor === active.process_id ||
+    (modelBindingKnown && active.model_path !== modelPath(saved[selected])) ||
     (curveBindingKnown && JSON.stringify(active.curve_binding) !== JSON.stringify(saved[selected].curve_binding)));
+  const canApply = owned && !needsRestart && (!modelBindingKnown || active.model_path === selectedModel);
   const appliedState = owned && application?.processId === active.process_id ? application.state : null;
   const setDraft = (d) => setDrafts((prev) => ({ ...prev, [d.id]: d }));
   const curveWorkspaceCache = useRef({});
   const remember = (d) => {
-    setSaved((prev) => ({ ...prev, [d.id]: copy(d) }));
+    setSaved((prev) => ({ ...prev, [d.id]: d }));
     setDraft(d);
   };
   const run = async (label, work) => {
     if (pendingRef.current) return;
+    cancelNavigation();
     pendingRef.current = true;
     setBusy(label);
     setNotice(null);
@@ -156,13 +194,15 @@ function App() {
   useEffect(() => {
     let alive = true;
     const load = () =>
-      rpc("bootstrap")
+      rpc("bootstrap", { selected_only: true })
         .then((data) => {
           if (!alive) return;
           setBoot(data);
+          if (data.profiles_pending) setCatalogState("loading");
           const items = Object.fromEntries(data.profiles.map((p) => [p.id, p]));
-          setDrafts(copy(items));
-          setSaved(copy(items));
+          // Edits replace draft objects, so shared references denote untouched profiles.
+          setDrafts(items);
+          setSaved(items);
           setSelected(
             items[data.selected]
               ? data.selected
@@ -187,6 +227,39 @@ function App() {
       window.removeEventListener("pywebviewready", load);
     };
   }, []);
+  useLayoutEffect(() => {
+    if (boot || connection) document.getElementById("startup-screen")?.remove();
+  }, [boot, connection]);
+  useEffect(() => {
+    if (catalogState !== "loading") return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const data = await rpc("profile_catalog", { selected: boot.selected });
+        if (!alive) return;
+        const catalog = Object.fromEntries(data.profiles.map(profile => [profile.id, profile]));
+        const mergeCatalog = current => {
+          const merged = { ...catalog, ...current };
+          const order = new Set([...data.order, ...Object.keys(merged)]);
+          return Object.fromEntries([...order].filter(id => merged[id]).map(id => [id, merged[id]]));
+        };
+        setDrafts(mergeCatalog);
+        setSaved(mergeCatalog);
+        setCatalogState(null);
+        if (data.errors.length) setNotice({
+          error: true,
+          text: "部分配置未能读取，原文件已保留：\n" + data.errors.join("\n"),
+        });
+      } catch (error) {
+        if (!alive) return;
+        setCatalogState("failed");
+        setNotice({ error: true, text: "配置列表读取失败：" + error.message });
+      }
+    };
+    // Let the current profile paint before requesting the remaining entries.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(load); });
+    return () => { alive = false; cancelAnimationFrame(frame); };
+  }, [boot, catalogState]);
   useEffect(() => {
     if (!boot) return;
     let alive = true,
@@ -261,13 +334,15 @@ function App() {
     }
     setFocusField(null);
   }, [focusField, busy, page, tab, selected]);
-  const valuesUpdate = (changes) =>
-    setDraft({ ...draft, values: { ...draft.values, ...changes } });
-  const setValue = (path, value) => {
+  const valuesUpdate = useCallback((changes) => setDrafts((current) => {
+    const profile = current[selected];
+    return { ...current, [selected]: { ...profile, values: { ...profile.values, ...changes } } };
+  }), [selected]);
+  const setValue = useCallback((path, value) => {
     valuesUpdate({ [path]: value });
-    if (notice?.field?.profileId === selected && notice.field.path === path &&
-        isFieldValid(boot.fields.find((field) => field.path === path), value)) setNotice(null);
-  };
+    setNotice((current) => current?.field?.profileId === selected && current.field.path === path &&
+      isFieldValid(boot.fields.find((field) => field.path === path), value) ? null : current);
+  }, [boot, selected, valuesUpdate]);
   const applyResult = (result) => {
     if (result.status) {
       ++statusEpoch.current;
@@ -319,7 +394,7 @@ function App() {
     error.field = { profileId: candidate.id, path: invalid.path };
     throw error;
   };
-  const save = (apply = true) =>
+  const save = (apply) =>
     safely("正在校验并保存…", async () =>
       applyResult(await rpc("save", { ...proposal(), apply })),
     );
@@ -355,28 +430,24 @@ function App() {
       applyResult(result);
       if (!result.error) setRestartFor(null);
     });
-  const startSelection = () => {
-    if (!draft?.values["runtime.vision.model_path"]) {
-      editBehavior("perception");
-      chooseModel();
-    } else start();
-  };
   useEffect(() => {
     const key = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
         if (!modal && !busy) {
           if (page === 'curveLibrary') curveSaveRef.current?.();
-          else if (draft) save();
+          else if (draft) save(canApply);
         }
       }
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [draft, modal, busy, page, tab, previewMode]);
+  }, [draft, modal, busy, page, tab, previewMode, canApply]);
   useEffect(() => {
-    if (selected && boot)
-      rpc("select", { id: selected }).catch((e) =>
+    if (!selected || !boot) return;
+    const alreadySelected = !selectionInitialized.current && selected === boot.selected;
+    selectionInitialized.current = true;
+    if (!alreadySelected) rpc("select", { id: selected }).catch((e) =>
         setNotice({ error: true, text: e.message }),
       );
   }, [selected, boot]);
@@ -475,12 +546,11 @@ function App() {
       } else if (m.kind === "reset") {
         setDraft(await rpc("reset", draft));
         setNotice({ text: '初始参数已载入草稿，保存后生效。' });
-      } else if (m.kind === "modelSelect") {
+      } else if (m.kind === "modelSelect" || m.kind === "modelUnlink") {
         setDraft({
           ...m.candidate,
           values: { ...m.candidate.values, ...m.changes },
         });
-        setNotice({ text: "模型与输入规格已载入草稿，保存后生效。" });
       }
       setModal(null);
     });
@@ -541,15 +611,16 @@ function App() {
     },
   ];
   const menuItems = [
-    { label: "管理配置", action: () => enterPage("profiles") },
+    { label: "管理配置", disabled: !!catalogState, action: () => enterPage("profiles") },
+    ...(catalogState === "failed" ? [{ label: "重新读取配置列表", action: () => setCatalogState("loading") }] : []),
     ...(draft ? [
         { label: "手柄绑定", action: () => enterPage("devices") },
         null,
-        ...(owned ? [{ label: "仅保存配置", action: () => save(false) }] : []),
-        ...(owned ? [{
+        ...(canApply ? [{ label: "仅保存配置", action: () => save(false) }] : []),
+        ...(owned && !needsRestart && selectedModel ? [{
           label: "重启当前配置…",
           action: () => start(),
-          disabled: transitioning || !draft.values["runtime.vision.model_path"],
+          disabled: transitioning,
         }] : []),
         {
           label: "编辑完整配置…",
@@ -596,12 +667,14 @@ function App() {
   const runningProfile = active ? drafts[active.profile_id]?.name ??
     (owned ? draft.name : "未知配置") : null;
   const editingCurveLibrary = page === "curveLibrary";
-  const canApply = owned && !needsRestart;
   const showSave = draft && !editingCurveLibrary && (dirty(draft) || canApply);
   const saveLabel = canApply ? appliedState === "failed" ? "重试应用" : "保存并应用" : "保存配置";
   const startLabel = needsRestart ? "保存并重启"
-    : !draft?.values["runtime.vision.model_path"] ? "选择模型"
     : active ? "切换并启动" : "启动配置";
+  const showingModel = page === "tuning" && tab === "perception";
+  const modelSpecChanges = modal?.changes
+    ? Object.entries(modal.changes).filter(([key]) => key !== "runtime.vision.model_path")
+    : [];
   const renderModel = () => (
     <section
       className="tuning-panel model-section"
@@ -612,16 +685,27 @@ function App() {
             <h2>识别模型</h2>
             <FieldHelp field={boot.fields.find(f => f.path === 'runtime.vision.model_path')} value={draft.values['runtime.vision.model_path']} />
           </div>
-          <strong className="copyable" title={draft.values['runtime.vision.model_path']}>
-            {draft.values["runtime.vision.model_path"]
-              ?.split(/[\\/]/)
-              .at(-1) || "尚未选择模型"}
+          <strong className="copyable" title={selectedModel || undefined}>
+            {modelName(selectedModel) || "尚未绑定模型"}
           </strong>
-          {draft.values['runtime.vision.model_path'] && <p className="small muted">
+          {selectedModel && <p className="small muted">
             输入尺寸 {draft.values['runtime.vision.tensor_width']} × {draft.values['runtime.vision.tensor_height']} px
           </p>}
         </div>
-        <button onClick={chooseModel}>{draft.values['runtime.vision.model_path'] ? '更换模型…' : '选择模型…'}</button>
+        <div className="model-actions">
+          <button id="model-picker" onClick={chooseModel}>{selectedModel ? '更换模型…' : '选择模型…'}</button>
+          {selectedModel && <Menu label="模型操作" items={[{
+            label: "解除绑定…",
+            action: () => setModal({
+              kind: "modelUnlink",
+              title: `解除「${modelName(selectedModel)}」的绑定？`,
+              description: "保存后解除此配置的模型绑定，保留模型文件。" +
+                (owned ? "正在运行的助手继续使用已载入的模型。" : ""),
+              candidate: draft,
+              changes: { "runtime.vision.model_path": "" },
+            }),
+          }]} />}
+        </div>
       </div>
     </section>
   );
@@ -691,11 +775,11 @@ function App() {
               <button
                 key={id}
                 className={(parentPage[page] ?? page) === id ? "active" : ""}
-                disabled={!!busy}
+                disabled={!boot || !!busy}
                 aria-current={(parentPage[page] ?? page) === id ? "page" : undefined}
                 title={titles[id]}
                 aria-label={titles[id]}
-                onClick={() => { setReturnView(null); setPage(id); }}
+                onClick={() => { cancelNavigation(); setReturnView(null); setPage(id); }}
               >
                 <Icon />
                 <span>{titles[id]}</span>
@@ -712,7 +796,7 @@ function App() {
                   className="profile-select"
                   aria-label="当前配置"
                   value={selected ?? ""}
-                  disabled={!!busy || !boot}
+                  disabled={!!busy || !boot || !!catalogState}
                   onChange={(e) => {
                     setReturnView(null);
                     setSelected(e.target.value);
@@ -742,11 +826,15 @@ function App() {
                 onClick={() => safely("正在请求退出…", () => rpc("stop"))}>
                 <Square size={13} />停止
               </button>}
-              {(!owned || needsRestart) && <button className="primary"
-                disabled={!draft || !!busy || transitioning} aria-busy={!!busy || transitioning}
-                onClick={startSelection}>
+              {draft && !selectedModel && !showingModel && <button className="quiet" disabled={!!busy} title="设置识别模型"
+                onClick={() => { editBehavior("perception"); setFocusField({ id: "model-picker" }); }}>
+                <Box size={15} />设置识别模型
+              </button>}
+              {selectedModel && (!owned || needsRestart) && <button className="primary"
+                disabled={!!busy || transitioning} aria-busy={!!busy || transitioning}
+                onClick={() => start()}>
                 {busy || transitioning ? <LoaderCircle className="busy-spinner" size={15} /> : <Play size={15} />}
-                {busy || transitioning ? "正在处理…" : startLabel}
+                <span>{busy || transitioning ? "正在处理…" : startLabel}</span>
               </button>}
             </div>
             <WindowControls active={!!active} onError={(text) => setNotice({error: true, text})} />
@@ -775,9 +863,9 @@ function App() {
           <main className="viewport">
             <div className="workspace">
               {!boot ? (
-                <div className="empty">
-                  <h1>{connection || '正在连接桌面…'}</h1>
-                  {connection && <button onClick={() => location.reload()}>重试连接</button>}
+                connection && <div className="empty" role="alert">
+                  <h1>{connection}</h1>
+                  <button onClick={() => location.reload()}>重试连接</button>
                 </div>
               ) : (
                 <>
@@ -805,8 +893,6 @@ function App() {
                         </button>
                       </div>
                     )}
-                    {page === "curveLibrary" && draft && <button className="quiet" disabled={!!busy}
-                      onClick={() => enterPage("curves")}>转译设置</button>}
                     {page === "scenario" && draft && <button className="quiet" disabled={!!busy} onClick={editStageResponse}>
                       编辑{previewMode === "acquire" ? "首次瞄准" : "持续跟随"}参数
                     </button>}
@@ -823,7 +909,7 @@ function App() {
                             <thead>
                               <tr>
                                 <th>配置名称</th>
-                                <th>曲线</th>
+                                <th>识别模型</th>
                                 <th>状态</th>
                                 <th><span className="sr-only">操作</span></th>
                               </tr>
@@ -832,18 +918,9 @@ function App() {
                               {Object.values(drafts).map((p) => (
                                 <tr key={p.id}>
                                   <td>{p.name}</td>
+                                  <td title={modelPath(p) || undefined}>{modelName(modelPath(p)) || '未绑定'}</td>
                                   <td>
-                                    {
-                                      {
-                                        linear: "线性",
-                                        cod_dynamic_legacy_lut: "动态",
-                                        custom_lut: "自定义",
-                                      }[p.curve.algorithm]
-                                    }
-                                  </td>
-                                  <td>
-                                    {[active?.profile_id === p.id && '运行中', dirty(p) && '未保存',
-                                      !p.values['runtime.vision.model_path'] && '待选模型'].filter(Boolean).join(' · ') || '—'}
+                                    {[active?.profile_id === p.id && '运行中', dirty(p) && '未保存'].filter(Boolean).join(' · ') || '—'}
                                   </td>
                                   <td>
                                     <Menu label={'管理配置：' + p.name} items={profileActions(p)} />
@@ -852,7 +929,7 @@ function App() {
                               ))}
                             </tbody>
                           </table>
-                        </div> : <p className="empty">新建或导入一份配置。</p>}
+                        </div> : <p className="empty">暂无配置</p>}
                       </>
                     ) : page === "feedback" ? (
                       <>
@@ -860,6 +937,7 @@ function App() {
                         {renderDiagnostics()}
                       </>
                     ) : page === "curveLibrary" || (page === "curves" && draft) ? (
+                      <Suspense fallback={<p role="status" className="small muted">正在读取曲线…</p>}>
                       <CurveWorkspace view={editingCurveLibrary ? "library" : "transfer"}
                         draft={draft} seeds={boot.seeds}
                         cache={curveWorkspaceCache.current}
@@ -869,6 +947,7 @@ function App() {
                         onApply={(curve, changes) => {
                           setDraft({ ...draft, curve, values: { ...draft.values, ...changes } });
                         }} />
+                      </Suspense>
                     ) : !draft ? (
                       <div className="empty">
                         <h2>暂无配置</h2>
@@ -952,21 +1031,22 @@ function App() {
                       </section>
                     ) : null}
                     {draft && <div hidden={page !== "tuning" && page !== "scenario"}>
-                      {page === "tuning" && <div className="sectionnav" role="group" aria-label="行为分类">
-                        {behaviorTabs.map(([id, label]) => (
-                          <button key={id} className={tab === id ? "active" : ""}
-                            aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
-                        ))}
+                      {page === "tuning" && <div className="behavior-toolbar">
+                        <div className="sectionnav" role="group" aria-label="行为分类">
+                          {behaviorTabs.map(([id, label]) => (
+                            <button key={id} className={tab === id ? "active" : ""}
+                              aria-pressed={tab === id} onClick={() => switchBehaviorTab(id)}>{label}</button>
+                          ))}
+                        </div>
+                        {tab === "control" && <button className="quiet" onClick={() => enterPage("curves")}>
+                          响应曲线与标定<ChevronRight size={16} />
+                        </button>}
                       </div>}
                       <div className={"split tuning-layout " + (page === "scenario" ? "preview-detail" :
                         tab === "target" ? "" : "without-preview")}>
                         <div key={tab} hidden={page === "scenario"}>
                           {page === "tuning" && <>
                           {tab === "perception" && renderModel()}
-                          {tab === "control" && <div className="behavior-links">
-                            <button onClick={() => enterPage("curves")}>响应曲线与标定</button>
-                            <button className="quiet" onClick={() => enterPage("scenario")}>在场景中试算</button>
-                          </div>}
                           <BehaviorFields tab={tab} fields={boot.fields} values={draft.values} setValue={setValue} />
                           </>}
                         </div>
@@ -974,7 +1054,7 @@ function App() {
                           <Preview key={selected} valuesJson={geometryValuesJson} disabled={!!busy}
                             mode={previewMode} setMode={setPreviewMode}
                             active={page === "scenario" || (page === "tuning" && tab === "target")} showModeSwitch
-                            detailed={page === "scenario"} onOpenDetails={() => enterPage("scenario")} />
+                            detailed={page === "scenario"} onOpenDetails={openScenario} />
                         </div>
                       </div>
                     </div>}
@@ -983,8 +1063,7 @@ function App() {
               )}
             </div>
           </main>
-          {boot && <RuntimeStrip status={status} state={runState} profileName={runningProfile}
-            onOpen={() => { if (!busy) enterPage("feedback"); }} />}
+          {boot && <RuntimeStrip status={status} state={runState} profileName={runningProfile} />}
         </div>
       </div>
       <Dialog.Root
@@ -996,7 +1075,7 @@ function App() {
         <Dialog.Portal>
           <Dialog.Overlay className="dialog-overlay" />
           <Dialog.Content
-              aria-describedby={modal?.description || modal?.kind === "raw" ? "desktop-dialog-description" : undefined}
+              aria-describedby={modal?.description ? "desktop-dialog-description" : undefined}
             className={
               "dialog-content " +
               (["raw", "logs"].includes(modal?.kind) ? "wide" : "")
@@ -1008,8 +1087,8 @@ function App() {
             onPointerDownOutside={(e) => e.preventDefault()}
           >
             <Dialog.Title>{modal?.title}</Dialog.Title>
-            {(modal?.description || modal?.kind === "raw") && <Dialog.Description className="copyable" id="desktop-dialog-description">
-              {modal.description || "校验通过后载入草稿。"}
+            {modal?.description && <Dialog.Description className="copyable" id="desktop-dialog-description">
+              {modal.description}
             </Dialog.Description>}
             <IconButton
               label="关闭对话框"
@@ -1037,7 +1116,7 @@ function App() {
                     />
                   </label>
                 )}
-                {modal?.kind === "import" && (
+                {modal?.kind === "import" && modal.choices.length > 1 && (
                   <label className="stack">
                     文件中的配置分支
                     <Select
@@ -1052,9 +1131,9 @@ function App() {
                     </Select>
                   </label>
                 )}
-                {modal?.changes && (
+                {modelSpecChanges.length > 0 && (
                   <dl className="changes">
-                    {Object.entries(modal.changes).map(([key, value]) => (
+                    {modelSpecChanges.map(([key, value]) => (
                       <div key={key}>
                         <dt>
                           {boot?.fields.find((f) => f.path === key)?.label ??
@@ -1119,6 +1198,7 @@ function App() {
                           import: '导入配置',
                           reload: '放弃修改并重新载入',
                           modelSelect: '载入模型设置',
+                          modelUnlink: '解除绑定',
                           delete: "删除并保留备份",
                           close: "丢弃草稿并关闭",
                           raw: "校验并载入草稿",

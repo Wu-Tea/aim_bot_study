@@ -8,7 +8,7 @@ export function TargetSilhouette({ geometry: g, points, setPoints, disabled, sto
   const update=(name,x,y)=>setPoints(old=>({...old,[name]:[Math.max(0,Math.min(1,x)),Math.max(0,Math.min(1,y))]}));
   return <g ref={body} data-body="true" transform={`translate(${-g.aim[0]},${-g.aim[1]})`}>
     <g className="target-silhouette" data-pose={g.pose}>
-      <PoseImage pose={g.pose} frame={{x:0,y:0,width:g.body_width,height:g.body_height}} />
+      <PoseImage pose={g.pose} width={g.body_width} height={g.body_height} />
     </g>
     <rect data-target-region="true" className="target-region-boundary"
       x={g.region[0]} y={g.region[1]} width={g.region[2] - g.region[0]} height={g.region[3] - g.region[1]}

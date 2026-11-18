@@ -103,7 +103,7 @@ class WorkspaceService:
             config=deepcopy(doc['config']),
             values={f[0]: configured_value(doc['config'], f[0], f[3]) for f in FIELDS},
             curve_binding=runtime_curve_binding(projection(doc)),
-            curve=deepcopy(doc['curve']), initial=deepcopy(doc['initial']))
+            curve=deepcopy(doc['curve']))
 
     def _saved(self, payload):
         identifier = payload['id']
@@ -200,10 +200,28 @@ class WorkspaceService:
                 set_capture_enabled(self.root, p['enabled'])
             return dict(status=self._status(), message='性能采集已开启，最长 12 小时。' if p['enabled'] else '性能采集已关闭，已有日志保留。')
         if command == 'bootstrap':
-            entries = self.repo.read_entries()
-            return dict(profiles=[self._opened(doc, raw) for doc, raw in entries], errors=self.repo.errors,
-                selected=self.preferences.read().get('profile_id'), fields=schema(), geometry_fields=GEOMETRY_PATHS,
+            selected = self.preferences.read().get('profile_id')
+            current = None
+            if p.get('selected_only') and selected:
+                try:
+                    current = self.repo.read(self.repo.path(selected))
+                except (OSError, ValueError, TypeError, KeyError):
+                    # A missing or invalid selection needs the normal catalog
+                    # scan to find another usable profile and report errors.
+                    pass
+            entries = [current] if current else self.repo.read_entries()
+            pending = bool(current and any(path.stem != selected for path in self.repo.folder.glob('p_*.json')))
+            return dict(profiles=[self._opened(doc, raw) for doc, raw in entries],
+                errors=[] if current else self.repo.errors, profiles_pending=pending,
+                selected=selected, fields=schema(), geometry_fields=GEOMETRY_PATHS,
                 seeds={key: seed_points(key, self.repo.curve_source) for key in ('linear','cod_dynamic_legacy_lut','cod_linear_legacy_lut')})
+        if command == 'profile_catalog':
+            identifier = p['selected']
+            opened = self.states.get(identifier)
+            entries = self.repo.read_entries(opened[:2] if opened else None)
+            return dict(
+                profiles=[self._opened(doc, raw) for doc, raw in entries if doc['id'] != identifier],
+                order=[doc['id'] for doc, _ in entries], errors=self.repo.errors)
         if command == 'select':
             doc = self.states[p['id']][0]
             self.preferences.save_profile(doc['id'], doc['game'])
@@ -242,7 +260,7 @@ class WorkspaceService:
                 return self._view(doc, p['revision'])
             if command == 'start':
                 model = lookup(doc['config'],'runtime.vision.model_path','')
-                if not model: raise ValueError('请先在“模型与设备”选择识别模型。')
+                if not model: raise ValueError('请先在「行为设置 → 画面感知」绑定识别模型。')
                 changes = self._model_changes(doc['config'], self.manager.inspect_model(model))
                 if changes: return {'needs_model_sync': changes}
                 active = self.manager.active()
@@ -344,9 +362,14 @@ class WorkspaceService:
             proposed.update(capture_width=ux*factor,capture_height=uy*factor)
         return {'runtime.vision.'+key:value for key,value in proposed.items() if lookup(config,'runtime.vision.'+key)!=value}
 
+    def prepare_geometry(self):
+        with self.lock:
+            if self.policy is None:
+                self.policy = self.manager.ads_geometry_policy()
+
     def _geometry(self, p):
         from .ads_geometry import envelope, admission, acquisition_example, follow_response_example, filter_ai_input
-        if self.policy is None: self.policy = self.manager.ads_geometry_policy()
+        self.prepare_geometry()
         if self.policy.get('parameter_semantics') != 'range-response-v4': raise ValueError('原生预览版本不匹配，请更新原生程序。')
         v=p['values']
         def n(path): return field_value(GEOMETRY_FIELDS[path],v[path])

@@ -16,7 +16,7 @@ function frameRates(rates) {
   }));
 }
 
-export function RuntimeStrip({ status, state, profileName, onOpen }) {
+export function RuntimeStrip({ status, state, profileName }) {
   return (
     <footer className="runtime-strip" aria-label="运行状态与帧率">
       <span className="run-state" role="status">
@@ -24,19 +24,18 @@ export function RuntimeStrip({ status, state, profileName, onOpen }) {
         {state}
       </span>
       {profileName && <span className="runtime-profile" title={profileName}>运行配置：{profileName}</span>}
-      <button type="button" className="quiet runtime-fps" aria-label="打开运行反馈" onClick={onOpen}>
+      <div className="runtime-fps">
         {frameRates(status.rates).map(({ label, value }) => (
           <span key={label}>{label} <strong>{value}</strong></span>
         ))}
         <span>FPS</span>
-      </button>
+      </div>
     </footer>
   );
 }
 
 export function Feedback({ status, logs, run }) {
   const metrics = frameRates(status.rates);
-  const waitingForSample = metrics.every(metric => metric.value === "—");
   return (
     <>
       <section className="feedback-panel">
@@ -52,9 +51,6 @@ export function Feedback({ status, logs, run }) {
             <div key={label}><dt>{label}</dt><dd>{value} <small>FPS</small></dd></div>
           ))}
         </dl>
-        {waitingForSample && <p className="small muted fps-message">
-          {status.phase === 'stopped' ? '启动配置后开始采样。' : '暂无有效帧率样本。'}
-        </p>}
         {status.device && <div className="row field-row">
           <span>运行手柄</span><span className="small muted">{status.device}</span>
         </div>}
