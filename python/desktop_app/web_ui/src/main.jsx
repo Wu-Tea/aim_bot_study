@@ -718,7 +718,7 @@ function App() {
               className={"notice " + (notice.error ? "error" : "")}
               role={notice.error ? "alert" : "status"}
             >
-              <span>{notice.text}</span>
+              <span className="copyable">{notice.text}</span>
               <IconButton label="收起提示" onClick={() => setNotice(null)}>
                 <X size={16} />
               </IconButton>
@@ -864,53 +864,47 @@ function App() {
                           }
                         >
                           <div key={tab}>
-                            {(() => {
-                              const names = tuningGroups[tab];
-                              return names.map((name) =>
-                                ["手动介入"].includes(
-                                  name,
-                                ) ? (
+                            {tuningGroups[tab].map((name, index) => {
+                              const fields = groups[name] ?? [];
+                              if (!fields.length) return null;
+                              if (name === "手动介入") {
+                                return (
                                   <Group
                                     key={name}
                                     name={name}
-                                    fields={groups[name] ?? []}
+                                    fields={fields}
                                     draft={draft}
                                     setValue={setValue}
                                     fold
                                   />
-                                ) : (
-                                  <React.Fragment key={name}>
-                                    {(groups[name] ?? []).some(
-                                      (f) => !f.advanced,
-                                    ) && (
-                                      <Group
-                                        name={name}
-                                        hideHeading={["首次瞄准", "持续跟随", "目标与识别", "开火与压枪"].includes(name)}
-                                        fields={groups[name].filter(
-                                          (f) => !f.advanced,
-                                        )}
-                                        draft={draft}
-                                        setValue={setValue}
-                                        fold={
-                                          name === "手动介入"
-                                        }
-                                      />
-                                    )}
-                                    {groups[name]?.some((f) => f.advanced) && (
-                                      <Group
-                                        name={name + "高级参数"}
-                                        fields={groups[name].filter(
-                                          (f) => f.advanced,
-                                        )}
-                                        draft={draft}
-                                        setValue={setValue}
-                                        fold
-                                      />
-                                    )}
-                                  </React.Fragment>
-                                ),
+                                );
+                              }
+                              const basic = fields.filter((field) => !field.advanced);
+                              const advanced = fields.filter((field) => field.advanced);
+                              const primaryGroup = index === 0;
+                              return (
+                                <React.Fragment key={name}>
+                                  {basic.length > 0 && (
+                                    <Group
+                                      name={name}
+                                      hideHeading={primaryGroup}
+                                      fields={basic}
+                                      draft={draft}
+                                      setValue={setValue}
+                                    />
+                                  )}
+                                  {advanced.length > 0 && (
+                                    <Group
+                                      name={primaryGroup ? "高级参数" : name + "高级参数"}
+                                      fields={advanced}
+                                      draft={draft}
+                                      setValue={setValue}
+                                      fold
+                                    />
+                                  )}
+                                </React.Fragment>
                               );
-                            })()}
+                            })}
                           </div>
                           <div hidden={["assist", "fire"].includes(tab)}>
                             <Preview
@@ -968,7 +962,7 @@ function App() {
                                 <h2>识别模型</h2>
                                 <FieldHelp field={boot.fields.find(f => f.path === 'runtime.vision.model_path')} value={draft.values['runtime.vision.model_path']} />
                               </div>
-                              <strong title={draft.values['runtime.vision.model_path']}>
+                              <strong className="copyable" title={draft.values['runtime.vision.model_path']}>
                                 {draft.values["runtime.vision.model_path"]
                                   ?.split(/[\\/]/)
                                   .at(-1) || "尚未选择模型"}
@@ -1104,7 +1098,7 @@ function App() {
                                   />
                                 </div>
                                 {(active || captureNote) &&
-                                  <p className="note capture-status" id="performance-capture-state" role="status">
+                                  <p className="note capture-status copyable" id="performance-capture-state" role="status">
                                     {[captureNote, active && '停止助手后可更改。'].filter(Boolean).join(' ')}
                                   </p>}
                                 {(groups["诊断记录"] ?? []).map((f) => (
@@ -1149,7 +1143,7 @@ function App() {
             onPointerDownOutside={(e) => e.preventDefault()}
           >
             <Dialog.Title>{modal?.title}</Dialog.Title>
-            {(modal?.description || modal?.kind === "raw") && <Dialog.Description id="desktop-dialog-description">
+            {(modal?.description || modal?.kind === "raw") && <Dialog.Description className="copyable" id="desktop-dialog-description">
               {modal.description || "校验通过后载入草稿。"}
             </Dialog.Description>}
             <IconButton
@@ -1209,6 +1203,7 @@ function App() {
                 {modal?.kind === "raw" && (
                   <textarea
                     className="code-editor"
+                    aria-label="完整配置内容"
                     spellCheck="false"
                     value={modal.text}
                     onChange={(e) =>

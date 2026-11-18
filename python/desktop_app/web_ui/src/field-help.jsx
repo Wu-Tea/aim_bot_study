@@ -20,7 +20,7 @@ export function FieldHelp({ field, value }) {
     <Popover.Trigger asChild><button type="button" className="help" aria-label={'说明：' + field.label}>?</button></Popover.Trigger>
     <Popover.Portal><Popover.Content className="field-help" sideOffset={8} collisionPadding={16} aria-label={field.label + '说明'}>
       <div className="field-help-heading"><strong>{field.label}</strong><Popover.Close aria-label="关闭说明"><X size={15}/></Popover.Close></div>
-      <p>{field.help.split('$value').map((part, index) => <React.Fragment key={index}>{index > 0 && <strong className="field-help-value">{text}</strong>}{part}</React.Fragment>)}</p>
+      <p className="copyable">{field.help.split('$value').map((part, index) => <React.Fragment key={index}>{index > 0 && <strong className="field-help-value">{text}</strong>}{part}</React.Fragment>)}</p>
       {field.hot_reload === false && <p className="field-help-timing">重启后生效</p>}
     </Popover.Content></Popover.Portal>
   </Popover.Root>;

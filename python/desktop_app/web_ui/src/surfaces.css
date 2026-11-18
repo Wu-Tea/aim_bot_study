@@ -47,6 +47,9 @@
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; overflow: hidden; }
 body { margin: 0; font: var(--font-body)/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif; color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+/* UI chrome behaves like native controls. Editable and copyable content opts in. */
+body { user-select: none; }
+input:not([type]), input[type="text"], input[type="number"], textarea, pre, .copyable { user-select: text; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--control-height); padding: 4px 12px; border: var(--border); border-radius: var(--radius); background: var(--subtle); cursor: pointer; font-weight: 500; box-shadow: var(--control-shadow); }
 button:hover:not(:disabled) { background: var(--hover); border-color: var(--state-edge); }
@@ -162,7 +165,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 4px; text-align: center
 .dialog-close { position: absolute; right: 16px; top: 16px; width: 36px; height: 36px; padding: 4px; background: transparent; border-color: transparent; }
 .dialog-content .actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
 .dialog-content pre, .code-editor { width: 100%; padding: 12px; border: var(--border); border-radius: var(--radius); background: var(--subtle); font: var(--font-small)/1.6 Consolas, "Microsoft YaHei UI", monospace; color: var(--ink); tab-size: 4; }
-.dialog-content pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; user-select: text; }
+.dialog-content pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
 .code-editor { height: 48vh; resize: vertical; }
 .modal-fields { border: 0; margin: 0; padding: 0; min-width: 0; }
 .modal-fields:disabled { opacity: 0.65; }

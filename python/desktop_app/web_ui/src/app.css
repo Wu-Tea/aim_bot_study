@@ -53,6 +53,7 @@
 .field-row select[id="f-gamepad.auto_fire.fire_output"],
 .field-row select[id="f-gamepad.auto_fire.manual_fire_input"] { width: var(--number-width); }
 .disclosure { margin: 16px 0; border: var(--border); border-radius: var(--radius); background: transparent; }
+.tuning-layout .disclosure:last-child { margin-bottom: 0; }
 .disclosure summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; padding: 12px 16px; font-weight: 500; min-height: 48px; }
 .disclosure-name { flex: 1; }
 .disclosure-chevron { width: 16px; height: 16px; color: var(--muted); }
