@@ -1,6 +1,5 @@
 import { Select } from "./controls";
 import React from "react";
-import { ChevronRight } from "lucide-react";
 import { fmt } from "./bridge";
 import { FieldHelp, fieldNumber } from './field-help';
 export const isColorField = (field) => [
@@ -138,31 +137,5 @@ export function Field({ field, value, onChange }) {
         </small>
       )}
     </div>
-  );
-}
-export function Group({ name, fields, draft, setValue, fold = false, hideHeading = false }) {
-  const content = fields.map((f) => (
-    <Field
-      key={f.path}
-      field={f}
-      value={draft.values[f.path]}
-      onChange={(v) => setValue(f.path, v)}
-    />
-  ));
-  return fold ? (
-    <details className="disclosure">
-      <summary>
-        <span className="disclosure-name">{name}</span>
-        <ChevronRight className="disclosure-chevron" size={18} />
-      </summary>
-      <div className="inside">{content}</div>
-    </details>
-  ) : (
-    <section className="section">
-      <div className={hideHeading ? "sr-only" : "sectionhead"}>
-        <h2>{name}</h2>
-      </div>
-      {content}
-    </section>
   );
 }

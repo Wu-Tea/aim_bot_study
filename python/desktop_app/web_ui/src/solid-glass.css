@@ -95,13 +95,9 @@ input[type="range"]::-webkit-slider-thumb { background: var(--sg-knob); border: 
 .switch:checked::before { background: #203449; }
 
 /* Forms and data displays share card thickness, padding and edge treatment. */
-.tuning-layout > div:first-child, .aside, .curve-side, .chart, .tablewrap {
+.tuning-panel, .algorithm-stage, .scenario-results, .scenario-setup, .aside, .curve-side, .chart, .tablewrap {
   background: var(--paper); border: 0; border-radius: var(--radius-panel); box-shadow: var(--panel-shadow);
 }
-.tuning-layout > div:first-child { min-width: 0; padding: 8px var(--sg-pane-inset) 16px; }
-.tuning-layout > div:first-child:empty { display: none; }
-.tuning-layout .section:last-child { margin-bottom: 0; }
-.tuning-layout .field-row:last-child { border-bottom: 0; }
 .disclosure { background: transparent; border-color: var(--line); border-radius: var(--radius); }
 .disclosure summary { min-height: 44px; padding: 10px 12px; font-size: 13px; }
 .disclosure[open] summary { border-bottom-color: var(--line-muted); }
@@ -160,5 +156,5 @@ button, .menu-item { transition: background-color 120ms ease-out, border-color 1
 }
 @media (forced-colors: active) {
   .popup-menu, .field-help, .dialog-content { backdrop-filter: none; border: 1px solid CanvasText; }
-  .tuning-layout > div:first-child, .aside, .curve-side, .chart, .tablewrap { border: 1px solid CanvasText; }
+  .tuning-panel, .algorithm-stage, .scenario-results, .scenario-setup, .aside, .curve-side, .chart, .tablewrap { border: 1px solid CanvasText; }
 }

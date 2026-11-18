@@ -19,7 +19,8 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { IconButton, Menu, Select } from "./controls";
-import { Field, Group, isFieldValid } from "./fields";
+import { Field, isFieldValid } from "./fields";
+import { TuningFields } from "./tuning-fields";
 import { FieldHelp } from './field-help';
 import { Preview } from "./preview";
 import { CurveWorkspace } from "./curve-workspace";
@@ -863,48 +864,8 @@ function App() {
                               : tab === "preview" ? "preview-detail" : "")
                           }
                         >
-                          <div key={tab}>
-                            {tuningGroups[tab].map((name, index) => {
-                              const fields = groups[name] ?? [];
-                              if (!fields.length) return null;
-                              if (name === "手动介入") {
-                                return (
-                                  <Group
-                                    key={name}
-                                    name={name}
-                                    fields={fields}
-                                    draft={draft}
-                                    setValue={setValue}
-                                    fold
-                                  />
-                                );
-                              }
-                              const basic = fields.filter((field) => !field.advanced);
-                              const advanced = fields.filter((field) => field.advanced);
-                              const primaryGroup = index === 0;
-                              return (
-                                <React.Fragment key={name}>
-                                  {basic.length > 0 && (
-                                    <Group
-                                      name={name}
-                                      hideHeading={primaryGroup}
-                                      fields={basic}
-                                      draft={draft}
-                                      setValue={setValue}
-                                    />
-                                  )}
-                                  {advanced.length > 0 && (
-                                    <Group
-                                      name={primaryGroup ? "高级参数" : name + "高级参数"}
-                                      fields={advanced}
-                                      draft={draft}
-                                      setValue={setValue}
-                                      fold
-                                    />
-                                  )}
-                                </React.Fragment>
-                              );
-                            })}
+                          <div key={tab} hidden={tab === "preview"}>
+                            <TuningFields tab={tab} fields={boot.fields} values={draft.values} setValue={setValue} />
                           </div>
                           <div hidden={["assist", "fire"].includes(tab)}>
                             <Preview

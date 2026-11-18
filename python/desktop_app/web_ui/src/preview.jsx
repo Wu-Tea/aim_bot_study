@@ -129,26 +129,52 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
     </ol>
     <p className="decision-scope">试算只使用当前限幅与响应时间。身体框与瞄点由场景参数生成。</p>
   </details>;
-  const details=()=> <fieldset className="observation-controls" disabled={disabled}>
-    <div className="observation-toolbar"><span>采集范围 <strong>{w} × {h}</strong></span>
-      <Select aria-label="观察阶段" value={mode} onChange={e=>setMode(e.target.value)}><option value="acquire">首次瞄准 · ADS</option><option value="follow">持续跟随 · Body Lock</option></Select></div>
-    <div className="scenario-observation-layout"><div className="algorithm-stage">{plot(true)}
-      <div className="observation-legend"><span className={mode==='acquire'?'active':''}>抓取半径 {g?.radius.toFixed(1)} px</span><span className={mode==='follow'?'active':''}>跟随半径 {g?.follow_radius.toFixed(1)} px</span></div>
-      {coordinates()}{positions()}{readout()}{decisions()}
-    </div><div className="scenario-sidebar">{controls()}{settings()}
-      <details className="reference-settings"><summary>选点探索</summary>
-        <label className="pose-toggle"><input type="checkbox" checked={showPoints} onChange={e=>setShowPoints(e.target.checked)}/>显示并调整参考点</label>
-        {showPoints && <>
-          <p className="note">拖动金色参考点，或用方向键微调。参考点为手工标注。</p>
-          <button className="quiet" onClick={()=>setPoints(referencePoints(pose))}>恢复参考点</button>
-          <details className="reference-data"><summary>参考点数据</summary>
-            <textarea readOnly aria-label="演示参考点 JSON" value={JSON.stringify({source:'manual-demo-points',pose,coordinate_space:'normalized-body-box',points},null,2)}/>
-          </details>
-        </>}
-      </details>
-      {error&&<p className="inline-error" role="alert">{error}</p>}
-    </div></div>
-  </fieldset>;
+  const details = () => (
+    <fieldset className="observation-controls" disabled={disabled}>
+      <div className="scenario-observation-layout">
+        <section className="algorithm-stage" aria-label="预览场景">
+          <div className="observation-toolbar">
+            <span>采集范围 <strong>{w} × {h} px</strong></span>
+            <Select aria-label="观察阶段" value={mode} onChange={e => setMode(e.target.value)}>
+              <option value="acquire">首次瞄准</option>
+              <option value="follow">持续跟随</option>
+            </Select>
+          </div>
+          {plot(true)}
+          <div className="observation-legend">
+            <span className={mode === 'acquire' ? 'active' : ''}>抓取范围{g && mode === 'follow' && ` · ${g.radius.toFixed(1)} px`}</span>
+            <span className={mode === 'follow' ? 'active' : ''}>跟随范围{g && mode === 'acquire' && ` · ${g.follow_radius.toFixed(1)} px`}</span>
+          </div>
+          {coordinates()}
+          {positions()}
+        </section>
+        <div className="scenario-sidebar">
+          <section className="scenario-results">
+            <h3>试算结果</h3>
+            {error ? <p className="inline-error" role="alert">{error}</p> : readout()}
+            {decisions()}
+          </section>
+          <section className="scenario-setup">
+            <h3>场景设置</h3>
+            {controls()}
+            {settings()}
+            <details className="reference-settings">
+              <summary>选点探索</summary>
+              <label className="pose-toggle"><input type="checkbox" checked={showPoints} onChange={e => setShowPoints(e.target.checked)} />显示并调整参考点</label>
+              {showPoints && <>
+                <p className="note">拖动金色参考点，或用方向键微调。参考点为手工标注。</p>
+                <button className="quiet" onClick={() => setPoints(referencePoints(pose))}>恢复参考点</button>
+                <details className="reference-data">
+                  <summary>参考点数据</summary>
+                  <textarea readOnly aria-label="演示参考点 JSON" value={JSON.stringify({source:'manual-demo-points',pose,coordinate_space:'normalized-body-box',points},null,2)} />
+                </details>
+              </>}
+            </details>
+          </section>
+        </div>
+      </div>
+    </fieldset>
+  );
   return <Dialog.Root open={observing} onOpenChange={observe}>
     {detailed?<section className="algorithm-workspace">
       <div className="algorithm-heading"><h2>场景试算</h2><button className="quiet" onClick={onEditParameters}>编辑{mode==='acquire'?'首次瞄准':'持续跟随'}参数</button></div>

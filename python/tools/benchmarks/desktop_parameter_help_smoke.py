@@ -36,8 +36,14 @@ def main():
                     expected=numeric.input_value()+(('%' if unit=='%' else ' '+unit) if unit else '')
                     expect(help.locator('.field-help-value').first).to_have_text(expected)
                 page.keyboard.press('Escape')
+        tuning_paths = []
         for tab in ['首次瞄准','持续跟随','输入与手动','目标与识别','开火与压枪']:
             page.get_by_label('调校分类').get_by_role('button',name=tab,exact=True).click();audit()
+            tuning_paths += page.locator('.tuning-form :is(input, select)[id^="f-"]').evaluate_all(
+                'controls => controls.map(control => control.id.slice(2))')
+        tuning_groups = {'首次瞄准','持续跟随','辅助输入','手动介入','目标与识别','人物震动提醒','开火与压枪'}
+        expected_paths = sorted(f['path'] for f in fields if f['group'] in tuning_groups)
+        assert sorted(tuning_paths) == expected_paths, (tuning_paths, expected_paths)
         page.get_by_role('navigation').get_by_role('button',name='响应曲线',exact=True).click();audit()
         page.get_by_role('button',name='曲线库',exact=True).click()
         page.get_by_role('button',name='新建曲线',exact=True).click();audit()
@@ -46,8 +52,6 @@ def main():
         page.get_by_role('navigation').get_by_role('button',name='运行反馈',exact=True).click();audit()
         page.get_by_role('navigation').get_by_role('button',name='参数调校',exact=True).click()
         page.get_by_label('调校分类').get_by_role('button',name='输入与手动',exact=True).click()
-        details=page.locator('.disclosure').filter(has=page.get_by_text('手动介入',exact=True))
-        if details.get_attribute('open') is None:details.locator('summary').click()
         entry=page.locator('[id="f-gamepad.ai_aim.manual_intent_begin"]')
         entry.fill('15.25')
         page.get_by_role('button',name='说明：忽略手动意图阈值',exact=True).click()
