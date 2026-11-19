@@ -31,6 +31,16 @@ D:\env\python\python.exe -m desktop_app.test_desktop
 
 CUDA 架构应匹配 GPU；SDK 和 DLL 路径可由脚本参数指定。OfflineBenchmarks 是可选数值仿真，无 SHA256 清单、比较门禁或发布裁决。
 
+### 桌面 Release 打包
+
+完成原生 Release 和前端构建后，在项目根目录运行以下命令生成本机精简包。打包工具复制桌面助手、录制工具、个人配置、曲线和配置引用的模型，逐字节核对已安装的两份 TensorRT DLL。解压后双击包内的 `启动助手.vbs`，启动器只为本次助手进程设置 DLL 搜索路径。
+
+```powershell
+python scripts/release/package_desktop_release.py output/desktop-local.zip --shared-tensorrt-bin D:/env/TensorRT-10.15.1.29/bin
+```
+
+省略 `--shared-tensorrt-bin` 会将 TensorRT DLL 随包分发。两种包都使用现有的 Windows 桌面环境、Python/WebView2、显卡和设备驱动；「性能采集」还使用本机的 PresentMon。ZIP 含当前个人 Profile，适合本人试用。
+
 日常检查可直接执行 `D:\env\python\python.exe python/tools/check_app.py`，加 `--scope config` 只检查配置，加 `--build` 先构建原生程序。GUI 检查在独立 Windows 桌面运行，不占用日常桌面的窗口和焦点；增加数值参数与检查范围见 [配置项与检查工作流](docs/project/CONFIGURATION_AND_CHECKS.md)。
 
 已有 ONNX 可使用 SDK 原生工具构建新 engine：
