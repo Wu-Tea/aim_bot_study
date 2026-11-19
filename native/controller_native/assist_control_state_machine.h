@@ -218,19 +218,19 @@ public:
         const auto ai = finite_or_zero(input.ai_stick);
         if (config_.use_gamepad_intent_for_arbitration &&
             input.mode == pipeline_contract::ControlMode::BodyLockFollow) {
-            // Candidate visibility may grant manual departure, never toggle
-            // it during the same pull. No target cache or expiry: release,
-            // reversal and target ownership delimit each axis's gesture.
-            const auto update_direction = [](float axis, float activity,
-                float grant, float& direction) noexcept {
+            // A visible alternative or a pull away from a cue-carried point
+            // grants departure for this gesture, including a returning body.
+            const auto update_direction = [&input](float axis, float activity,
+                float grant, float error, float& direction) noexcept {
                 if (activity <= 0.0f || direction * axis <= 0.0f) direction = 0.0f;
-                if (activity > 0.0f && axis != 0.0f && grant > 0.0f)
+                if (activity > 0.0f && axis != 0.0f &&
+                    (grant > 0.0f || (input.cue_continuation && axis * error < 0.0f)))
                     direction = std::copysign(1.0f, axis);
             };
             update_direction(intent_manual.x, input.manual_axis_activity.x,
-                input.transfer_manual_authority.x, transfer_direction_.x);
+                input.transfer_manual_authority.x, input.target_error_px.x, transfer_direction_.x);
             update_direction(intent_manual.y, input.manual_axis_activity.y,
-                input.transfer_manual_authority.y, transfer_direction_.y);
+                input.transfer_manual_authority.y, -input.target_error_px.y, transfer_direction_.y);
         } else {
             transfer_direction_ = {};
         }

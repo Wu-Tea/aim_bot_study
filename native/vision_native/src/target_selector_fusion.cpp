@@ -102,6 +102,53 @@ bool same_body_shape(const VisionTargetSelector::Rect& box,const VisionTargetSel
     return rw>0 && rh>0 && w>=.85f*rw && w<=1.18f*rw && h>=.85f*rh && h<=1.18f*rh &&
         std::abs(w/rw-h/rh)<=.12f;
 }
+
+bool marker_covers_body_region(const CueObservation& mark,const TargetRect& body,
+    float x,float y,const TargetRect& region) {
+    const float radius=mark.size*.5f, bottom=mark.y+radius;
+    // A small glyph passing over a resolved chest does not explain its box.
+    return mark.size>=y-region.top && mark.y>=body.top && bottom<body.bottom &&
+        bottom>=region.top && mark.y-radius<=region.bottom && std::abs(x-mark.x)<=radius;
+}
+}
+
+const CueObservation* VisionTargetSelector::embedded_marker(const Candidate& candidate,
+    const Detection& person,const std::vector<Detection>& people,
+    const std::vector<CueObservation>& cues,const ColorFrameView* frame) {
+    const auto& body=candidate.body_box;
+    const auto& region=candidate.aim_region;
+    // A previously supported complete body still owns its anatomy if the HUD
+    // moves across it without truncating the detector's measured extent.
+    if (cue_body_reference_ && cue_body_reference_->simultaneous_pair &&
+        cue_body_reference_->generation==selection_.generation() && selection_.active() &&
+        selection_.active()->candidate.has_source_detection &&
+        boxes_match(body,selection_.active()->candidate.body_box) &&
+        same_body_shape(body,cue_body_reference_->calibrated_box)) return nullptr;
+    const auto* marks=&cues;
+    if (!enemy_cue_enabled_) {
+        // A person has already won. With cue acquisition off, scan just a
+        // column of its aim region before asking the normal shape detector.
+        // These observations never enter the identity or continuation path.
+        if (!frame || !frame->data) return nullptr;
+        const bool bgra=frame->format==PixelFormat::BGRA8;
+        const int channels=bgra ? 4 : 3;
+        const int x=int(std::lround(candidate.target_x))-frame->origin_x;
+        if (x<0 || x>=frame->width || frame->row_pitch<frame->width*channels) return nullptr;
+        const int first=std::max(0,int(std::floor(region.top))-frame->origin_y);
+        const int last=std::min(frame->height-1,int(std::ceil(region.bottom))-frame->origin_y);
+        bool coloured=false;
+        for (int y=first;y<=last && !coloured;++y) {
+            const auto* p=frame->data+size_t(y)*frame->row_pitch+x*channels;
+            coloured=marker_palette_.enemy.matches(p[bgra?2:0],p[1],p[bgra?0:2]);
+        }
+        if (!coloured) return nullptr;
+        cue_search_regions_.assign(1,{candidate.target_x,region.top,candidate.target_x,region.bottom});
+        marks=&cue_detector_.detect(frame->data,frame->width,frame->height,frame->row_pitch,
+            frame->format,frame->origin_x,frame->origin_y,&cue_search_regions_);
+    }
+    const auto* marker=associated_cue(*marks,person,people);
+    return marker && marker_covers_body_region(*marker,body,candidate.target_x,candidate.target_y,region)
+        ? marker : nullptr;
 }
 
 VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& batch,
@@ -192,9 +239,15 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
                 true,true,cue->score});
             // A dubious marker/body pairing must not reject an otherwise
             // continuously observed person before evidence weighting can run.
+            const auto point=target_point(body);
             const bool valid_pair=calibration_supported(body,*cue,frame_height_) &&
-                cue_aim_is_below_marker(target_point(body).second,cue->y,cue->size);
-            if(weights.owner==LocalizationOwner::Person && !valid_pair) continue;
+                cue_aim_is_below_marker(point.second,cue->y,cue->size);
+            // A first unpaired person can be measured below an embedded HUD
+            // glyph. Leave it on ordinary person admission and do not use
+            // this fragment to calibrate a persistent displacement.
+            if (!valid_pair && (weights.owner==LocalizationOwner::Person ||
+                (!selection_.has_identity() && !cue_body_reference_ &&
+                 marker_covers_body_region(*cue,body,point.first,point.second,fallback_aim_region(body))))) continue;
             annotate_cue(person,*cue);
         }
     }
@@ -281,7 +334,28 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
         }
     }
     if (transition && !retain_body_geometry) {
+        // Keep association, pickup and cue calibration in their measured-box
+        // coordinates. Only the direct person's published anatomical point and
+        // its support region use the visible vertical extent.
+        const auto& candidate=transition->candidate;
+        auto extent=candidate.body_box;
+        if (candidate.has_source_detection) {
+            const auto& person=evidence.detections[candidate.source_detection_index];
+            if (const auto* marker=embedded_marker(candidate,person,evidence.detections,cues,frame)) {
+                extent.top=marker->y+marker->size*.5f;
+            }
+        }
         auto result=finalize_selected_target(*transition,boxes_seen,selected.single_eligible_candidate,batch.captured_at_ns);
+        if (extent.top!=candidate.body_box.top && result.has_selected_detection &&
+            result.selected_detection_index==candidate.source_detection_index) {
+            const auto region=fallback_aim_region(extent);
+            result.target_y=target_point(extent).second;
+            result.dy=result.target_y-result.screen_center_y;
+            result.aim_region_y1=region.top;
+            result.aim_region_y2=region.bottom;
+            result.has_aim_region=result.aim_region_x2-result.aim_region_x1>1.f &&
+                result.aim_region_y2-result.aim_region_y1>1.f;
+        }
         if (result.selector_target_changed) {
             cue_body_reference_.reset(); cue_identity_.reset();
         }

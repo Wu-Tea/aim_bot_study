@@ -84,6 +84,9 @@ public:
 private:
     VisionResult select_cue_identity(const DetectionBatch& batch, const ColorFrameView* frame,
         const pipeline_contract::UserAimIntent* intent);
+    const CueObservation* embedded_marker(const Candidate& candidate, const Detection& person,
+        const std::vector<Detection>& people, const std::vector<CueObservation>& cues,
+        const ColorFrameView* frame);
     bool cue_identity_enabled_ = false;
     bool enemy_cue_enabled_ = true;
     CueDetector cue_detector_;

@@ -1007,6 +1007,10 @@ void VisionTargetSelector::apply_motion_body_reference(VisionResult& result,cons
     if (source_equals(current.candidate.source,"observed")) {
         motion_body_reference_=MotionBodyReference{current,detection.motion_anchor_x,
             detection.motion_anchor_y,selection_.generation()};
+        auto& anatomy=motion_body_reference_->target.candidate;
+        anatomy.target_y=result.target_y;
+        anatomy.aim_region.top=result.aim_region_y1;
+        anatomy.aim_region.bottom=result.aim_region_y2;
         return;
     }
     if ((!source_equals(current.candidate.source,"associated_weak") &&
@@ -1016,12 +1020,16 @@ void VisionTargetSelector::apply_motion_body_reference(VisionResult& result,cons
     const auto& reference=*motion_body_reference_;
     const float dx=detection.motion_anchor_x-reference.x,dy=detection.motion_anchor_y-reference.y;
     auto held=current;auto& c=held.candidate;const auto& r=reference.target.candidate;
-    c.target_x=r.target_x+dx;c.target_y=r.target_y+dy;
+    c.target_x=r.target_x+dx;c.target_y=target_point(r.body_box).second+dy;
     c.body_box=shift_rect(r.body_box,dx,dy);
-    c.aim_region=shift_rect(r.aim_region,dx,dy);c.fire_zone=shift_rect(r.fire_zone,dx,dy);
+    c.aim_region=shift_rect(fallback_aim_region(r.body_box),dx,dy);c.fire_zone=shift_rect(r.fire_zone,dx,dy);
     // Current weak pixels own translation, never a new body shape. Retain the
     // weak source/confidence and identity; this does not promote fire authority.
     selection_.observe(held,false);last_target_center_=std::make_pair(c.target_x,c.target_y);
+    // Translate the same anatomical reference that the controller received.
+    // Keep the measured-box correspondence above independent of this offset.
+    c.target_y=r.target_y+dy;
+    c.aim_region=shift_rect(r.aim_region,dx,dy);
     auto corrected=result_from_target(held,result.boxes_seen);
     corrected.selection_diagnostics=result.selection_diagnostics;
     corrected.motion_cue_id=result.motion_cue_id;

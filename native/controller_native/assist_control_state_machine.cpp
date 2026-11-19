@@ -290,7 +290,7 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
             1.0f);
     };
 
-    return finite_or_zero({
+    auto output = finite_or_zero({
         solve_axis(
             manual.x, intent_manual.x, intent_manual.y, ai.x, false,
             coupling_weight, release_weight),
@@ -298,6 +298,21 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
             manual.y, intent_manual.y, intent_manual.x, ai.y, true,
             coupling_weight, release_weight),
     });
+    if (config_.use_gamepad_intent_for_arbitration) {
+        // Changing the source of the same target cannot reclaim an axis the
+        // player is still using to leave it. Release uses the same axis weight.
+        const auto yield_to_pull = [&](float assisted, float manual_output, float pull,
+                                       float activity, float departure) {
+            if (!input.cue_continuation && departure == 0.f) return assisted;
+            const float correction = assisted - manual_output;
+            if (activity == 0.f || pull * correction >= 0.f) return assisted;
+            const float assist_share = std::max(0.f, 1.f - activity / std::fabs(pull));
+            return manual_output + correction * assist_share;
+        };
+        output.x = yield_to_pull(output.x, manual.x, intent_manual.x, input.manual_axis_activity.x, transfer_direction_.x);
+        output.y = yield_to_pull(output.y, manual.y, intent_manual.y, input.manual_axis_activity.y, transfer_direction_.y);
+    }
+    return output;
 }
 
 }  // namespace controller_native
