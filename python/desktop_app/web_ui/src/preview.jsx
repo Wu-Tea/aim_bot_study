@@ -5,6 +5,7 @@ import { Dialog } from "radix-ui";
 import { Maximize2, X, Play, Pause, RotateCcw } from "lucide-react";
 import { RangePlot } from "./range-plot";
 import { POSES, POSE_ASSETS, referencePoints } from "./pose-assets";
+import { material } from "./materials";
 
 export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,showModeSwitch=false,active=true,detailed=false,onOpenDetails}) {
   const [height,setHeight]=useState(22),[pose,setPose]=useState('standing');
@@ -132,7 +133,7 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
   const details = () => (
     <fieldset className="observation-controls" disabled={disabled}>
       <div className="scenario-observation-layout">
-        <section className="algorithm-stage" aria-label="预览场景">
+        <section className="algorithm-stage" {...material("card")} aria-label="预览场景">
           <div className="observation-toolbar">
             <span>采集范围 <strong>{w} × {h} px</strong></span>
             <Select aria-label="观察阶段" value={mode} onChange={e => setMode(e.target.value)}>
@@ -149,12 +150,12 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
           {positions()}
         </section>
         <div className="scenario-sidebar">
-          <section className="scenario-results">
+          <section className="scenario-results" {...material("card")}>
             <h3>试算结果</h3>
             {error ? <p className="inline-error" role="alert">{error}</p> : readout()}
             {decisions()}
           </section>
-          <section className="scenario-setup">
+          <section className="scenario-setup" {...material("card")}>
             <h3>场景设置</h3>
             {controls()}
             {settings()}
@@ -178,7 +179,7 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
   return <Dialog.Root open={observing} onOpenChange={observe}>
     {detailed?<section className="algorithm-workspace">
       {!observing&&details()}
-    </section>:<aside className="aside scenario-preview compact-preview">
+    </section>:<aside className="aside scenario-preview compact-preview" {...material("card")}>
       <div>
         <div className="preview-heading"><h2>{mode==='acquire'?'抓取范围':'跟随范围'}</h2>
           {showModeSwitch&&<Select aria-label="预览阶段" value={mode} onChange={e=>setMode(e.target.value)}>
@@ -195,7 +196,7 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
       </div>
     </aside>}
     <Dialog.Portal><Dialog.Overlay className="dialog-overlay"/>
-      <Dialog.Content className="dialog-content observation-window scenario-window">
+      <Dialog.Content className="dialog-content observation-window scenario-window" {...material("overlay")}>
         <Dialog.Title>范围观察</Dialog.Title>
         <Dialog.Description className="sr-only">拖动目标或用方向键调整。按住 Shift 每次移动 10 px。</Dialog.Description>
         <Dialog.Close className="icon-button dialog-close" aria-label="关闭观察窗口"><X size={18}/></Dialog.Close>

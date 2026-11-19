@@ -44,7 +44,7 @@ def main():
             # without issuing a second bootstrap behind the live editor.
             return page.evaluate('id=>window.savedProfiles.find(p=>p.id===id)', selected)
         def menu(label):
-            btn('当前配置设置').click()
+            btn('更多设置').click()
             page.get_by_role('menuitem',name=label,exact=True).click()
         def curve_menu(label):
             btn('曲线操作').click()

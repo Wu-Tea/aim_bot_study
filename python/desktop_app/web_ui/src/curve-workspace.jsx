@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { rpc, copy } from "./bridge";
 import { CurveSettings } from "./curve-settings";
 import { CurveEditor } from "./curve-editor";
+import { material } from "./materials";
 import { FieldHelp, fieldNumber } from './field-help';
 import { evaluateCurve, displayPoints, curveLabel, curvePath } from "./curve-preview";
 
@@ -144,7 +145,7 @@ export function CurveWorkspace({ view, draft, seeds, fields, setValue, onApply, 
         <div className="curve-selection-actions"><button className="primary" disabled={!base || !target || !ready} onClick={calculate}>计算转译曲线</button><button className="quiet" onClick={importCurve}>临时导入…</button></div>
       </section>
       {sample ? <div className="curve-layout curve-result">
-        <div className="chart">
+        <div className="chart" {...material("card")}>
           <div className="curve-legend"><span className="curve-key-game">基准响应</span><span className="curve-key-target">目标响应</span><span className="curve-key-output">转译输出</span></div>
           <div className="chart-title"><span>输出 / 响应 %</span><span>输入 %</span></div>
           <svg viewBox="0 0 660 410" aria-label="基准、目标与转译三条曲线" className="curve-composition-plot">
@@ -154,7 +155,7 @@ export function CurveWorkspace({ view, draft, seeds, fields, setValue, onApply, 
             <path id="translationCurve" d={curvePath(displayPoints(result))} fill="none" stroke="var(--warning)" strokeWidth="3" strokeDasharray="10 3 2 3"/>
           </svg>
         </div>
-        <aside className="curve-side"><h2>换算结果</h2>
+        <aside className="curve-side" {...material("card")}><h2>换算结果</h2>
           <label className="stack">曲线名称<input aria-label="计算结果名称" maxLength="80" value={result.name} onChange={(e) => setResult({ ...result, name: e.target.value })}/></label>
           <div className="curve-probe-control"><label htmlFor="composition-probe">验证输入 <output>{probe}%</output></label><input id="composition-probe" type="range" min="0" max="100" value={probe} onChange={(e) => setProbe(Number(e.target.value))}/></div>
           <dl className="curve-readout"><div><dt>转译输出</dt><dd>{(sample.output*100).toFixed(2)}%</dd></div><div><dt>目标响应</dt><dd>{(sample.target*100).toFixed(2)}%</dd></div><div><dt>计算响应</dt><dd>{(sample.actual*100).toFixed(2)}%</dd></div><div><dt>偏差 / 百分点</dt><dd>{(Math.abs(sample.actual-sample.target)*100).toFixed(3)}</dd></div></dl>
@@ -166,7 +167,7 @@ export function CurveWorkspace({ view, draft, seeds, fields, setValue, onApply, 
       {edit && <div className="curve-library-toolbar"><button onClick={() => setEditorOpen(true)}>继续编辑</button><span>{edit.name} · 未保存</span><button onClick={() => setDiscard('edit')}>放弃修改</button></div>}
       <div className="curve-library-toolbar"><button className="primary" disabled={editPending} onClick={() => openEditor(copy(identity))}>新建曲线</button><button className="quiet" disabled={editPending} onClick={() => { setPreparing(true); setMessage(''); }}>{baseId || targetId ? '继续制作融合曲线' : '制作融合曲线'}</button><button className="quiet" disabled={editPending} onClick={importCurve}>导入曲线…</button></div>
       {library.errors.map((e) => <p className="inline-error" key={e}>{e}</p>)}
-      <div className="tablewrap"><table className="profiletable"><thead><tr><th>曲线名称</th><th>来源</th><th>起点 / 终点死区</th></tr></thead><tbody>
+      <div className="tablewrap" {...material("card")}><table className="profiletable"><thead><tr><th>曲线名称</th><th>来源</th><th>起点 / 终点死区</th></tr></thead><tbody>
         {library.entries.map((e) => <tr key={e.id}>
           <td><button className="quiet table-name" disabled={editPending} onClick={() => openEditor(e)}>{e.name}</button></td>
           <td>{e.readonly ? '内置 · ' : ''}{{measurement:'实测',analytic:'公式',calculated:'曲线换算',manual:'手动编辑'}[e.source?.kind] || '导入'}</td>

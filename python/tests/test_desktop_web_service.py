@@ -256,6 +256,53 @@ class WebServiceTests(unittest.TestCase):
 
     def tearDown(self): self.temp.cleanup()
 
+    def test_theme_preference_defaults_and_survives_reopening(self):
+        self.call('select', self.profile)
+        self.assertEqual(self.call('bootstrap')['theme'], 'frosted')
+        self.assertEqual(self.call('set_theme', {'theme': 'mottled'}), {'theme': 'mottled', 'custom_theme': None})
+        reopened = WorkspaceService(self.temp.name, self.runtime, curve_source=PROJECT_ROOT)
+        response = reopened.dispatch('bootstrap', {'selected_only': True})
+        self.assertTrue(response['ok'], response.get('error'))
+        bootstrap = response['data']
+        self.assertEqual(bootstrap['theme'], 'mottled')
+        self.assertEqual(bootstrap['selected'], self.profile['id'])
+        self.assertEqual(bootstrap['profiles'][0]['values'], self.profile['values'])
+        self.assertFalse(reopened.dispatch('set_theme', {'theme': 'unknown'})['ok'])
+        with patch.object(reopened.preferences, 'write', side_effect=PermissionError('只读')):
+            self.assertFalse(reopened.dispatch('set_theme', {'theme': 'gradient'})['ok'])
+        self.assertEqual(reopened.preferences.read()['theme'], 'mottled')
+        self.call('set_theme', {'theme': 'frosted'})
+        self.assertEqual(reopened.dispatch('bootstrap')['data']['theme'], 'frosted')
+
+    def test_custom_theme_persists_updates_and_can_be_cleared(self):
+        self.assertFalse(self.service.dispatch('set_theme', {'theme': 'custom'})['ok'])
+        options = dict(color1='686570', color2='#436970', color3='#AB759A',
+                       frosted=False, transparency=34.5, highlight=60, pattern='multi', seed=14589)
+        saved = self.call('set_theme', {'theme': 'custom', 'custom_theme': options})['custom_theme']
+        self.assertEqual(saved, {**options, 'color1': '#686570'})
+        self.assertEqual(self.call('bootstrap')['theme'], 'custom')
+        for bad in ({'color1': 'red'}, {'frosted': 1}, {'transparency': 41}, {'highlight': float('nan')},
+                    {'pattern': 'unknown'}, {'seed': -1}):
+            result = self.service.dispatch('set_theme', {'theme': 'custom', 'custom_theme': {**options, **bad}})
+            self.assertFalse(result['ok'], bad)
+        self.assertEqual(self.call('set_theme', {'theme': 'gradient'})['custom_theme'], saved)
+        self.assertEqual(self.call('set_theme', {'theme': 'custom'})['custom_theme'], saved)
+        updated = self.call('set_theme', {'theme': 'custom', 'custom_theme': {**options, 'highlight': 33}})
+        self.assertEqual(updated['custom_theme']['highlight'], 33)
+        self.assertEqual(self.call('set_theme', {'theme': 'frosted', 'custom_theme': None}),
+                         {'theme': 'frosted', 'custom_theme': None})
+        self.assertNotIn('custom_theme', self.service.preferences.read())
+
+    def test_old_custom_theme_restores_new_fields(self):
+        self.service.preferences.write({'theme': 'custom', 'custom_theme': {
+            'color1': '#686570', 'color2': '#436970', 'frosted': True, 'transparency': 9.5, 'highlight': 70,
+        }})
+        appearance = self.call('bootstrap')
+        self.assertEqual(appearance['theme'], 'custom')
+        self.assertEqual(appearance['custom_theme']['pattern'], 'mottled')
+        self.assertEqual(appearance['custom_theme']['color3'], '#8C729D')
+        self.assertEqual(appearance['custom_theme']['transparency'], 9.5)
+
     def call(self,command,p=None):
         result=self.service.dispatch(command,p)
         self.assertTrue(result['ok'],result.get('error'))

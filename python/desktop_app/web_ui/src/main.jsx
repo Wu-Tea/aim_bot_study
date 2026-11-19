@@ -28,6 +28,8 @@ import { Preview } from "./preview";
 import { Feedback, RuntimeStrip } from "./feedback";
 import { WindowControls } from "./window-controls";
 import { copy, eq, rpc, phases } from "./bridge";
+import { bindMaterialRenderer, DEFAULT_THEME, material, publishMaterialTheme } from "./materials";
+import { ThemeEditor } from "./theme-editor";
 import "./surfaces.css";
 import "./app.css";
 import "./solid-glass.css";
@@ -52,6 +54,8 @@ function App() {
     [page, setPage] = useState("tuning"),
     [tab, setTab] = useState("target");
   const [previewMode, setPreviewMode] = useState("acquire");
+  const [appearance, setAppearance] = useState({ theme: DEFAULT_THEME, custom_theme: null });
+  const [themeSaving, setThemeSaving] = useState(false);
   const [catalogState, setCatalogState] = useState(null);
   const [returnView, setReturnView] = useState(null);
   const returnScroll = useRef(null);
@@ -191,12 +195,25 @@ function App() {
     }
   };
   const safely = (label, work) => run(label, work).catch(() => {});
+  const saveTheme = async (theme, customTheme) => {
+    setThemeSaving(true);
+    try {
+      const saved = await rpc("set_theme", { theme, custom_theme: customTheme });
+      publishMaterialTheme(saved.theme, saved.custom_theme);
+      setAppearance(saved);
+    } finally {
+      setThemeSaving(false);
+    }
+  };
   useEffect(() => {
     let alive = true;
     const load = () =>
       rpc("bootstrap", { selected_only: true })
         .then((data) => {
           if (!alive) return;
+          const savedAppearance = { theme: data.theme ?? DEFAULT_THEME, custom_theme: data.custom_theme ?? null };
+          publishMaterialTheme(savedAppearance.theme, savedAppearance.custom_theme);
+          setAppearance(savedAppearance);
           setBoot(data);
           if (data.profiles_pending) setCatalogState("loading");
           const items = Object.fromEntries(data.profiles.map((p) => [p.id, p]));
@@ -227,6 +244,7 @@ function App() {
       window.removeEventListener("pywebviewready", load);
     };
   }, []);
+  useLayoutEffect(() => bindMaterialRenderer(document.documentElement), []);
   useLayoutEffect(() => {
     if (boot || connection) document.getElementById("startup-screen")?.remove();
   }, [boot, connection]);
@@ -677,6 +695,7 @@ function App() {
     : [];
   const renderModel = () => (
     <section
+      {...material("card")}
       className="tuning-panel model-section"
     >
       <div className="model-file">
@@ -757,7 +776,7 @@ function App() {
   );
   return (
     <>
-      <div className="app">
+      <div className="app" {...material("foundation")}>
         <aside className="sidebar">
           <div className="brand">
             <div className="brandmark">
@@ -819,16 +838,19 @@ function App() {
                   <Save size={16} /><span>{saveLabel}</span>
                 </button>
               )}
-              {boot && <Menu label="当前配置设置" disabled={!!busy} items={menuItems} />}
+              {boot && <>
+                <Menu label="更多设置" disabled={!!busy} items={menuItems} />
+                <ThemeEditor appearance={appearance} saving={themeSaving} onSave={saveTheme} />
+              </>}
             </div>
             <div className="top-actions">
               {active && <button title="停止" aria-label="停止" disabled={!!busy}
                 onClick={() => safely("正在请求退出…", () => rpc("stop"))}>
-                <Square size={13} />停止
+                <Square size={13} /><span>停止</span>
               </button>}
               {draft && !selectedModel && !showingModel && <button className="quiet" disabled={!!busy} title="设置识别模型"
                 onClick={() => { editBehavior("perception"); setFocusField({ id: "model-picker" }); }}>
-                <Box size={15} />设置识别模型
+                <Box size={15} /><span>设置识别模型</span>
               </button>}
               {selectedModel && (!owned || needsRestart) && <button className="primary"
                 disabled={!!busy || transitioning} aria-busy={!!busy || transitioning}
@@ -904,7 +926,7 @@ function App() {
                   >
                     {page === "profiles" ? (
                       <>
-                        {Object.keys(drafts).length ? <div className="tablewrap">
+                        {Object.keys(drafts).length ? <div className="tablewrap" {...material("card")}>
                           <table className="profiletable profile-list">
                             <thead>
                               <tr>
@@ -956,7 +978,7 @@ function App() {
                         </button>
                       </div>
                     ) : page === "devices" ? (
-                      <section className="device-settings tuning-panel" aria-label="输入设备">
+                      <section className="device-settings tuning-panel" {...material("card")} aria-label="输入设备">
                             <div className="row field-row device-select-row">
                               <div className="field-label">
                                 <label htmlFor="input-device">输入手柄</label>
@@ -1075,7 +1097,8 @@ function App() {
         <Dialog.Portal>
           <Dialog.Overlay className="dialog-overlay" />
           <Dialog.Content
-              aria-describedby={modal?.description ? "desktop-dialog-description" : undefined}
+            {...material("overlay")}
+            aria-describedby={modal?.description ? "desktop-dialog-description" : undefined}
             className={
               "dialog-content " +
               (["raw", "logs"].includes(modal?.kind) ? "wide" : "")

@@ -12,8 +12,50 @@ import tomllib
 import uuid
 
 
+UI_THEMES = ('frosted', 'mottled', 'gradient', 'custom')
+DEFAULT_UI_THEME = 'frosted'
+
+
+def validate_custom_theme(options):
+    if not isinstance(options, dict):
+        raise ValueError('自定义主题格式无效。')
+    colors = {}
+    for key in ('color1', 'color2', 'color3'):
+        color = options.get(key, '#8C729D' if key == 'color3' else None)
+        if not isinstance(color, str) or not re.fullmatch(r'#?[0-9a-fA-F]{6}', color):
+            raise ValueError('主题颜色须为六位 HEX。')
+        colors[key] = '#' + color.lstrip('#').upper()
+    frosted = options.get('frosted')
+    transparency, highlight = options.get('transparency'), options.get('highlight')
+    if type(frosted) is not bool:
+        raise ValueError('磨砂须为开关值。')
+    if type(transparency) not in (int, float) or not 0 <= transparency <= 40:
+        raise ValueError('材质透明度须在 0% 到 40% 之间。')
+    if type(highlight) not in (int, float) or not 0 <= highlight <= 100:
+        raise ValueError('高光须在 0% 到 100% 之间。')
+    pattern, seed = options.get('pattern', 'mottled'), options.get('seed', 1261)
+    if pattern not in ('linear', 'mottled', 'multi'):
+        raise ValueError('请选择可用的背景排布。')
+    if type(seed) is not int or not 0 <= seed <= 0xffffffff:
+        raise ValueError('色块分布值无效。')
+    return dict(**colors, frosted=frosted, transparency=transparency, highlight=highlight, pattern=pattern, seed=seed)
+
+
+def ui_theme_preferences(data):
+    theme = data.get('theme')
+    custom = data.get('custom_theme')
+    if custom is not None:
+        try:
+            custom = validate_custom_theme(custom)
+        except ValueError:
+            custom = None
+    if theme not in UI_THEMES or (theme == 'custom' and custom is None):
+        theme = DEFAULT_UI_THEME
+    return {'theme': theme, 'custom_theme': custom}
+
+
 class UiPreferences:
-    """UI selection is independent of native runtime configuration."""
+    """Desktop preferences are independent of native runtime configuration."""
     def __init__(self, root):
         self.path = Path(root) / 'runs/desktop/ui.json'
 
@@ -47,6 +89,22 @@ class UiPreferences:
         if data.get('profile_id')==identifier and data.get('game')==game:return
         data.update(profile_id=identifier, game=game)
         self.write(data)
+
+    def save_theme(self, theme, *, custom_theme=...):
+        if theme not in UI_THEMES:
+            raise ValueError('请选择可用的主题。')
+        data = self.read()
+        updated = {**data, 'theme': theme}
+        if custom_theme is None:
+            updated.pop('custom_theme', None)
+        elif custom_theme is not ...:
+            updated['custom_theme'] = validate_custom_theme(custom_theme)
+        appearance = ui_theme_preferences(updated)
+        if appearance['theme'] != theme:
+            raise ValueError('请先保存自定义主题。')
+        if updated != data:
+            self.write(updated)
+        return appearance
 
 
 def merge(base, overrides):

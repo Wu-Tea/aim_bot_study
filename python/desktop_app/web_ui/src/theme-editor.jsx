@@ -1,0 +1,119 @@
+import React, { useState } from "react";
+import { Dialog } from "radix-ui";
+import { Palette, Shuffle, X } from "lucide-react";
+import { Field, isFieldValid } from "./fields";
+import { IconButton, Select } from "./controls";
+import { DEFAULT_CUSTOM_THEME, DEFAULT_THEME, frostedMaterial, MATERIAL_THEMES, publishMaterialTheme } from "./materials";
+
+const color3 = { path: "color3", label: "底板颜色 3", kind: "color" };
+const fields = [
+  { path: "color1", label: "底板颜色 1", kind: "color" },
+  { path: "color2", label: "底板颜色 2", kind: "color" },
+  color3,
+  { path: "frosted", label: "磨砂", kind: "bool" },
+  { path: "transparency", label: "材质透明度", kind: "float", unit: "%", scale: 1, limits: [0, 40] },
+  { path: "highlight", label: "卡片高光", kind: "float", unit: "%", scale: 1, limits: [0, 100] },
+];
+const isValid = (options) => fields.every((field) => isFieldValid(field, options[field.path]));
+
+export function ThemeEditor({ appearance, saving, onSave }) {
+  const [open, setOpen] = useState(false);
+  const changeOpen = (next) => {
+    if (saving) return;
+    if (!next) publishMaterialTheme(appearance.theme, appearance.custom_theme);
+    setOpen(next);
+  };
+
+  return (
+    <Dialog.Root modal={false} open={open} onOpenChange={changeOpen}>
+      <Dialog.Trigger asChild>
+        <IconButton className="theme-trigger" label="主题" disabled={saving}>
+          <Palette aria-hidden size={16} /><span>主题</span>
+        </IconButton>
+      </Dialog.Trigger>
+      {open && <ThemeEditorPanel appearance={appearance} saving={saving} onSave={onSave}
+        onCancel={() => changeOpen(false)} onSaved={() => setOpen(false)} />}
+    </Dialog.Root>
+  );
+}
+
+function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
+  const [theme, setTheme] = useState(appearance.theme);
+  const [draft, setDraft] = useState(appearance.custom_theme ?? DEFAULT_CUSTOM_THEME);
+  const [error, setError] = useState("");
+  const options = draft ?? DEFAULT_CUSTOM_THEME;
+  const valid = theme !== "custom" || isValid(options);
+
+  const preview = (nextTheme, nextOptions) => {
+    setTheme(nextTheme);
+    setError("");
+    if (nextTheme !== "custom" || isValid(nextOptions)) publishMaterialTheme(nextTheme, nextOptions);
+  };
+  const edit = (key, value) => {
+    const next = { ...options, [key]: value };
+    if (next.pattern !== "multi" && !isFieldValid(color3, next.color3)) next.color3 = DEFAULT_CUSTOM_THEME.color3;
+    setDraft(next);
+    preview("custom", next);
+  };
+  const reset = () => {
+    setDraft(null);
+    preview(DEFAULT_THEME, DEFAULT_CUSTOM_THEME);
+  };
+  const save = async (event) => {
+    event.preventDefault();
+    if (saving || !valid) return;
+    setError("");
+    try {
+      const custom = theme === "custom" ? options : draft === null ? null : undefined;
+      await onSave(theme, custom);
+      onSaved();
+    } catch (reason) {
+      setError("主题保存失败：" + reason.message);
+    }
+  };
+
+  return (
+    <Dialog.Portal>
+      <Dialog.Content {...frostedMaterial()} className="dialog-content theme-editor" aria-describedby={undefined}>
+        <Dialog.Title>主题设置</Dialog.Title>
+        <IconButton className="dialog-close icon-button" label="关闭主题设置" onClick={onCancel} disabled={saving}>
+          <X size={18} />
+        </IconButton>
+        <form onSubmit={save}>
+          <fieldset className="modal-fields" disabled={saving}>
+            <div className="row field-row">
+              <div className="field-label"><label htmlFor="theme-preset">主题样式</label></div>
+              <Select id="theme-preset" className="theme-preset" value={theme}
+                onChange={(event) => preview(event.target.value, options)}>
+                {MATERIAL_THEMES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                <option value="custom">自定义</option>
+              </Select>
+            </div>
+            <div className="row field-row">
+              <div className="field-label"><label htmlFor="theme-pattern">背景排布</label></div>
+              <div className="theme-pattern">
+                {options.pattern === "mottled" && <IconButton type="button" className="icon-button quiet" label="重新分布色块"
+                  onClick={() => edit("seed", Math.floor(Math.random() * 0x100000000))}><Shuffle size={16} /></IconButton>}
+                <Select id="theme-pattern" className="theme-preset" value={options.pattern}
+                  onChange={(event) => edit("pattern", event.target.value)}>
+                  <option value="linear">线性渐变</option>
+                  <option value="mottled">随机斑驳</option>
+                  <option value="multi">三色叠加</option>
+                </Select>
+              </div>
+            </div>
+            {fields.filter(field => field !== color3 || options.pattern === "multi").map((field) => (
+              <Field key={field.path} field={field} value={options[field.path]} onChange={(value) => edit(field.path, value)} />
+            ))}
+          </fieldset>
+          {error && <p className="inline-error" role="alert">{error}</p>}
+          <div className="actions">
+            <button type="button" className="quiet theme-reset" onClick={reset} disabled={saving || draft === null}><span>恢复默认</span></button>
+            <button type="button" onClick={onCancel} disabled={saving}><span>取消</span></button>
+            <button type="submit" className="primary" disabled={saving || !valid}><span>保存主题</span></button>
+          </div>
+        </form>
+      </Dialog.Content>
+    </Dialog.Portal>
+  );
+}

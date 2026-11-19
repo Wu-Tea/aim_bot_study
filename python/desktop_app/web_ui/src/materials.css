@@ -1,0 +1,106 @@
+/* Solid Glass desktop material layers. See solid-glass.LICENSE. */
+:root {
+  --bg: #141414;
+  --paper: #212326;
+  --material-card-fill: var(--paper);
+  --overlay: #2d3034;
+  --floating: #2d3034f0;
+  --scrim: #00000080;
+  --radius-panel: 12px;
+  --radius-dialog: 14px;
+  --material-edge: #b8cde01c;
+  --material-outline: 0 0 0 1px var(--material-edge);
+  --material-frost: blur(8px);
+  --material-foundation-image: radial-gradient(ellipse 84% 82% at 76% 0%, #3c638d2c, transparent 80%);
+  --material-card-image: linear-gradient(140deg, #719bc31a, transparent 55%);
+  --material-overlay-image: none;
+  --panel-shadow: var(--material-outline), 0 4px 12px #00000033;
+  --menu-shadow: var(--material-outline), 0 8px 20px #00000066;
+  --overlay-shadow: var(--material-outline), 0 16px 40px #00000080;
+}
+
+:root:where([data-material-finish="mottled"], [data-material-finish="frosted"]) {
+  --material-foundation-image:
+    radial-gradient(ellipse 25% 36% at 49% 12%, #4969914d 10%, #39526e39 34%, transparent 91%),
+    radial-gradient(ellipse 32% 34% at 88% 39%, #456d8a45 10%, #293f6138 42%, transparent 94%),
+    radial-gradient(ellipse 33% 27% at 44% 68%, #345b555c 11%, #2947453a 40%, transparent 94%),
+    radial-gradient(ellipse 24% 30% at 13% 32%, #405f7840 8%, #2e455737 38%, transparent 92%);
+}
+
+:root:where([data-material-finish="mottled"]) {
+  --material-card-image:
+    radial-gradient(ellipse 84% 115% at 6% 8%, #678faf25, transparent 77%),
+    radial-gradient(ellipse 55% 90% at 95% 95%, #4f8a811a, transparent 80%);
+}
+
+:root:where([data-material-finish="frosted"]) {
+  --paper: #24282d;
+  --overlay: #30353a;
+  --floating: #30353aee;
+  --material-frost: blur(12px);
+  --material-overlay-image: url("./assets/frost-grain.png?no-inline");
+  --material-card-image: var(--material-overlay-image),
+    radial-gradient(ellipse 122% 145% at 22% -8%, #9bb1c329, #69889e13 49%, transparent 80%);
+}
+
+:root:where([data-material-finish="custom"]) {
+  --material-foundation-image: var(--custom-theme-image);
+  --paper: #202226;
+  --material-card-fill: color-mix(in srgb, var(--paper), transparent var(--custom-theme-transparency));
+  --overlay: #30353a;
+  --custom-theme-floating-tint: color-mix(in srgb, var(--overlay), #040608 clamp(0%, calc((var(--custom-theme-transparency) - 12%) * 3), 84%));
+  --floating: color-mix(in srgb, var(--custom-theme-floating-tint), transparent var(--custom-theme-transparency));
+  --material-frost: var(--custom-theme-smooth-filter);
+  --custom-theme-highlight-image: radial-gradient(ellipse 122% 145% at 22% -8%,
+    color-mix(in srgb, white calc(var(--custom-theme-highlight) * .09), transparent), transparent 80%);
+  --material-card-image: var(--custom-theme-highlight-image);
+}
+:root:where([data-material-finish="custom"][data-custom-theme-frosted]) {
+  --paper: #262c32;
+  --material-overlay-image: url("./assets/frost-grain.png?no-inline");
+  --material-card-image: var(--material-overlay-image),
+    radial-gradient(ellipse 105% 130% at 30% 6%, #adc7da0d, transparent 86%), var(--custom-theme-highlight-image);
+  --material-frost: blur(12px);
+}
+
+[data-material="foundation"] {
+  background: var(--material-foundation-image) var(--bg);
+}
+[data-material="card"] {
+  background: var(--material-card-image) var(--material-card-fill);
+  border: 0;
+  border-radius: var(--radius-panel);
+  box-shadow: var(--panel-shadow);
+}
+[data-material="overlay"] {
+  background: var(--material-overlay-image) var(--overlay);
+  border: 0;
+  border-radius: var(--radius-dialog);
+  box-shadow: var(--overlay-shadow);
+}
+[data-material="overlay"][data-material-frosted] {
+  background: var(--material-overlay-image) var(--floating);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--menu-shadow);
+  backdrop-filter: var(--material-frost);
+}
+
+@supports (appearance: base-select) {
+  @media (forced-colors: none) {
+    select[data-material-picker]::picker(select) {
+      background: var(--material-overlay-image) var(--floating);
+      border: 0;
+      border-radius: var(--radius);
+      box-shadow: var(--menu-shadow);
+      backdrop-filter: var(--material-frost);
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root { --material-card-fill: var(--paper); --floating: var(--overlay); --material-frost: none; }
+}
+@media (forced-colors: active) {
+  [data-material] { background-image: none; }
+  [data-material="card"], [data-material="overlay"] { border: 1px solid CanvasText; }
+}

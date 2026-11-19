@@ -3,6 +3,7 @@ import React, { useState, useRef } from "react";
 import { displayPoints, curvePath, curveWindow } from "./curve-preview";
 import { fmt, copy } from "./bridge";
 import { FieldHelp } from './field-help';
+import { material } from "./materials";
 export function CurveEditor({
   draft,
   onCurve,
@@ -93,7 +94,7 @@ export function CurveEditor({
   return (
     <div className="curve-layout">
       <div>
-        <div className="chart">
+        <div className="chart" {...material("card")}>
           <div className="chart-title">
             <span>归一化幅度 %</span>
             <span>拖动控制点，端点固定</span>
@@ -156,7 +157,7 @@ export function CurveEditor({
         </div>
 
       </div>
-      <aside className="curve-side">
+      <aside className="curve-side" {...material("card")}>
 
         <div className="sectionhead">
           <h2>编辑点位</h2>

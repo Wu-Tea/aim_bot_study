@@ -1,6 +1,7 @@
 import React, { memo } from "react";
 import { ChevronRight } from "lucide-react";
 import { Field } from "./fields";
+import { material } from "./materials";
 
 const paths = (prefix, ...keys) => keys.map(key => prefix + "." + key);
 const vision = (...keys) => paths("runtime.vision", ...keys);
@@ -67,7 +68,7 @@ export const BehaviorFields = memo(function BehaviorFields({ tab, fields, values
   return (
     <div className={"tuning-form" + (tab === "target" ? "" : " paired")}>
       {sections[tab].panels.map(({ title, fields: keys, extra }) => (
-        <section className="tuning-panel" aria-label={title} key={title}>
+        <section className="tuning-panel" {...material("card")} aria-label={title} key={title}>
           <h2>{title}</h2>
           <div className="tuning-rows">{renderFields(keys)}</div>
           {extra && (

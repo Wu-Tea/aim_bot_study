@@ -151,7 +151,7 @@ def main():
         expect(dialog).to_be_visible();dialog.get_by_role('button',name='关闭',exact=True).click()
         expect(dialog).to_have_count(0);heading('运行反馈')
         for label in ['编辑完整配置…','重新载入已保存内容…','恢复初始参数…']:
-            button('当前配置设置').click();page.get_by_role('menuitem',name=label,exact=True).click()
+            button('更多设置').click();page.get_by_role('menuitem',name=label,exact=True).click()
             expect(dialog).to_be_visible()
             if label == '编辑完整配置…': page.keyboard.press('Escape')
             else: dialog.get_by_role('button',name='取消',exact=True).click()

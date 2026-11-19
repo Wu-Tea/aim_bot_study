@@ -1,7 +1,7 @@
 /* Task layouts; interaction transitions live with the material theme. */
 .app { display: grid; grid-template-columns: 224px minmax(0, 1fr); height: 100dvh; }
-.sidebar { border-right: var(--border); display: flex; flex-direction: column; background: var(--side); }
-.brand { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 0 24px; font-size: var(--font-emphasis); line-height: 24px; font-weight: 500; background: var(--side); border-bottom: var(--border); border-bottom-color: transparent; }
+.sidebar { border-right: var(--border); display: flex; flex-direction: column; }
+.brand { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 0 24px; font-size: var(--font-emphasis); line-height: 24px; font-weight: 500; border-bottom: var(--border); border-bottom-color: transparent; }
 .brandmark { color: var(--ink); }
 .brandmark svg { width: 24px; height: 24px; stroke-width: 1.7; }
 .nav { display: flex; flex-direction: column; gap: 8px; padding: 24px 16px; }
@@ -10,7 +10,7 @@
 .nav button.active { background: var(--selected); font-weight: 500; color: var(--ink); border-color: var(--state-edge); box-shadow: var(--control-shadow); }
 .nav button.active svg { color: var(--ink); }
 .shell { min-width: 0; height: 100dvh; display: flex; flex-direction: column; }
-.topbar { min-height: 76px; padding: 16px 32px; border-bottom: var(--border); background: var(--bg); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; }
+.topbar { min-height: 76px; padding: 16px 32px; border-bottom: var(--border); display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; }
 .profile-top { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .profile-select { width: 184px; min-width: 110px; max-width: 100%; font-weight: 500; }
 .profile-caption { color: var(--muted); font-size: var(--font-small); white-space: nowrap; }
@@ -21,7 +21,7 @@
 .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--success); flex-shrink: 0; }
 .dot.off { background: var(--disabled); }
 .runtime-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; flex-shrink: 0;
-  padding: 4px 24px; background: var(--bg); border-top: var(--border); color: var(--muted); font-size: var(--font-small); line-height: 18px; }
+  padding: 4px 24px; border-top: var(--border); color: var(--muted); font-size: var(--font-small); line-height: 18px; }
 .runtime-strip .run-state { margin: 0; }
 .runtime-profile { min-width: 0; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .runtime-fps { display: flex; align-items: center; margin-left: auto; gap: 4px 12px; flex-wrap: wrap; min-height: 30px; }
@@ -112,7 +112,7 @@
 .disclosure[open] .disclosure-chevron { transform: rotate(90deg); }
 .disclosure[open] summary { border-bottom: var(--border); }
 .inside { padding: 0 16px 16px; background: var(--paper); border-radius: 0 0 8px 8px; }
-.aside { border: var(--border); border-radius: var(--radius-panel); background: var(--paper); overflow: hidden; }
+.aside { overflow: hidden; }
 .aside > div:first-child { padding: 0 24px 20px; }
 .preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; margin: 0 -24px 16px; padding: 12px 24px; border-bottom: var(--border); background: transparent; }
 .preview-heading span { color: var(--muted); font-size: var(--font-small); }
@@ -239,7 +239,7 @@
 .segmented { display: inline-flex; padding: 4px; background: var(--subtle); border: var(--border); border-radius: var(--radius-panel); margin-right: auto; }
 .segmented button { border-color: transparent; padding: 4px 16px; min-height: 32px; background: transparent; border-radius: var(--radius); }
 .segmented button.active { background: var(--paper); border-color: var(--line); }
-.chart { border: var(--border); border-radius: var(--radius-panel); background: var(--paper); padding: 20px 24px; overflow: hidden; }
+.chart { padding: 20px 24px; overflow: hidden; }
 .chart-title { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: var(--font-small); }
 .curve-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 20px; font-size: var(--font-small); }
 .curve-legend span { display: inline-flex; align-items: center; gap: 8px; }
@@ -297,12 +297,12 @@
 .chart-axis-title { color: var(--muted); font-size: var(--font-small); text-align: right; padding-right: 5%; }
 .chart circle { cursor: grab; }
 .chart circle:active { cursor: grabbing; }
-.curve-side { border: var(--border); border-radius: var(--radius-panel); padding: 20px; background: var(--paper); }
+.curve-side { padding: 20px; }
 .curve-result .curve-side { padding-block: 16px; }
 .curve-side .sectionhead { margin-bottom: 16px; }
 .curve-point-actions { display: flex; gap: 8px; margin-top: 12px; }
 .curve-point-actions button { flex: 1; padding-inline: 8px; }
-.tablewrap { max-width: 100%; overflow: auto; border: var(--border); border-radius: var(--radius-panel); background: var(--paper); }
+.tablewrap { max-width: 100%; overflow: auto; }
 .profiletable { width: 100%; min-width: 480px; border-collapse: collapse; text-align: left; }
 .profiletable th { padding: 10px 16px; border-bottom: var(--border); font-size: var(--font-small); color: var(--muted); font-weight: 500; }
 .profiletable td { padding: 8px 16px; border-bottom: 1px solid var(--line-muted); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
@@ -326,7 +326,7 @@
 .feedback-panel { max-width: 850px; }
 .feedback-panel h2 { overflow-wrap: anywhere; }
 .feedback-panel .sectionhead button { flex-shrink: 0; }
-.fps-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 8px 0; background: var(--paper); border: var(--border); border-radius: var(--radius-panel); }
+.fps-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 8px 0; }
 .fps-grid > div { display: grid; grid-template-rows: minmax(18px, auto) auto; align-content: start; gap: 4px; min-width: 0; padding: 12px 16px; }
 .fps-grid > div + div { border-left: 1px solid var(--line-muted); }
 .fps-grid dt, .fps-grid small { color: var(--muted); font-size: var(--font-small); font-weight: 400; }
@@ -387,7 +387,7 @@
 
 /* One continuous application header, including native window actions. */
 .brand, .topbar { min-height: 56px; app-region: drag; -webkit-app-region: drag; user-select: none; }
-.brand { background: var(--bg); border-bottom-color: var(--line); }
+.brand { border-bottom-color: var(--line); }
 .topbar { padding-block: 9px; padding-right: 0; gap: 24px; }
 .profile-top { margin-right: auto; }
 .profile-top, .profile-top *, .top-actions, .top-actions *, .window-controls, .window-controls * { app-region: no-drag; -webkit-app-region: no-drag; }
@@ -411,6 +411,13 @@
 .window-resize-grips [data-edge="ne"] { top: 0; right: 0; cursor: nesw-resize; }
 .window-resize-grips [data-edge="sw"] { bottom: 0; left: 0; cursor: nesw-resize; }
 .window-resize-grips [data-edge="se"] { bottom: 0; right: 0; cursor: nwse-resize; }
+.theme-editor { top: 68px; right: 16px; left: auto; transform: none; width: 448px; max-height: calc(100dvh - 84px); }
+.theme-editor > form { margin-top: 12px; }
+.theme-editor .field-row { min-height: 48px; padding-block: 6px; }
+.theme-preset { width: 176px; }
+.theme-pattern { display: flex; align-items: center; gap: 6px; }
+.theme-editor .actions { margin-top: 16px; }
+.theme-editor .theme-reset { margin-right: auto; }
 .sectionnav button, .segmented button, .window-controls button, .notice button,
 .dialog-close, .help, .field-help-heading button { box-shadow: none; }
 .segmented button.active { background: var(--selected); border-color: var(--state-edge); box-shadow: var(--control-shadow); }
@@ -420,6 +427,8 @@
   .top-actions > button:not(.primary) { font-size: 0; gap: 0; width: 36px; padding: 8px; }
   .run-state { margin-right: 0; }
   .profile-top { gap: 8px; }
+  .theme-trigger { width: 36px; padding: 4px; }
+  .theme-trigger > span { display: none; }
 }
 @media (max-width: 900px) {
   .save-state { max-width: 72px; overflow: hidden; text-overflow: ellipsis; }

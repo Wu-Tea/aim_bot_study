@@ -10,7 +10,7 @@ import uuid
 from .workspace import FIELDS, ProfileRepository, projection, snapshot, toml_text, put, export_filename
 from .fields import field_presentation, field_value, CHOICE_LABELS
 from .parameter_catalog import configured_value
-from .settings import lookup, UiPreferences
+from .settings import UiPreferences, lookup, ui_theme_preferences
 from .curves import CurveLibrary, curve_document, read_curve, seed_points, compose_curves, validate_source, decode_points
 from .long_capture import capture_status, set_capture_enabled
 from .curve_binding import runtime_curve_binding
@@ -200,7 +200,8 @@ class WorkspaceService:
                 set_capture_enabled(self.root, p['enabled'])
             return dict(status=self._status(), message='性能采集已开启，最长 12 小时。' if p['enabled'] else '性能采集已关闭，已有日志保留。')
         if command == 'bootstrap':
-            selected = self.preferences.read().get('profile_id')
+            preferences = self.preferences.read()
+            selected = preferences.get('profile_id')
             current = None
             if p.get('selected_only') and selected:
                 try:
@@ -213,7 +214,8 @@ class WorkspaceService:
             pending = bool(current and any(path.stem != selected for path in self.repo.folder.glob('p_*.json')))
             return dict(profiles=[self._opened(doc, raw) for doc, raw in entries],
                 errors=[] if current else self.repo.errors, profiles_pending=pending,
-                selected=selected, fields=schema(), geometry_fields=GEOMETRY_PATHS,
+                selected=selected, **ui_theme_preferences(preferences),
+                fields=schema(), geometry_fields=GEOMETRY_PATHS,
                 seeds={key: seed_points(key, self.repo.curve_source) for key in ('linear','cod_dynamic_legacy_lut','cod_linear_legacy_lut')})
         if command == 'profile_catalog':
             identifier = p['selected']
@@ -226,6 +228,11 @@ class WorkspaceService:
             doc = self.states[p['id']][0]
             self.preferences.save_profile(doc['id'], doc['game'])
             return True
+        if command == 'set_theme':
+            theme = p.get('theme')
+            if 'custom_theme' in p:
+                return self.preferences.save_theme(theme, custom_theme=p['custom_theme'])
+            return self.preferences.save_theme(theme)
         if command == 'reload': return self._open(p['id'])
         if command == 'reset':
             saved, _, revision = self._saved(p)

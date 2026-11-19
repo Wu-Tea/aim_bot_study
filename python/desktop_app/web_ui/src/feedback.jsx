@@ -2,6 +2,7 @@ import React from "react";
 import { FileText } from "lucide-react";
 import { rpc } from "./bridge";
 import { FieldHelp } from "./field-help";
+import { material } from "./materials";
 
 function frameRates(rates) {
   return [
@@ -44,9 +45,9 @@ export function Feedback({ status, logs, run }) {
             <h2>识别帧率</h2>
             <FieldHelp field={{ label: '识别帧率', help: '每秒处理的新识别结果数。开镜统计按实体扳机开镜时间计算。暂无有效样本时显示「—」。' }} />
           </div>
-          <button className="quiet" onClick={logs}><FileText size={16} />查看运行日志</button>
+          <button className="quiet" onClick={logs}><FileText size={16} /><span>查看运行日志</span></button>
         </div>
-        <dl className="fps-grid">
+        <dl className="fps-grid" {...material("card")}>
           {metrics.map(({ label, value }) => (
             <div key={label}><dt>{label}</dt><dd>{value} <small>FPS</small></dd></div>
           ))}

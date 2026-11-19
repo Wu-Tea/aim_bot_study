@@ -2,7 +2,7 @@ import { Select } from "./controls";
 import React from "react";
 import { fmt } from "./bridge";
 import { FieldHelp, fieldNumber } from './field-help';
-export const isColorField = (field) => [
+export const isColorField = (field) => field.kind === "color" || [
   "runtime.vision.enemy_marker_color",
   "runtime.vision.friendly_marker_color",
 ].includes(field.path);

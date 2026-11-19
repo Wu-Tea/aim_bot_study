@@ -2,6 +2,7 @@ import { Select } from "./controls";
 import React, { useMemo, useState } from 'react';
 import { copy } from './bridge';
 import { FieldHelp, fieldNumber } from './field-help';
+import { material } from "./materials";
 import { interpolate, curvePath, evaluateCurve, displayPoints, curveLabel, runtimeMapping } from './curve-preview';
 
 const decode = (text) => text.split(';').map((p) => p.split(':').map(Number));
@@ -82,7 +83,7 @@ export function CurveSettings({ draft, seeds, library, ready, fields, setValue, 
         onChange={(e) => stage(input, catalog.options.find((item) => item.id === e.target.value))}>{catalog.options.map((e) => <option key={e.id} value={e.id}>{optionLabel(e)}</option>)}</Select></div>
     </section>
     <section className="curve-settings-preview" aria-label="当前选择的曲线预览">
-      <div className="chart">
+      <div className="chart" {...material("card")}>
         <div className="curve-legend"><span className="curve-key-output">手动输出</span><span className="curve-key-target">AI 响应</span></div>
         <div className="chart-title"><span>输出 / 响应 %</span><span>输入 %</span></div>
         <svg viewBox="0 0 660 280" aria-label="用户输入转译曲线与 AI 响应曲线" className="curve-composition-plot">
