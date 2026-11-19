@@ -4,7 +4,11 @@ from playwright.sync_api import sync_playwright,expect
 from desktop_test_navigation import BEHAVIOR_TABS, behavior_tab, open_page
 from project_paths import PROJECT_ROOT
 
-BRIDGE="""window.pywebview={api:{dispatch:async(command,payload={})=>{const r=await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command,payload})});return r.json();}}};"""
+BRIDGE="""window.pywebview={api:{dispatch:async(command,payload={})=>{
+ if(command==='devices') return {ok:true,data:[{id:'test-controller',name:'DualSense Edge Wireless Controller'}]};
+ const r=await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command,payload})});
+ return r.json();
+}}};"""
 MEASURE="""()=>{
  const visible=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';
  const rect=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x,y:r.y,width:r.width,height:r.height,padding:[s.paddingTop,s.paddingRight,s.paddingBottom,s.paddingLeft],margin:[s.marginTop,s.marginRight,s.marginBottom,s.marginLeft],lineHeight:s.lineHeight};};
@@ -12,7 +16,7 @@ MEASURE="""()=>{
  const controls=elements('button:not(select button),select,.number,.text-field').map(e=>({tag:e.tagName,label:e.getAttribute('aria-label')||e.textContent.trim().slice(0,24)||e.id,...rect(e)}));
  const rows=elements('.field-row,.scenario-motion,.observation-toolbar,.curve-use-selectors').map(e=>({label:e.textContent.trim().slice(0,36),...rect(e),controls:[...e.querySelectorAll(':scope > select,:scope > button,:scope > .rowcontrol > .number,:scope > .text-field')].filter(visible).map(c=>({tag:c.tagName,...rect(c)}))}));
  const regions=Object.fromEntries(['.brand','.topbar','.heading','.workspace-fields','.sectionnav','.dialog-content'].map(s=>{const e=document.querySelector(s);return [s,e&&visible(e)?{...rect(e),scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight}:null];}));
- const overflow=elements('.workspace,.workspace-fields,.dialog-content,.scenario-sidebar,.field-row,.topbar,.runtime-strip,.tuning-panel,.algorithm-stage,.scenario-results,.scenario-setup').filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>({class:e.className,scroll:e.scrollWidth,client:e.clientWidth}));
+ const overflow=elements('.workspace,.workspace-fields,.dialog-content,.scenario-sidebar,.field-row,.topbar,.runtime-strip,.tuning-panel,.controller-settings,.algorithm-stage,.scenario-results,.scenario-setup').filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>({class:e.className,scroll:e.scrollWidth,client:e.clientWidth}));
  const alignment=regions['.heading']&&regions['.workspace-fields']?Object.fromEntries([['heading','.heading'],['fields','.workspace-fields']].map(([name,key])=>[name,regions[key].x+parseFloat(regions[key].padding[3])])):null;
  const caption=elements('.window-controls button').map(rect);
  const tuning=elements('.tuning-panel,.scenario-preview').map(e=>({
@@ -20,7 +24,13 @@ MEASURE="""()=>{
  }));
  const preview=elements('.preview-surface')[0];
  const demo=preview&&{width:preview.clientWidth, diameter:preview.querySelector('[data-range]')?.getBoundingClientRect().width};
- return {regions,controls,rows,overflow,alignment,caption,tuning,demo};
+ const devicePanel=elements('.controller-settings')[0];
+ const device=devicePanel&&{
+   card:rect(devicePanel), labels:[...devicePanel.querySelectorAll('.field-label')].map(rect),
+   select:rect(devicePanel.querySelector('select')), refresh:rect(devicePanel.querySelector('.icon-button')),
+   index:rect(devicePanel.querySelector('.number')),
+ };
+ return {regions,controls,rows,overflow,alignment,caption,tuning,demo,device};
 }"""
 
 def main():
@@ -52,8 +62,16 @@ def main():
             page.get_by_role('button',name='返回曲线库',exact=True).click()
             nav('配置管理');shot('profiles',size)
             page.get_by_role('button',name='新建配置',exact=True).click();shot('dialog-create',size);page.keyboard.press('Escape')
-            nav('手柄绑定');shot('devices-input',size)
-            nav('运行反馈');shot('feedback',size)
+            nav('运行反馈')
+            select=page.get_by_label('输入手柄',exact=True)
+            old_device=select.input_value()
+            if old_device!='test-controller':
+                if not select.locator('option[value="test-controller"]').count():
+                    page.get_by_role('button',name='刷新手柄列表',exact=True).click()
+                    page.get_by_role('button',name='收起提示',exact=True).click()
+                select.select_option('test-controller')
+            shot('feedback',size)
+            select.select_option(old_device)
             page.get_by_role('button',name='查看运行日志',exact=True).click();shot('dialog-logs',size);page.keyboard.press('Escape')
             nav('行为设置');behavior_tab(page, '目标规则')
             page.get_by_role('button',name='查看详情',exact=True).click()
@@ -90,6 +108,14 @@ def main():
                     assert abs(first['x']-second['x'])<1 and abs(second['x']-third['x'])<1,row['tuning']
                     assert abs(other['x']-next_other['x'])<1,row['tuning']
                     assert second['y']-first['y']-first['height']>=16,row['tuning']
+                if row['name']=='feedback':
+                    d=row['device']
+                    first,second=d['labels']
+                    ends=[c['x']+c['width'] for c in (d['select'],d['index'])]
+                    assert abs(first['x']-second['x'])<1 and abs(first['x']-row['alignment']['fields'])<1,d
+                    assert abs(d['card']['x']+d['card']['width']-d['refresh']['x']-d['refresh']['width'])<1,d
+                    assert abs(ends[0]-ends[1])<1,d
+                    assert abs(d['select']['y']-d['refresh']['y'])<1 and abs(d['select']['height']-d['refresh']['height'])<1,d
                 for controls in row['rows']:
                     if controls['label'].startswith(('播放移动','暂停移动')):
                         heights=[c['height'] for c in controls['controls']]

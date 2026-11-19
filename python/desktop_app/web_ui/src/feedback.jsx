@@ -35,7 +35,7 @@ export function RuntimeStrip({ status, state, profileName }) {
   );
 }
 
-export function Feedback({ status, logs, run }) {
+export function Feedback({ status, logs, run, children }) {
   const metrics = frameRates(status.rates);
   return (
     <>
@@ -52,9 +52,10 @@ export function Feedback({ status, logs, run }) {
             <div key={label}><dt>{label}</dt><dd>{value} <small>FPS</small></dd></div>
           ))}
         </dl>
-        {status.device && <div className="row field-row">
+        {status.device && <div className="row field-row feedback-controller">
           <span>运行手柄</span><span className="small muted">{status.device}</span>
         </div>}
+        {children}
         {(status.initialized || status.fusion || status.device) && <div className="row field-row">
           <span>虚拟输出</span><span className="small muted">{status.virtual_connected ? '已连接' : '未连接'}</span>
         </div>}

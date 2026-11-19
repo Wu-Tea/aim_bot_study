@@ -39,7 +39,6 @@ const titles = {
   curves: "配置曲线",
   curveLibrary: "曲线库",
   profiles: "配置管理",
-  devices: "手柄绑定",
   scenario: "场景试算",
   feedback: "运行反馈",
 };
@@ -395,7 +394,7 @@ function App() {
       } else if (section) {
         editBehavior(section, fieldId);
       } else {
-        enterPage(invalid.group === "诊断记录" ? "feedback" : "devices", null, fieldId);
+        enterPage("feedback", null, fieldId);
       }
     }
     const error = Error(invalid.path === 'gamepad.output_transfer.outer_deadzone' &&
@@ -625,7 +624,6 @@ function App() {
     { label: "管理配置", disabled: !!catalogState, action: () => enterPage("profiles") },
     ...(catalogState === "failed" ? [{ label: "重新读取配置列表", action: () => setCatalogState("loading") }] : []),
     ...(draft ? [
-        { label: "手柄绑定", action: () => enterPage("devices") },
         null,
         ...(canApply ? [{ label: "仅保存配置", action: () => save(false) }] : []),
         ...(owned && !needsRestart && selectedModel ? [{
@@ -724,6 +722,50 @@ function App() {
       </div>
     </section>
   );
+  const renderControllerSettings = () => {
+    const values = draft.values;
+    const autoSelect = values["runtime.input.auto_detect"];
+    const selectedId = values["runtime.input.device_id"];
+    const controllerIndex = groups["输入设备"]?.find(f => f.path === "runtime.input.controller_index");
+    return (
+      <div className="controller-settings">
+        <div className="row field-row device-select-row">
+          <div className="field-label">
+            <label htmlFor="input-device">输入手柄</label>
+            <FieldHelp field={boot.fields.find(f => f.path === "runtime.input.device_id")} value={selectedId} />
+          </div>
+          <div className="rowcontrol">
+            <Select id="input-device" value={autoSelect ? "auto" : selectedId} onChange={(event) => {
+              const id = event.target.value;
+              const device = devices.find(item => item.id === id);
+              valuesUpdate({
+                "runtime.input.auto_detect": id === "auto",
+                "runtime.input.device_id": device?.id ?? "",
+                "runtime.input.device_name": device?.name ?? "",
+              });
+            }}>
+              <option value="auto">自动选择</option>
+              {!autoSelect && !devices.some(device => device.id === selectedId) &&
+                <option value={selectedId}>
+                  {values["runtime.input.device_name"] || (selectedId ? "已保存的手柄（未检测到）" : "XInput 手柄")}
+                </option>}
+              {devices.map(device => <option key={device.id} value={device.id}>{device.name}</option>)}
+            </Select>
+            <IconButton className="icon-button quiet" label="刷新手柄列表" onClick={() =>
+              safely("正在查找手柄…", async () => {
+                const list = await rpc("devices");
+                setDevices(list);
+                return list.length ? `找到 ${list.length} 个手柄` : "未找到手柄，请检查连接。";
+              })}>
+              <RefreshCw size={16} />
+            </IconButton>
+          </div>
+        </div>
+        {controllerIndex && <Field field={controllerIndex} value={values[controllerIndex.path]}
+          onChange={value => setValue(controllerIndex.path, value)} />}
+      </div>
+    );
+  };
   const renderDiagnostics = () => (
     <details className="disclosure device-diagnostics">
       <summary>
@@ -953,7 +995,9 @@ function App() {
                       </>
                     ) : page === "feedback" ? (
                       <>
-                        <Feedback status={status} logs={logs} run={safely} />
+                        <Feedback status={status} logs={logs} run={safely}>
+                          {draft && renderControllerSettings()}
+                        </Feedback>
                         {renderDiagnostics()}
                       </>
                     ) : page === "curveLibrary" || (page === "curves" && draft) ? (
@@ -975,80 +1019,6 @@ function App() {
                           打开配置管理
                         </button>
                       </div>
-                    ) : page === "devices" ? (
-                      <section className="device-settings tuning-panel" {...material("card")} aria-label="输入设备">
-                            <div className="row field-row device-select-row">
-                              <div className="field-label">
-                                <label htmlFor="input-device">输入手柄</label>
-                                <FieldHelp field={boot.fields.find(f => f.path === 'runtime.input.device_id')} value={draft.values['runtime.input.device_id']} />
-                              </div>
-                              <div className="rowcontrol">
-                                <Select
-                                  id="input-device"
-                                  value={
-                                    draft.values["runtime.input.auto_detect"]
-                                      ? "auto"
-                                      : draft.values["runtime.input.device_id"]
-                                  }
-                                  onChange={(e) => {
-                                    const d = devices.find(
-                                      (x) => x.id === e.target.value,
-                                    );
-                                    valuesUpdate({
-                                      "runtime.input.auto_detect":
-                                        e.target.value === "auto",
-                                      "runtime.input.device_id": d?.id ?? "",
-                                      "runtime.input.device_name": d?.name ?? "",
-                                    });
-                                  }}
-                                >
-                                  <option value="auto">自动选择</option>
-                                  {!draft.values["runtime.input.auto_detect"] &&
-                                    !devices.some(
-                                      (d) =>
-                                        d.id ===
-                                        draft.values["runtime.input.device_id"],
-                                    ) && (
-                                      <option
-                                        value={
-                                          draft.values["runtime.input.device_id"]
-                                        }
-                                      >
-                                        {draft.values[
-                                          "runtime.input.device_name"
-                                        ] || "已保存的手柄（未检测到）"}
-                                      </option>
-                                    )}
-                                  {devices.map((d) => (
-                                    <option key={d.id} value={d.id}>
-                                      {d.name}
-                                    </option>
-                                  ))}
-                                </Select>
-                                <IconButton className="icon-button quiet" label="刷新手柄列表" onClick={() =>
-                                  safely('正在查找手柄…', async () => {
-                                    const list = await rpc('devices');
-                                    setDevices(list);
-                                    return list.length ? `找到 ${list.length} 个手柄` : '未找到手柄，请检查连接。';
-                                  })}>
-                                  <RefreshCw size={16} />
-                                </IconButton>
-                              </div>
-                            </div>
-                            {(groups["输入设备"] ?? [])
-                              .filter(
-                                (f) =>
-                                  f.path === "runtime.input.controller_index",
-                              )
-                              .map((f) => (
-                                <Field
-                                  key={f.path}
-                                  field={f}
-                                  value={draft.values[f.path]}
-                                  onChange={(v) => setValue(f.path, v)}
-                                />
-                              ))}
-                      </section>
                     ) : null}
                     {draft && <div hidden={page !== "tuning" && page !== "scenario"}>
                       {page === "tuning" && <div className="behavior-toolbar">

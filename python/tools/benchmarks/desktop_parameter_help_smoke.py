@@ -49,7 +49,6 @@ def main():
         open_page(page, '配置曲线');audit()
         page.get_by_role('button',name='曲线库',exact=True).click()
         page.get_by_role('button',name='新建曲线',exact=True).click();audit()
-        open_page(page, '手柄绑定');audit()
         open_page(page, '运行反馈');audit()
         open_page(page, '行为设置')
         behavior_tab(page, '控制响应')

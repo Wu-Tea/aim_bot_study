@@ -162,14 +162,22 @@ def main():
         nav('配置管理');button('新建配置').click();button('关闭对话框').click()
         expect(dialog).to_have_count(0);heading('配置管理')
         checks.append('Observation, logs, raw config, reload, reset and create dialogs all have working exits')
+        nav('运行反馈');heading('运行反馈')
+        expect(page.get_by_label('主导航').get_by_role('button',name='手柄绑定',exact=True)).to_have_count(0)
+        expect(page.get_by_label('输入手柄',exact=True)).to_be_visible()
+        checks.append('Controller binding is inline on runtime feedback')
         # A short window makes the real profile list scroll without fake layout.
+        nav('行为设置');button('控制响应').click();value.fill('')
+        nav('配置管理')
         page.set_viewport_size({'width':1024,'height':400})
         page.locator('.workspace-fields').evaluate('e=>e.scrollTop=e.scrollHeight')
         scroll = page.locator('.workspace-fields').evaluate('e=>e.scrollTop')
         assert scroll > 0
-        nav('手柄绑定');button('返回配置管理').click()
+        button('保存配置').click()
+        expect(value).to_be_focused()
+        button('返回配置管理').click()
         assert abs(page.locator('.workspace-fields').evaluate('e=>e.scrollTop')-scroll)<1
-        checks.append('Returning from controller bindings restores the configuration list scroll position')
+        checks.append('Returning from a validation detour restores the configuration list scroll position')
         assert not errors, errors
         (OUT/'results.json').write_text(json.dumps({'checks':checks,'page_errors':errors},ensure_ascii=False,indent=2),encoding='utf-8')
         print(json.dumps({'checks':checks,'page_errors':errors},ensure_ascii=False))

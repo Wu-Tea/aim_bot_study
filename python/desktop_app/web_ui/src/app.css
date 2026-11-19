@@ -48,14 +48,14 @@
 .sectionnav button:hover:not(:disabled) { background: transparent; color: var(--ink); }
 .sectionnav button.active { font-weight: 500; color: var(--ink); }
 .sectionnav button.active::after { content: ""; position: absolute; height: 2px; background: var(--tab-active); bottom: -0.5px; left: 0; right: 0; }
-.tuning-layout { --tuning-gap: 14px; --tuning-inset: 14px 16px; }
+.tuning-layout { --tuning-gap: 14px; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(248px, min(42%, 406px)); gap: var(--tuning-gap); align-items: start; }
 .split > div { min-width: 0; }
 .tuning-layout.without-preview { grid-template-columns: minmax(0, 1fr); }
 .tuning-form { display: grid; min-width: 0; gap: var(--tuning-gap); align-items: start; }
 .tuning-form.paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .control-tuning { gap: clamp(16px, 1.6vw, 22px); align-items: stretch; }
-.tuning-panel, .scenario-preview { min-width: 0; padding: var(--tuning-inset); }
+.tuning-panel, .scenario-preview { min-width: 0; padding: 14px 16px; }
 .tuning-panel h2, .scenario-preview h2 { margin-bottom: 6px; }
 .model-section { margin-bottom: 16px; }
 .model-section .field-label h2 { margin: 0; }
@@ -277,8 +277,11 @@
 .model-name { min-width: 0; overflow-wrap: anywhere; }
 .model-name strong { display: block; margin-top: 4px; font-weight: 400; }
 .model-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
-.device-settings, .device-diagnostics { max-width: 850px; }
-.device-select-row .rowcontrol { max-width: 100%; min-width: 0; gap: 8px; }
+.device-diagnostics { max-width: 850px; }
+.controller-settings { --device-action-gap: 8px; }
+.controller-settings > .field-row:not(.device-select-row) { padding-inline-end: calc(var(--control-height) + var(--device-action-gap)); }
+.device-select-row .rowcontrol { max-width: 100%; min-width: 0; flex-shrink: 1; gap: var(--device-action-gap); }
+.device-select-row .icon-button { width: var(--control-height); flex-shrink: 0; }
 #input-device { min-width: 0; max-width: min(360px, 48vw); }
 .capture-status { margin-block: 8px; }
 .capture-summary { min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -286,6 +289,7 @@
 .feedback-panel { max-width: 850px; }
 .feedback-panel h2 { overflow-wrap: anywhere; }
 .feedback-panel .sectionhead button { flex-shrink: 0; }
+.feedback-controller > span:last-child { min-width: 0; overflow-wrap: anywhere; text-align: right; }
 .fps-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 8px 0; }
 .fps-grid > div { display: grid; grid-template-rows: minmax(18px, auto) auto; align-content: start; gap: 4px; min-width: 0; padding: 12px 16px; }
 .fps-grid > div + div { border-left: 1px solid var(--line-muted); }
