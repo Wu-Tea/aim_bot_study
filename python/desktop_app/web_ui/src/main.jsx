@@ -1,5 +1,4 @@
 import React, { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
-import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Dialog } from "radix-ui";
 import {
@@ -59,7 +58,9 @@ function App() {
   const [catalogState, setCatalogState] = useState(null);
   const [returnView, setReturnView] = useState(null);
   const returnScroll = useRef(null);
-  const navigationTransition = useRef(null);
+  const workspace = useRef(null);
+  const tuningLayout = useRef(null);
+  const lastView = useRef({ page, tab });
   const selectionInitialized = useRef(false);
   const [curveDraftPending, setCurveDraftPending] = useState(false);
   const curveSaveRef = useRef(null);
@@ -86,41 +87,24 @@ function App() {
       setModal({ ...modal, confirmDiscard: true });
     else setModal(null);
   };
-  const cancelNavigation = useCallback(() => {
-    const transition = navigationTransition.current;
-    navigationTransition.current = null;
-    transition?.skipTransition();
-  }, []);
-  const enterPage = useCallback((destination, behaviorSection) => {
-    cancelNavigation();
-    if (destination !== page || (behaviorSection && behaviorSection !== tab)) {
-      setReturnView((parent) => ({ page, tab, scroll: viewport.current?.scrollTop || 0, parent }));
-      setPage(destination);
-    }
-    if (behaviorSection) setTab(behaviorSection);
-  }, [cancelNavigation, page, tab]);
-  const openScenario = useCallback(() => enterPage("scenario"), [enterPage]);
-  const switchBehaviorTab = (id) => {
-    if (tab === id && !navigationTransition.current) return;
-    cancelNavigation();
-    const update = () => setTab(id);
-    if (!boot || !document.startViewTransition || !CSS.supports("selector(:active-view-transition)") ||
-      matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      update();
+  const enterPage = useCallback((destination, behaviorSection, fieldId) => {
+    if (destination === page && (!behaviorSection || behaviorSection === tab)) {
+      if (fieldId) setFocusField({ id: fieldId });
       return;
     }
-    const transition = document.startViewTransition(() => {
-      if (navigationTransition.current === transition) flushSync(update);
-    });
-    navigationTransition.current = transition;
-    const finish = () => {
-      if (navigationTransition.current === transition) navigationTransition.current = null;
-    };
-    transition.finished.then(finish, finish);
+    const scroll = viewport.current?.scrollTop || 0;
+    setReturnView(parent => ({ page, tab, scroll, parent }));
+    setPage(destination);
+    if (behaviorSection) setTab(behaviorSection);
+    if (fieldId) setFocusField({ id: fieldId });
+  }, [page, tab]);
+  const openScenario = useCallback(() => enterPage("scenario"), [enterPage]);
+  const switchPage = (id) => {
+    setReturnView(null);
+    setPage(id);
   };
   const goBack = () => {
     if (!returnView) return;
-    cancelNavigation();
     returnScroll.current = returnView.scroll;
     setPage(returnView.page);
     if (returnView.page === "tuning") setTab(returnView.tab);
@@ -139,10 +123,9 @@ function App() {
   const geometryValuesJson = useMemo(() => draft && boot ? JSON.stringify(
     Object.fromEntries(boot.geometry_fields.map((path) => [path, draft.values[path]])),
   ) : null, [draft?.values, boot]);
-  const editBehavior = (section) => enterPage("tuning", section);
+  const editBehavior = (section, fieldId) => enterPage("tuning", section, fieldId);
   const editStageResponse = () => {
-    editBehavior("control");
-    setFocusField({ id: previewMode === "acquire" ? "f-gamepad.ads.output_limit_x" : "f-gamepad.bodylock.output_limit_x" });
+    editBehavior("control", previewMode === "acquire" ? "f-gamepad.ads.output_limit_x" : "f-gamepad.bodylock.output_limit_x");
   };
   const anyDirty = Object.values(dirtyById).some(Boolean) || curveDraftPending,
     active = status.record,
@@ -176,7 +159,6 @@ function App() {
   };
   const run = async (label, work) => {
     if (pendingRef.current) return;
-    cancelNavigation();
     pendingRef.current = true;
     setBusy(label);
     setNotice(null);
@@ -334,9 +316,20 @@ function App() {
     };
     return () => delete window.requestDesktopClose;
   }, [anyDirty, modal, unsavedNames]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     viewport.current?.scrollTo(0, returnScroll.current ?? 0);
     returnScroll.current = null;
+    const previous = lastView.current;
+    lastView.current = { page, tab };
+    const content = previous.page !== page ? workspace.current
+      : page === "tuning" && previous.tab !== tab ? tuningLayout.current : null;
+    if (!content?.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // Fade the committed content without retaining a snapshot of the previous view.
+    const animation = content.animate([{ opacity: 0.72 }, { opacity: 1 }], {
+      duration: 120,
+      easing: "ease-out",
+    });
+    return () => animation.cancel();
   }, [page, tab]);
   useEffect(() => {
     if (!focusField || busy) return;
@@ -396,14 +389,14 @@ function App() {
     if (revealError) {
       setSelected(candidate.id);
       const section = behaviorSectionFor(invalid.path);
+      const fieldId = "f-" + invalid.path;
       if (invalid.group === '响应标定' || invalid.group === '响应曲线') {
-        enterPage('curves');
+        enterPage('curves', null, fieldId);
       } else if (section) {
-        editBehavior(section);
+        editBehavior(section, fieldId);
       } else {
-        enterPage(invalid.group === "诊断记录" ? "feedback" : "devices");
+        enterPage(invalid.group === "诊断记录" ? "feedback" : "devices", null, fieldId);
       }
-      setFocusField({ id: "f-" + invalid.path });
     }
     const error = Error(invalid.path === 'gamepad.output_transfer.outer_deadzone' &&
       candidate.values['gamepad.output_transfer.deadzone'] + candidate.values[invalid.path] >= 1
@@ -685,10 +678,13 @@ function App() {
   const runningProfile = active ? drafts[active.profile_id]?.name ??
     (owned ? draft.name : "未知配置") : null;
   const editingCurveLibrary = page === "curveLibrary";
-  const showSave = draft && !editingCurveLibrary && (dirty(draft) || canApply);
-  const saveLabel = canApply ? appliedState === "failed" ? "重试应用" : "保存并应用" : "保存配置";
+  const showSave = draft && !editingCurveLibrary && dirty(draft) && !canApply;
+  const applyLabel = appliedState === "failed" ? "重试应用" : "保存并应用";
   const startLabel = needsRestart ? "保存并重启"
     : active ? "切换并启动" : "启动配置";
+  const showPrimaryAction = canApply || (selectedModel && (!owned || needsRestart));
+  const processing = !!busy || transitioning;
+  const PrimaryIcon = processing ? LoaderCircle : canApply ? Save : Play;
   const showingModel = page === "tuning" && tab === "perception";
   const modelSpecChanges = modal?.changes
     ? Object.entries(modal.changes).filter(([key]) => key !== "runtime.vision.model_path")
@@ -799,7 +795,7 @@ function App() {
                 aria-current={page === id ? "page" : undefined}
                 title={titles[id]}
                 aria-label={titles[id]}
-                onClick={() => { cancelNavigation(); setReturnView(null); setPage(id); }}
+                onClick={() => switchPage(id)}
               >
                 <Icon />
                 <span>{titles[id]}</span>
@@ -834,9 +830,9 @@ function App() {
                   {draft ? (dirty(draft) ? "未保存" : "已保存") : "尚无配置"}
                 </span>
               {showSave && (
-                <button title={saveLabel + "（Ctrl+S）"} aria-label={saveLabel} className="quiet profile-save"
-                  disabled={!!busy || transitioning} onClick={() => save(canApply)}>
-                  <Save size={16} /><span>{saveLabel}</span>
+                <button title="保存配置（Ctrl+S）" aria-label="保存配置" className="quiet profile-save"
+                  disabled={processing} onClick={() => save(false)}>
+                  <Save size={16} /><span>保存配置</span>
                 </button>
               )}
               {boot && <>
@@ -845,19 +841,20 @@ function App() {
               </>}
             </div>
             <div className="top-actions">
-              {active && <button title="停止" aria-label="停止" disabled={!!busy}
+              {draft && !selectedModel && !showingModel && <button className="quiet" disabled={!!busy} title="设置识别模型"
+                onClick={() => editBehavior("perception", "model-picker")}>
+                <Box size={15} /><span>设置识别模型</span>
+              </button>}
+              {active && <button className="stop-action" title="停止" aria-label="停止" disabled={!!busy}
                 onClick={() => safely("正在请求退出…", () => rpc("stop"))}>
                 <Square size={13} /><span>停止</span>
               </button>}
-              {draft && !selectedModel && !showingModel && <button className="quiet" disabled={!!busy} title="设置识别模型"
-                onClick={() => { editBehavior("perception"); setFocusField({ id: "model-picker" }); }}>
-                <Box size={15} /><span>设置识别模型</span>
-              </button>}
-              {selectedModel && (!owned || needsRestart) && <button className="primary"
-                disabled={!!busy || transitioning} aria-busy={!!busy || transitioning}
-                onClick={() => start()}>
-                {busy || transitioning ? <LoaderCircle className="busy-spinner" size={15} /> : <Play size={15} />}
-                <span>{busy || transitioning ? "正在处理…" : startLabel}</span>
+              {showPrimaryAction && <button className="primary"
+                title={canApply ? applyLabel + "（Ctrl+S）" : undefined}
+                disabled={processing} aria-busy={processing}
+                onClick={() => canApply ? save(true) : start()}>
+                <PrimaryIcon className={processing ? "busy-spinner" : undefined} size={15} />
+                <span>{processing ? "正在处理…" : canApply ? applyLabel : startLabel}</span>
               </button>}
             </div>
             <WindowControls active={!!active} onError={(text) => setNotice({error: true, text})} />
@@ -884,7 +881,7 @@ function App() {
             </div>
           )}
           <main className="viewport">
-            <div className="workspace">
+            <div ref={workspace} className="workspace">
               {!boot ? (
                 connection && <div className="empty" role="alert">
                   <h1>{connection}</h1>
@@ -974,7 +971,7 @@ function App() {
                     ) : !draft ? (
                       <div className="empty">
                         <h2>暂无配置</h2>
-                        <button onClick={() => setPage("profiles")}>
+                        <button onClick={() => switchPage("profiles")}>
                           打开配置管理
                         </button>
                       </div>
@@ -1058,11 +1055,11 @@ function App() {
                         <div className="sectionnav" role="group" aria-label="行为分类">
                           {behaviorTabs.map(([id, label]) => (
                             <button key={id} className={tab === id ? "active" : ""}
-                              aria-pressed={tab === id} onClick={() => switchBehaviorTab(id)}>{label}</button>
+                              aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
                           ))}
                         </div>
                       </div>}
-                      <div className={"split tuning-layout " + (page === "scenario" ? "preview-detail" :
+                      <div ref={tuningLayout} className={"split tuning-layout " + (page === "scenario" ? "preview-detail" :
                         tab === "target" ? "" : "without-preview")}>
                         <div key={tab} hidden={page === "scenario"}>
                           {page === "tuning" && <>
@@ -1073,7 +1070,7 @@ function App() {
                         <div hidden={page !== "scenario" && (page !== "tuning" || tab !== "target")}>
                           <Preview key={selected} valuesJson={geometryValuesJson} disabled={!!busy}
                             mode={previewMode} setMode={setPreviewMode}
-                            active={page === "scenario" || (page === "tuning" && tab === "target")} showModeSwitch
+                            active={page === "scenario" || (page === "tuning" && tab === "target")}
                             detailed={page === "scenario"} onOpenDetails={openScenario} />
                         </div>
                       </div>

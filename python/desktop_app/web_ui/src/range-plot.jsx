@@ -5,6 +5,7 @@ import { TargetSilhouette } from "./target-silhouette";
 export function RangePlot({ geometry: g, offset, setOffset, mode, width, height, disabled, observation = false, center=[0,0], detail=false, points, setPoints }) {
   const pattern = useId();
   const drag = useRef(null);
+  const interactive = observation && !disabled && !!g;
   const localPoint = (event) => {
     const svg = event.currentTarget;
     const point = svg.createSVGPoint();
@@ -24,23 +25,23 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
   const crosshairInView = Math.abs(center[0]) <= width / 2 && Math.abs(center[1]) <= height / 2;
   return (
     <div
-      className={observation ? "observation-surface" : "preview-surface live-preview"}
+      className={observation ? "observation-surface" : "preview-surface"}
       style={observation ? { "--capture-width": `${width}px`, "--capture-ratio": width / height, aspectRatio: `${width} / ${height}` } : undefined}
     >
       <svg
         viewBox={`${center[0]-width / 2} ${center[1]-height / 2} ${width} ${height}`}
-        role="group"
-        aria-label="准星与目标范围，可拖动空白处移动目标，方向键微调"
-        tabIndex={disabled || !g ? -1 : 0}
+        role={interactive ? "group" : "img"}
+        aria-label={interactive ? "准星与目标范围，可拖动空白处移动目标，方向键微调" : "准星、目标与抓取范围示意"}
+        tabIndex={interactive ? 0 : undefined}
         onPointerDown={(event) => {
-          if (disabled || !g || event.button !== 0 || drag.current) return;
+          if (!interactive || event.button !== 0 || drag.current) return;
           drag.current = { pointerId: event.pointerId, start: localPoint(event), offset: [...offset], matrix:event.currentTarget.getScreenCTM().inverse() };
           event.currentTarget.dataset.dragging = "true";
           event.currentTarget.setPointerCapture(event.pointerId);
         }}
         onPointerMove={(event) => {
           const current = drag.current;
-          if (disabled || !g || !current || event.pointerId !== current.pointerId) return;
+          if (!interactive || !current || event.pointerId !== current.pointerId) return;
           const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(current.matrix);
           move(current.offset[0] + point.x - current.start.x, current.offset[1] + point.y - current.start.y);
         }}
@@ -48,7 +49,7 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
         onPointerCancel={end}
         onLostPointerCapture={end}
         onKeyDown={(event) => {
-          if (disabled || !g) return;
+          if (!interactive) return;
           const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
           if (!delta) return;
           event.preventDefault();
@@ -63,9 +64,9 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
         </defs>
         <rect x={center[0]-width / 2} y={center[1]-height / 2} width={width} height={height} fill={`url(#${pattern})`} />
         {g && <>
-          <rect x={-g.width / 2} y={-g.height / 2} width={g.width} height={g.height}
-            fill="none" stroke="var(--line)" strokeDasharray="5 7" vectorEffect="non-scaling-stroke" />
-          {[["radius", "acquire"], ["follow_radius", "follow"]].map(([key, stage]) => (
+          {observation&&<rect x={-g.width / 2} y={-g.height / 2} width={g.width} height={g.height}
+            fill="none" stroke="var(--line)" strokeDasharray="5 7" vectorEffect="non-scaling-stroke" />}
+          {[["radius", "acquire"], ["follow_radius", "follow"]].map(([key, stage]) => (observation || stage === mode) && (
             <circle key={key} data-range={stage} r={g[key]} fill="none"
               stroke={stage === mode ? "var(--accent)" : "var(--muted)"}
               strokeWidth={stage === mode ? 1.5 : 0.5} vectorEffect="non-scaling-stroke"
@@ -80,7 +81,7 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
           <path data-crosshair="true" d="M-12 0H12M0-12V12" stroke="var(--ink)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
         </>}
       </svg>
-      {g && inView && <span className="preview-target-label" style={{
+      {observation && g && inView && <span className="preview-target-label" style={{
         left: `clamp(0px, calc(${50 + (offset[0]-center[0]) / width * 100}% + 10px), calc(100% - 36px))`,
         top: `clamp(0px, calc(${50 + (offset[1]-center[1]) / height * 100}% - 20px), calc(100% - 18px))`,
       }}>目标点</span>}

@@ -49,7 +49,7 @@ def main():
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.goto('http://127.0.0.1:8877')
             expect(page.locator('.save-state')).to_have_text('已保存')
-            expect(page.locator('.preview-readout')).to_be_visible()
+            expect(page.locator('.scenario-preview [data-target]')).to_be_visible()
             page.wait_for_timeout(250)
             cdp=page.context.new_cdp_session(page)
             cdp.send('Performance.enable')
@@ -106,7 +106,7 @@ def main():
             measure('navigation_25',navigate)
             if trial==2:
                 behavior_tab(page, '目标规则')
-                expect(page.locator('.preview-readout')).to_be_visible()
+                expect(page.locator('.scenario-preview [data-target]')).to_be_visible()
                 page.screenshot(path=str(out/(args.label+'.png')))
                 if args.verify:
                     # Identical snapshots may be skipped; any displayed state change must arrive.

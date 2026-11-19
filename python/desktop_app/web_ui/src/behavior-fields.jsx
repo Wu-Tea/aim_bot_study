@@ -53,7 +53,8 @@ const sections = {
 export const behaviorTabs = Object.entries(sections).map(([id, section]) => [id, section.title]);
 
 const sectionByPath = new Map(Object.entries(sections).flatMap(([id, section]) =>
-  section.panels.flatMap(({ fields, extra }) => [...fields, ...(extra?.fields ?? [])].map(path => [path, id]))));
+  section.panels.flatMap(({ fields, extra }) =>
+    [...fields, ...(extra?.fields ?? [])].map(path => [path, id]))));
 
 export function behaviorSectionFor(path) {
   return sectionByPath.get(path);
@@ -65,20 +66,19 @@ export const BehaviorFields = memo(function BehaviorFields({ tab, fields, values
     const field = byPath.get(path);
     return field && <Field key={path} field={field} value={values[path]} onChange={value => setValue(path, value)} />;
   });
-  return (
-    <div className={"tuning-form" + (tab === "target" ? "" : " paired")}>
-      {sections[tab].panels.map(({ title, fields: keys, extra }) => (
-        <section className="tuning-panel" {...material("card")} aria-label={title} key={title}>
-          <h2>{title}</h2>
-          <div className="tuning-rows">{renderFields(keys)}</div>
-          {extra && (
-            <details className="disclosure tuning-disclosure">
-              <summary>{extra.title}<ChevronRight className="disclosure-chevron" size={16} /></summary>
-              <div className="tuning-rows">{renderFields(extra.fields)}</div>
-            </details>
-          )}
-        </section>
-      ))}
-    </div>
-  );
+  const panels = sections[tab].panels.map(({ title, fields: keys, extra }) => (
+    <section className="tuning-panel" {...material("card")} aria-label={title} key={title}>
+      <h2>{title}</h2>
+      <div className="tuning-rows">{renderFields(keys)}</div>
+      {extra && (
+        <details className="disclosure tuning-disclosure">
+          <summary>{extra.title}<ChevronRight className="disclosure-chevron" size={16} /></summary>
+          <div className="tuning-rows">{renderFields(extra.fields)}</div>
+        </details>
+      )}
+    </section>
+  ));
+  return <div className={["tuning-form", tab !== "target" && "paired", tab === "control" && "control-tuning"].filter(Boolean).join(" ")}>
+    {panels}
+  </div>;
 });

@@ -7,7 +7,7 @@ import { RangePlot } from "./range-plot";
 import { POSES, POSE_ASSETS, referencePoints } from "./pose-assets";
 import { material } from "./materials";
 
-export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,showModeSwitch=false,active=true,detailed=false,onOpenDetails}) {
+export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,active=true,detailed=false,onOpenDetails}) {
   const [height,setHeight]=useState(22),[pose,setPose]=useState('standing');
   const [offset,setOffset]=useState([70,0]),[geometry,setGeometry]=useState(null),[error,setError]=useState('');
   const [observing,setObserving]=useState(false),[focus,setFocus]=useState(false);
@@ -67,8 +67,11 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
   const admitted=g?.admission[mode==='acquire'?'pickup':'tracking'];
   const inside=Math.hypot(...offset)<=radius;
   const state=!g?'正在计算':!admitted?'尺寸不满足条件':!inside?'范围外':'范围内';
-  // Overview includes the target and crosshair; detail changes the view only.
-  const span=Math.max(radius*2.4,w+(g?.body_width??40),h+(g?.body_height??100))*1.08;
+  const demoHeight = Math.max(
+    radius * 2.8,
+    (Math.abs(offset[0]) + (g?.body_width ?? 40)) * 1.6,
+    (Math.abs(offset[1]) + (g?.body_height ?? 100)) * 2.15,
+  );
   const detailSpan=Math.max(g?.body_width??40,g?.body_height??100)*1.35;
   const center=focus&&g?[offset[0]-g.aim[0]+g.body_width/2,offset[1]-g.aim[1]+g.body_height/2]:[0,0];
   const controls=()=><div className="scenario-controls">
@@ -118,9 +121,9 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
     <div className="readout-note"><p className="scenario-state" data-admitted={!!admitted} data-inside={inside}>{pending?'正在更新计算…':state}</p><span>线性试算</span></div>
   </div>;
   const plot=expanded=><RangePlot geometry={g} offset={offset} setOffset={move} mode={mode}
-    width={focus?detailSpan:expanded?w:span} height={focus?detailSpan:expanded?h:span} center={center}
-    disabled={disabled||(!expanded&&observing)} observation={expanded} detail={focus}
-    points={showPoints?points:null} setPoints={setPoints}/>;
+    width={expanded?(focus?detailSpan:w):demoHeight*4/3} height={expanded?(focus?detailSpan:h):demoHeight}
+    center={expanded?center:undefined} disabled={disabled} observation={expanded} detail={expanded&&focus}
+    points={expanded&&showPoints?points:null} setPoints={setPoints}/>;
   const decisions=()=><details className="decision-panel" aria-label="当前规则判断">
     <summary>判断依据</summary>
     <ol className="decision-list">
@@ -131,16 +134,21 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
     </ol>
     <p className="decision-scope">试算只使用当前限幅与响应时间。身体框与瞄点由场景参数生成。</p>
   </details>;
-  const details = () => (
+  const details = (inDialog = false) => (
     <fieldset className="observation-controls" disabled={disabled}>
       <div className="scenario-observation-layout">
         <section className="algorithm-stage" {...material("card")} aria-label="预览场景">
           <div className="observation-toolbar">
             <span>采集范围 <strong>{w} × {h} px</strong></span>
-            <Select aria-label="观察阶段" value={mode} onChange={e => setMode(e.target.value)}>
-              <option value="acquire">首次瞄准</option>
-              <option value="follow">持续跟随</option>
-            </Select>
+            <div className="observation-actions">
+              <Select aria-label="观察阶段" value={mode} onChange={e => setMode(e.target.value)}>
+                <option value="acquire">首次瞄准</option>
+                <option value="follow">持续跟随</option>
+              </Select>
+              {!inDialog&&<Dialog.Trigger asChild>
+                <button className="icon-button quiet" aria-label="打开观察窗口" title="放大观察同一场景" disabled={disabled||!g}><Maximize2 size={16}/></button>
+              </Dialog.Trigger>}
+            </div>
           </div>
           {plot(true)}
           <div className="observation-legend">
@@ -177,31 +185,21 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
       </div>
     </fieldset>
   );
+  if(!detailed)return <aside className="scenario-preview" {...material("card")}>
+    <h2>{rangeName}范围</h2>
+    {plot(false)}
+    <button className="preview-details-link quiet" onClick={onOpenDetails}>查看详情 <span aria-hidden="true">→</span></button>
+  </aside>;
   return <Dialog.Root open={observing} onOpenChange={observe}>
-    {detailed?<section className="algorithm-workspace">
+    <section className="algorithm-workspace">
       {!observing&&details()}
-    </section>:<aside className="aside scenario-preview compact-preview" {...material("card")}>
-      <div>
-        <div className="preview-heading"><h2>{rangeName}范围</h2>
-          {showModeSwitch&&<Select aria-label="预览阶段" value={mode} onChange={e=>setMode(e.target.value)}>
-            <option value="acquire">首次瞄准</option><option value="follow">持续跟随</option></Select>}
-          <Dialog.Trigger asChild><button className="icon-button quiet" aria-label="打开观察窗口" title="放大观察同一场景" disabled={disabled||!g}><Maximize2 size={16}/></button></Dialog.Trigger>
-        </div>
-        {plot(false)}
-        {error&&<p className="inline-error" role="alert">{error}</p>}
-        <div className="compact-preview-summary"><div className="compact-preview-context">
-          <p className="scenario-scale">{POSES[pose]} · {focus?'目标细节':'范围全景'}</p>
-          <p className="scenario-state" data-admitted={!!admitted} data-inside={inside}>{pending?'正在更新计算…':state}</p>
-        </div><div className="preview-readout"><span>实际半径</span><strong>{g?radius.toFixed(1):'—'} <small>px</small></strong></div></div>
-        <button className="preview-details-link quiet" onClick={onOpenDetails}>打开场景试算 <span aria-hidden="true">→</span></button>
-      </div>
-    </aside>}
+    </section>
     <Dialog.Portal><Dialog.Overlay className="dialog-overlay"/>
       <Dialog.Content className="dialog-content observation-window scenario-window" {...material("overlay")}>
         <Dialog.Title>范围观察</Dialog.Title>
         <Dialog.Description className="sr-only">拖动目标或用方向键调整。按住 Shift 每次移动 10 px。</Dialog.Description>
         <Dialog.Close className="icon-button dialog-close" aria-label="关闭观察窗口"><X size={18}/></Dialog.Close>
-        {details()}
+        {details(true)}
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;

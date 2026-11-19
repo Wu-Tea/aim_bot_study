@@ -31,7 +31,7 @@ def main():
             try:
                 assert window.events.shown.wait(15), 'Native window was not shown'
                 deadline = time.monotonic() + 15
-                while not window.evaluate_js('!!document.querySelector(".preview-readout")'):
+                while not window.evaluate_js('!!document.querySelector(".scenario-preview [data-target]")'):
                     if time.monotonic() >= deadline:
                         raise RuntimeError('GUI did not finish loading')
                     time.sleep(.05)

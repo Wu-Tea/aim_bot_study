@@ -102,6 +102,7 @@ def main():
                 else:raise RuntimeError('Capture toggle remained editable during runtime')
                 service.manager.record=None
                 window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent==="行为设置").click()')
+                wait_for('.behavior-toolbar')
                 window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="动作联动").click()')
                 time.sleep(.2)
                 haptics=window.evaluate_js('''(() => {
@@ -127,7 +128,9 @@ def main():
                     actual=window.evaluate_js('document.getElementById("f-runtime.vision.enemy_marker_color").value')
                     assert actual==color.upper(), actual
                 window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="目标规则").click()')
-                time.sleep(.2)
+                wait_for('.preview-details-link')
+                window.evaluate_js('document.querySelector(".preview-details-link").click()')
+                wait_for('[aria-label="打开观察窗口"]:enabled')
                 window.evaluate_js('document.querySelector("[aria-label=\\"打开观察窗口\\"]").click()')
                 time.sleep(.2)
                 observation=window.evaluate_js('''(() => {
@@ -137,6 +140,8 @@ def main():
                 })()''')
                 assert observation=={'viewBox':'-320 -256 640 512','equalScale':True}, observation
                 window.evaluate_js('document.querySelector("[aria-label=\\"关闭观察窗口\\"]").click()')
+                window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent==="行为设置").click()')
+                wait_for('.behavior-toolbar')
                 window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="动作联动").click()')
                 wait_for('[id="f-gamepad.detection_haptics.enabled"]')
                 window.evaluate_js('''(() => {

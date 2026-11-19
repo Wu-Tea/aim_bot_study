@@ -51,6 +51,7 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT/'points-open.png'));page.keyboard.press('Escape')
     open_page(page, '行为设置')
     behavior_tab(page, '目标规则')
+    page.get_by_role('button',name='查看详情',exact=True).click()
     page.get_by_role('button',name='打开观察窗口',exact=True).click()
     dialog=page.get_by_role('dialog',name='范围观察')
     expect(dialog).to_have_attribute('data-material','overlay')

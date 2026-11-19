@@ -71,6 +71,7 @@ def child(root, output):
                 window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent==='+json.dumps(name)+').click()')
                 wait('document.querySelector("h1")?.textContent==='+json.dumps(name))
                 first_views[name]=(time.perf_counter()-before)*1000
+            window.evaluate_js('document.querySelector(".preview-details-link").click()')
             wait('!!document.querySelector("[aria-label=打开观察窗口]:enabled")')
             before=time.perf_counter()
             window.evaluate_js('document.querySelector("[aria-label=打开观察窗口]").click()')

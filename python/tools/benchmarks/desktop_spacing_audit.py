@@ -15,7 +15,12 @@ MEASURE="""()=>{
  const overflow=elements('.workspace,.workspace-fields,.dialog-content,.scenario-sidebar,.field-row,.topbar,.runtime-strip,.tuning-panel,.algorithm-stage,.scenario-results,.scenario-setup').filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>({class:e.className,scroll:e.scrollWidth,client:e.clientWidth}));
  const alignment=regions['.heading']&&regions['.workspace-fields']?Object.fromEntries([['heading','.heading'],['fields','.workspace-fields']].map(([name,key])=>[name,regions[key].x+parseFloat(regions[key].padding[3])])):null;
  const caption=elements('.window-controls button').map(rect);
- return {regions,controls,rows,overflow,alignment,caption};
+ const tuning=elements('.tuning-panel,.scenario-preview').map(e=>({
+   ...rect(e), numberRight:[...e.querySelectorAll('.number')].filter(visible).map(c=>c.getBoundingClientRect().right),
+ }));
+ const preview=elements('.preview-surface')[0];
+ const demo=preview&&{width:preview.clientWidth, diameter:preview.querySelector('[data-range]')?.getBoundingClientRect().width};
+ return {regions,controls,rows,overflow,alignment,caption,tuning,demo};
 }"""
 
 def main():
@@ -28,7 +33,10 @@ def main():
         page.goto('http://127.0.0.1:8877');expect(page.locator('.save-state')).to_have_text('已保存')
         def nav(name):open_page(page, name)
         def shot(name,size):
-            page.wait_for_timeout(80)
+            page.wait_for_function("""!document.getAnimations().some(({effect, playState}) =>
+                playState === 'running' && effect?.target?.matches('.workspace,.tuning-layout'))""")
+            if name=='tuning-1':
+                expect(page.locator('.scenario-preview [data-target]')).to_be_visible()
             page.locator('.workspace-fields').evaluate('e=>e.scrollTop=0')
             result=page.evaluate(MEASURE);rows.append({'name':name,'size':size,**result})
             page.screenshot(path=str(out/f'{name}-{size[0]}.png'))
@@ -36,7 +44,7 @@ def main():
             page.set_viewport_size({'width':size[0],'height':size[1]})
             nav('行为设置')
             for i,name in enumerate(BEHAVIOR_TABS):
-                page.get_by_label('行为分类').get_by_role('button',name=name,exact=True).click();shot(f'tuning-{i}',size)
+                behavior_tab(page, name);shot(f'tuning-{i}',size)
             nav('场景试算');shot('scenario',size)
             nav('配置曲线');shot('curves-0',size)
             nav('曲线库');shot('curves-1',size)
@@ -48,7 +56,9 @@ def main():
             nav('运行反馈');shot('feedback',size)
             page.get_by_role('button',name='查看运行日志',exact=True).click();shot('dialog-logs',size);page.keyboard.press('Escape')
             nav('行为设置');behavior_tab(page, '目标规则')
+            page.get_by_role('button',name='查看详情',exact=True).click()
             page.get_by_role('button',name='打开观察窗口',exact=True).click();shot('dialog-observation',size);page.keyboard.press('Escape')
+            nav('行为设置')
             behavior_tab(page, '控制响应')
             page.locator('.tuning-panel').filter(has=page.get_by_role('heading',name='首次瞄准',exact=True)).get_by_role('button',name='说明：横向输出上限',exact=True).click();shot('popover-help',size);page.keyboard.press('Escape')
         result={'states':rows,'page_errors':errors}
@@ -63,6 +73,23 @@ def main():
                 caption=row['caption']
                 assert len(caption)==3 and all(c['width']==48 and c['y']==0 for c in caption),caption
                 assert abs(caption[-1]['x']+caption[-1]['width']-row['size'][0])<1,caption
+                for card in row['tuning']:
+                    edges=card['numberRight']
+                    assert not edges or max(edges)-min(edges)<1,card
+                if row['name']=='tuning-1':
+                    first, second, preview=row['tuning']
+                    assert abs(first['y']-preview['y'])<1 and abs(first['x']-second['x'])<1,row['tuning']
+                    demo=row['demo']
+                    assert demo['diameter']/demo['width']>.45,demo
+                    if row['size'][0]==1360:
+                        assert demo['width']>=360,demo
+                if row['name']=='tuning-2':
+                    first, other, second, next_other, third=row['tuning']
+                    for left,right in [(first,other),(second,next_other)]:
+                        assert abs(left['y']-right['y'])<1 and abs(left['height']-right['height'])<1,row['tuning']
+                    assert abs(first['x']-second['x'])<1 and abs(second['x']-third['x'])<1,row['tuning']
+                    assert abs(other['x']-next_other['x'])<1,row['tuning']
+                    assert second['y']-first['y']-first['height']>=16,row['tuning']
                 for controls in row['rows']:
                     if controls['label'].startswith(('播放移动','暂停移动')):
                         heights=[c['height'] for c in controls['controls']]

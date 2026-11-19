@@ -34,7 +34,7 @@ def main():
             from System.Windows.Forms import Screen
             try:
                 deadline = time.monotonic() + 15
-                while not window.evaluate_js('!!document.querySelector(".preview-readout")'):
+                while not window.evaluate_js('!!document.querySelector(".scenario-preview [data-target]")'):
                     assert time.monotonic() < deadline, 'GUI did not finish loading'
                     time.sleep(.05)
                 rows = []

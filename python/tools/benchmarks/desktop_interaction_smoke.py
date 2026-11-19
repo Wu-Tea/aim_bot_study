@@ -269,8 +269,20 @@ def main():
         checks.append('Profile rename retry, copy cancellation, export/import and deletion confirmation produce explicit results')
 
         candidate=profile();candidate['values']['runtime.vision.model_path']='test.engine'
-        result=rpc('start',candidate);assert 'error' not in result,result
+        rpc('save',candidate);page.reload()
+        expect(btn('启动配置')).to_be_visible()
+        start_right=btn('启动配置').evaluate('e=>e.getBoundingClientRect().right')
+        result=rpc('start',profile());assert 'error' not in result,result
         page.reload();expect(page.locator('.run-state')).to_have_text('运行中');behavior_tab(page, '控制响应')
+        apply=page.locator('.top-actions').get_by_role('button',name='保存并应用',exact=True)
+        expect(apply).to_have_class('primary')
+        assert abs(apply.evaluate('e=>e.getBoundingClientRect().right')-start_right)<1
+        assert apply.evaluate('e=>e.previousElementSibling?.getAttribute("aria-label")')=='停止'
+        page.screenshot(path=str(OUT/'running-actions.png'),animations='disabled')
+        page.set_viewport_size({'width':824,'height':600})
+        assert btn('停止').locator('span').bounding_box()['width']>0
+        assert page.locator('.window-controls').evaluate('e=>e.getBoundingClientRect().right<=innerWidth')
+        page.set_viewport_size({'width':1348,'height':928})
         value=page.locator('[id="f-gamepad.ads.output_limit_x"]');value.fill('49')
         menu('仅保存配置');expect(page.locator('.run-state')).to_have_text('运行中 · 待应用')
         page.evaluate('window.failApply=true');btn('保存并应用').click()
@@ -295,8 +307,10 @@ def main():
         assert rpc('status')['record']['model_path'] == 'test.engine'
         page.reload()
         expect(page.locator('.run-state')).to_have_text('运行中 · 待重启')
-        expect(btn('停止')).to_be_enabled()
-        rpc('stop')
+        btn('停止').click()
+        expect(page.locator('.run-state')).to_have_text('已停止')
+        expect(btn('停止')).to_have_count(0)
+        checks.append('Apply occupies the Start position, Stop stays visible at the minimum width and the Stop button exits the runtime')
         checks.append('Saved-only, failed application and confirmed application have distinct states and retry/cancel paths')
         assert not errors,errors
         (OUT/'results.json').write_text(json.dumps({'checks':checks,'page_errors':errors},ensure_ascii=False,indent=2),encoding='utf-8')
