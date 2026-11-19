@@ -660,6 +660,11 @@ void RuntimeTelemetry::serialize(const TelemetryRecord& record) {
             << ",\"capture_acquire_begin_ns\":" << value.capture_acquire_begin_ns
             << ",\"capture_acquire_complete_ns\":" << value.capture_acquire_complete_ns
             << ",\"capture_copy_complete_ns\":" << value.capture_copy_complete_ns
+            << ",\"capture_copy_begin_ns\":" << value.capture_calls.copy_begin_ns
+            << ",\"capture_copy_return_ns\":" << value.capture_calls.copy_return_ns
+            << ",\"capture_flush_return_ns\":" << value.capture_calls.flush_return_ns
+            << ",\"capture_release_begin_ns\":" << value.capture_calls.release_begin_ns
+            << ",\"capture_release_return_ns\":" << value.capture_calls.release_return_ns
             << ",\"accumulated_frames\":" << value.accumulated_frames
             << ",\"ads_acquisition_begin_ns\":" << value.ads_acquisition_begin_ns
             << ",\"ads_acquisition_complete_ns\":" << value.ads_acquisition_complete_ns

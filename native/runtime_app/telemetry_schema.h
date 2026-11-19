@@ -1,4 +1,5 @@
 #pragma once
+#include "pipeline_contract/capture_call_timestamps.h"
 #include "pipeline_contract/selection_diagnostics.h"
 
 #include <cstdint>
@@ -306,6 +307,7 @@ struct CommittedObservationPayload {
 };
 
 struct AdsAcquisitionTracePayload {
+    pipeline_contract::CaptureCallTimestamps capture_calls{};
     std::uint64_t source_frame_id = 0;
     std::uint64_t source_observation_id = 0;
     std::uint64_t persistent_target_id = 0;

@@ -201,6 +201,10 @@ void test_release_hold_expires_when_idle_keepwarm_disabled() {
     REQUIRE(service.step_for_test(at_ms(1001)));
     REQUIRE(!service.step_for_test(at_ms(1002)));
     REQUIRE(!service.step_for_test(at_ms(2000)));
+    REQUIRE(service.next_poll_due_for_test(at_ms(2000)) == std::chrono::steady_clock::time_point::max());
+    service.set_request(pipeline_contract::VisionRequest::DetectionOnly, at_ms(2001));
+    REQUIRE(service.step_for_test(at_ms(2001)));
+    REQUIRE(service.latest_snapshot().request == pipeline_contract::VisionRequest::DetectionOnly);
 }
 
 void test_release_hold_inflight_frame_cannot_cross_reaim_epoch() {
@@ -600,6 +604,9 @@ void test_mailbox_does_not_copy_an_already_consumed_sequence() {
     REQUIRE(service.step_for_test(at_ms(0)));
     const auto initial = service.latest_snapshot();
     REQUIRE(initial.sequence != 0);
+    const auto published = service.published_after(0);
+    REQUIRE(published && published->sequence == initial.sequence);
+    REQUIRE(!service.published_after(initial.sequence));
     const auto unchanged = service.latest_snapshot(initial.sequence);
     REQUIRE(unchanged.sequence == 0);
     REQUIRE(unchanged.result.detections.empty());
@@ -608,6 +615,9 @@ void test_mailbox_does_not_copy_an_already_consumed_sequence() {
     REQUIRE(std::string(unchanged.result.service_source_state) == "unknown");
     REQUIRE(service.step_for_test(at_ms(50)));
     REQUIRE(service.latest_snapshot(initial.sequence).sequence > initial.sequence);
+    const auto next = service.published_after(initial.sequence);
+    REQUIRE(next && next->sequence > published->sequence);
+    REQUIRE(published->sequence == initial.sequence);
 }
 
 void test_worker_failure_revokes_a_previously_authoritative_mailbox() {
@@ -1005,7 +1015,7 @@ void test_output_revocation_replay(const native_test::TestContext& context) {
             runtime_app::ManualRelay::Clock::now().time_since_epoch()).count() + .100;
         GamepadOutputState ai;
         ai.right_x = .9f; ai.left_trigger = 1; ai.rb = true;
-        const auto receipt = relay.submit(ai, sample, deadline, {});
+        const auto receipt = relay.submit(ai, sample, deadline);
         const bool accepted = scenario == 0 || scenario >= 6;
         REQUIRE(receipt.request_accepted == accepted);
         REQUIRE(receipt.input_current == (scenario != 4 && scenario != 5));
@@ -1126,9 +1136,9 @@ void register_vision_service_tests(native_test::Registry& registry) {
             10, {}, {}, true);
         relay.start();
         const auto sample=relay.latest();
-        const auto delivered=relay.submit({},sample,0,{});
+        const auto delivered=relay.submit({},sample,0);
         const auto returned=runtime_app::trace_now_ns();
-        const auto expired=relay.submit({},relay.latest(),1.0,{});
+        const auto expired=relay.submit({},relay.latest(),1.0);
         relay.stop();
         REQUIRE(delivered.request_accepted && delivered.output.delivered);
         REQUIRE(delivered.dequeued_ns>0 && delivered.dequeued_ns<=delivered.device_begin_ns);
@@ -1176,7 +1186,7 @@ void register_vision_service_tests(native_test::Registry& registry) {
             const auto output = *composer.finalized_output();
             controller.observe_composed_output(output);
             const auto receipt = relay.submit(output, sample,
-                expired ? 0 : controller.visual_output_deadline_seconds(40), {});
+                expired ? 0 : controller.visual_output_deadline_seconds(40));
             runtime_app::apply_relay_deliveries(controller, relay.take_deliveries());
             if (receipt.output.delivered) {
                 ++accepted;
@@ -1231,7 +1241,7 @@ void register_vision_service_tests(native_test::Registry& registry) {
                         pipeline_contract::EventSequence::from(after));
                     REQUIRE(composer.compose(frame) == controller_native::OutputComposeStatus::Ok);
                     if (i == 3) std::this_thread::sleep_for(std::chrono::milliseconds(scenario % 4 ? 4 : 40));
-                    const auto receipt = relay.submit(*composer.finalized_output(), sample, 0, {});
+                    const auto receipt = relay.submit(*composer.finalized_output(), sample, 0);
                     if (receipt.output.delivered) ++accepted;
                     else ++rejected;
                 }
@@ -1271,7 +1281,7 @@ void register_vision_service_tests(native_test::Registry& registry) {
         bool delivered = false;
         for (int i = 0; i < 20 && !delivered; ++i) {
             sample = relay.wait_next(sample.sequence);
-            delivered = relay.submit(ai, sample, 0, {}).output.delivered;
+            delivered = relay.submit(ai, sample, 0).output.delivered;
         }
         REQUIRE(delivered);
         // A fresh visual deadline alone does not admit output: even unchanged
@@ -1282,7 +1292,7 @@ void register_vision_service_tests(native_test::Registry& registry) {
                 newer.scope_revision == sample.scope_revision);
         const double fresh_deadline = std::chrono::duration<double>(
             std::chrono::steady_clock::now().time_since_epoch()).count() + .040;
-        const auto superseded = relay.submit(ai, sample, fresh_deadline, {});
+        const auto superseded = relay.submit(ai, sample, fresh_deadline);
         REQUIRE(superseded.visual_fresh && !superseded.input_current &&
                 !superseded.request_accepted && !superseded.output.delivered);
         const auto before = writes.load();
@@ -1294,12 +1304,12 @@ void register_vision_service_tests(native_test::Registry& registry) {
         { std::lock_guard<std::mutex> lock(output_mutex); observed = last; }
         REQUIRE(writes.load() >= before + 10);
         REQUIRE(observed.right_x == -.37f && observed.left_trigger == 0 && !observed.rb);
-        const auto late = relay.submit(ai, sample, 0, {});
+        const auto late = relay.submit(ai, sample, 0);
         REQUIRE(!late.output.delivered && late.continuity_broken);
         auto current = relay.latest();
         const double expired = std::chrono::duration<double>(
             std::chrono::steady_clock::now().time_since_epoch()).count() - .001;
-        REQUIRE(!relay.submit(ai, current, expired, {}).output.delivered);
+        REQUIRE(!relay.submit(ai, current, expired).output.delivered);
         { std::lock_guard<std::mutex> lock(output_mutex); observed = last; }
         REQUIRE(observed.right_x == -.37f && !observed.rb);
         relay.stop();

@@ -183,7 +183,7 @@ void register_runtime_timing_tests(native_test::Registry& registry) {
         using Clock=std::chrono::steady_clock;
         runtime_app::InterruptibleDeadlineWait wait;
         wait.notify();const auto begin=Clock::now();
-        wait.wait_until(begin+std::chrono::seconds(2));
+        wait.wait_until(Clock::time_point::max());
         REQUIRE(Clock::now()-begin<std::chrono::milliseconds(500));
         std::thread notifier([&]{std::this_thread::sleep_for(std::chrono::milliseconds(5));wait.notify();});
         const auto interrupt_begin=Clock::now();wait.wait_until(interrupt_begin+std::chrono::seconds(2));

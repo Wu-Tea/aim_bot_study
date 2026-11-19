@@ -449,7 +449,8 @@ DetectionBatch TensorRTEngine::infer_bgra_array_roi(
     int roi_top,
     int width,
     int height,
-    float conf_threshold) {
+    float conf_threshold,
+    const std::function<void()>& on_input_consumed) {
     if (frame_bgra == nullptr) {
         throw std::runtime_error("frame_bgra must not be null");
     }
@@ -534,11 +535,19 @@ DetectionBatch TensorRTEngine::infer_bgra_array_roi(
         cudaMemcpyAsync(host_output_, device_output_, output_element_count_ * sizeof(float), cudaMemcpyDeviceToHost, stream),
         "cudaMemcpyAsync output");
     check_cuda(cudaEventRecord(output_copy_end_event_, stream), "cudaEventRecord output_copy_end");
+    // The linear path already queued every read of the mapped input on this
+    // stream. The caller can release it while the GPU works on our own buffers.
+    std::uint64_t input_callback_ns = 0;
+    if (on_input_consumed && !options_.direct_array_preprocess) {
+        const auto start = now_ns();
+        on_input_consumed();
+        input_callback_ns = now_ns() - start;
+    }
     if (batch.inference_trace.enabled) batch.inference_trace.wait_begin_ns = now_ns();
     check_cuda(cudaEventSynchronize(output_copy_end_event_), "cudaEventSynchronize output_copy_end");
     if (batch.inference_trace.enabled) batch.inference_trace.wait_end_ns = now_ns();
     const uint64_t output_copy_end = now_ns();
-    batch.output_copy_sync_ms = static_cast<float>(output_copy_end - output_copy_start) / 1'000'000.0f;
+    batch.output_copy_sync_ms = static_cast<float>(output_copy_end - output_copy_start - input_callback_ns) / 1'000'000.0f;
 
     check_cuda(cudaEventElapsedTime(&batch.preprocess_ms, preprocess_start_event_, preprocess_end_event_), "cudaEventElapsedTime preprocess");
     check_cuda(cudaEventElapsedTime(&batch.infer_ms, infer_start_event_, infer_end_event_), "cudaEventElapsedTime infer");
@@ -555,6 +564,7 @@ DetectionBatch TensorRTEngine::infer_bgra_array_roi(
     }
 
     texture.completed(); // Output event has completed; release before D3D unmaps the array.
+    if (on_input_consumed && options_.direct_array_preprocess) on_input_consumed();
     const uint64_t decode_start = now_ns();
     batch.detections.reserve(static_cast<size_t>(output_rows_));
     const float scale_x = static_cast<float>(width) / static_cast<float>(input_width_);

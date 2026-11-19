@@ -41,11 +41,14 @@ namespace runtime_app {
  X(output_lx) X(output_ly) X(output_rx) X(output_ry) X(output_lt) X(output_rt) X(delivered_rx) X(delivered_ry) \
  X(touch0_active) X(touch0_x) X(touch0_y) X(touch1_active) X(touch1_x) X(touch1_y) \
  X(box_x1) X(box_y1) X(box_x2) X(box_y2) X(box_conf) X(cue_x) X(cue_y) X(cue_score)
+#define LIVE_TRACE_CAPTURE_CALL_FIELDS(X) \
+ X(capture_copy_begin_ns) X(capture_copy_return_ns) X(capture_flush_return_ns) X(capture_release_begin_ns) X(capture_release_return_ns)
 
 struct LiveTraceRecord {
     char lane='V';
 #define FIELD(name) std::uint64_t name=0;
     LIVE_TRACE_UINT_FIELDS(FIELD)
+    LIVE_TRACE_CAPTURE_CALL_FIELDS(FIELD)
 #undef FIELD
 #define FIELD(name) double name=0;
     LIVE_TRACE_REAL_FIELDS(FIELD)
@@ -68,6 +71,11 @@ inline void trace_vision_fields(LiveTraceRecord& t, const vision_native::VisionR
     t.has_selected_index=r.has_selected_detection;t.selected_index=r.selected_detection_index;
     t.frame_id=r.frame_id;t.capture_begin_ns=r.capture_acquire_begin_ns;
     t.capture_acquired_ns=r.capture_acquire_complete_ns;t.capture_copied_ns=r.capture_copy_complete_ns;
+    t.capture_copy_begin_ns = r.capture_calls.copy_begin_ns;
+    t.capture_copy_return_ns = r.capture_calls.copy_return_ns;
+    t.capture_flush_return_ns = r.capture_calls.flush_return_ns;
+    t.capture_release_begin_ns = r.capture_calls.release_begin_ns;
+    t.capture_release_return_ns = r.capture_calls.release_return_ns;
     t.source_present_ns=r.source_present_steady_available?r.source_present_steady_ns:0;
     t.source_qpc=r.source_present_qpc;t.source_qpc_frequency=r.source_present_qpc_frequency;
     t.clock_calibration_id=r.source_present_calibration_id;t.clock_uncertainty_ns=r.source_present_calibration_uncertainty_ns;
@@ -158,6 +166,7 @@ private:
 #define COLUMN(name) stream_<<"," #name;
         LIVE_TRACE_UINT_FIELDS(COLUMN)
         LIVE_TRACE_REAL_FIELDS(COLUMN)
+        LIVE_TRACE_CAPTURE_CALL_FIELDS(COLUMN)
 #undef COLUMN
         stream_<<'\n'<<std::setprecision(17);
     }
@@ -176,6 +185,7 @@ private:
 #define CELL(name) stream_<<','<<r.name;
         LIVE_TRACE_UINT_FIELDS(CELL)
         LIVE_TRACE_REAL_FIELDS(CELL)
+        LIVE_TRACE_CAPTURE_CALL_FIELDS(CELL)
 #undef CELL
         stream_<<'\n';++written_;
         if(rotate_bytes_&&(written_%256)==0&&stream_.tellp()>=static_cast<std::streamoff>(rotate_bytes_))open_part();

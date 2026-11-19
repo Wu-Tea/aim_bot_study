@@ -19,6 +19,7 @@
 namespace vision_native {
 
 class ColorReadbackBuffer;
+class D3D11ColorReadback;
 
 class VisionEngine {
 public:
@@ -91,6 +92,7 @@ private:
     float external_cue_score_ = 0.0f;
     void* graphics_resource_ = nullptr;
     std::unique_ptr<ColorReadbackBuffer> host_color_frame_;
+    std::unique_ptr<D3D11ColorReadback> staged_color_;
     int width_ = 0;
     int height_ = 0;
     int active_viewport_width_ = 0;

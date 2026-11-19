@@ -160,6 +160,8 @@ void DesiredPointReducer::select_acquisition_point(
 void DesiredPointReducer::reduce_manual(
     const pipeline_contract::IntentState& intent,
     const TargetGeometrySnapshot& geometry,
+    pipeline_contract::Vec2f crosshair,
+    float arrival_radius_px,
     bool target_present,
     bool firing_recently,
     float dt_seconds) noexcept {
@@ -197,12 +199,12 @@ void DesiredPointReducer::reduce_manual(
     const float traversal_seconds = std::max(
         0.040f, config_.traversal_ms / 1000.0f);
     const float step_scale = std::max(0.0f, dt_seconds) / traversal_seconds;
-    const auto update_axis = [step_scale](
+    const auto update_axis = [&](
         float manual,
+        float source_error,
         float& normalized,
         float& boundary_seconds,
-        bool& boundary,
-        float dt) {
+        bool& boundary) {
         if (manual == 0.0f) {
             boundary_seconds = 0.0f;
             return;
@@ -210,8 +212,13 @@ void DesiredPointReducer::reduce_manual(
         const float attempted = normalized + manual * step_scale;
         const float clamped = std::clamp(attempted, 0.0f, 1.0f);
         boundary = attempted < -0.0001f || attempted > 1.0001f;
-        boundary_seconds = boundary
-            ? boundary_seconds + std::max(0.0f, dt)
+        // Keep the original gesture travel through reversals. Only time spent
+        // at its boundary can qualify an exit. Beyond the arrival tolerance,
+        // a push toward the source on this axis is still closing the error.
+        const bool approaching = intent.independent_right_axes &&
+            std::fabs(source_error) > arrival_radius_px && manual * source_error > 0.0f;
+        boundary_seconds = boundary && !approaching
+            ? boundary_seconds + std::max(0.0f, dt_seconds)
             : 0.0f;
         normalized = clamped;
     };
@@ -220,17 +227,15 @@ void DesiredPointReducer::reduce_manual(
     // it is never published as an AI aim point or used by the motion observer.
     auto& travel = intent.independent_right_axes ? manual_exit_position_ : persistent_normalized_;
     update_axis(
-        edit_x,
+        edit_x, geometry.source_position.x - crosshair.x,
         travel.x,
         boundary_seconds_x_,
-        state_.manual_boundary_x,
-        dt_seconds);
+        state_.manual_boundary_x);
     update_axis(
-        edit_y,
+        edit_y, geometry.source_position.y - crosshair.y,
         travel.y,
         boundary_seconds_y_,
-        state_.manual_boundary_y,
-        dt_seconds);
+        state_.manual_boundary_y);
 
     state_.manual_correction_x = manual_x != 0;
     state_.manual_correction_y = manual_y != 0;

@@ -3,6 +3,7 @@
 #include "vision_native/vision_result_copy.h"
 #include "vision_native/preprocess.h"
 #include "color_readback.h"
+#include "d3d11_color_readback.h"
 #include "vision_native/build_family.h"
 
 #include <d3d11.h>
@@ -84,6 +85,7 @@ VisionEngine::VisionEngine(
       selector_(width, height, target_pickup_base_radius_px, friendly_filter_enabled,
                 target_height_ratio, target_wide_low_height_ratio),
       host_color_frame_(std::make_unique<ColorReadbackBuffer>(color_readback_mode == "pinned")),
+      staged_color_(color_readback_mode == "pageable" ? std::make_unique<D3D11ColorReadback>() : nullptr),
       width_(width),
       height_(height),
       active_viewport_width_(width),
@@ -262,6 +264,7 @@ VisionResult VisionEngine::poll_once() {
     }
 
     const DxgiCaptureMetadata metadata = capture_.grab();
+    result.capture_calls = metadata.capture_calls;
     result.frame_id = metadata.frame.frame_id;
     result.capture_acquire_begin_ns = metadata.capture_acquire_begin_ns;
     result.capture_acquire_complete_ns = metadata.capture_acquire_complete_ns;
@@ -303,11 +306,35 @@ VisionResult VisionEngine::poll_once() {
     }
 
     {
+        // Full-frame cue recognition is independent of this frame's detections.
+        // Submit its copy while D3D owns the ROI, before handing it to CUDA.
+        bool staged = false;
+        if (staged_color_ && selector_.requires_full_color_frame()) {
+            const auto start = now_ns();
+            staged = staged_color_->queue(static_cast<ID3D11Texture2D*>(capture_.texture()));
+            result.color_copy_ms = ns_to_ms(now_ns() - start);
+        }
         const std::uint64_t map_start = now_ns();
         CudaGraphicsMapping mapping(graphics_resource, engine_->cuda_stream());
         const cudaArray_t frame_array = mapping.array();
         result.cuda_map_ms = ns_to_ms(now_ns() - map_start);
 
+        D3D11ColorReadback::View staged_view;
+        bool staged_readable = false;
+        std::uint64_t staged_work_ns = 0;
+        const auto acquire_staged_view = [&] {
+            const auto start = now_ns();
+            staged_readable = staged_view.map(*staged_color_);
+            const auto mapped = now_ns();
+            result.color_copy_ms += ns_to_ms(mapped - start);
+            // If Map failed the ordinary CUDA readback still needs this ROI.
+            if (staged_readable) mapping.unmap();
+            const auto end = now_ns();
+            if (staged_readable) result.cuda_unmap_ms = ns_to_ms(end - mapped);
+            staged_work_ns = end - start;
+        };
+        std::function<void()> on_input_consumed;
+        if (staged) on_input_consumed = std::cref(acquire_staged_view);
         const auto inference_started_ns = now_ns();
         DetectionBatch batch = engine_->infer_bgra_array_roi(
             frame_array,
@@ -317,8 +344,9 @@ VisionResult VisionEngine::poll_once() {
             viewport_top,
             viewport_width,
             viewport_height,
-            selector_decode_confidence_floor);
-        result.inference_wall_ms = ns_to_ms(now_ns() - inference_started_ns);
+            selector_decode_confidence_floor,
+            on_input_consumed);
+        result.inference_wall_ms = ns_to_ms(now_ns() - inference_started_ns - staged_work_ns);
         for (Detection& detection : batch.detections) {
             detection.x1 += static_cast<float>(viewport_left);
             detection.x2 += static_cast<float>(viewport_left);
@@ -352,8 +380,17 @@ VisionResult VisionEngine::poll_once() {
         batch.external_cue_score = external_cue_score_;
 
         const auto color_region = selector_.required_color_region(batch);
-        bool has_color_frame = false;
-        if (color_region.has_value()) {
+        bool has_color_frame = staged_readable;
+        const std::uint8_t* color_data = nullptr;
+        int color_pitch = 0;
+        if (has_color_frame) {
+            color_data = staged_view.data();
+            color_pitch = staged_view.pitch();
+            result.color_copy_required = true;
+            result.color_copy_bytes = static_cast<std::size_t>(width_) * height_ * 4;
+            result.color_copy_region_ratio = 1.f;
+            result.color_readback_mode = "d3d11_staging";
+        } else if (color_region.has_value()) {
             const int region_width = color_region->right - color_region->left;
             const int region_height = color_region->bottom - color_region->top;
             const size_t host_bytes =
@@ -393,19 +430,23 @@ VisionResult VisionEngine::poll_once() {
                         cudaMemcpyDeviceToHost),
                     "cudaMemcpy2DFromArray pageable color fallback");
             }
-            result.color_copy_ms = ns_to_ms(now_ns() - color_copy_start);
+            result.color_copy_ms += ns_to_ms(now_ns() - color_copy_start);
             result.color_copy_required = true;
             result.color_copy_bytes = host_bytes;
             result.color_copy_region_ratio = static_cast<float>(
                 static_cast<double>(region_width) * static_cast<double>(region_height) /
                 static_cast<double>(width_ * height_));
             result.color_readback_mode = color_readback_mode_name(host_color_frame_->mode());
+            color_data = host_color_frame_->data();
+            color_pitch = region_width * 4;
             has_color_frame = true;
         }
 
-        const uint64_t unmap_start = now_ns();
-        mapping.unmap();
-        result.cuda_unmap_ms = ns_to_ms(now_ns() - unmap_start);
+        if (!staged_readable) {
+            const auto unmap_start = now_ns();
+            mapping.unmap();
+            result.cuda_unmap_ms = ns_to_ms(now_ns() - unmap_start);
+        }
 
         const uint64_t post_start = now_ns();
         result.frame_id = batch.frame_id;
@@ -448,10 +489,10 @@ VisionResult VisionEngine::poll_once() {
             targeting = selector_.select_with_frame(
                 batch,
                 VisionTargetSelector::ColorFrameView{
-                    host_color_frame_->data(),
+                    color_data,
                     color_region->right - color_region->left,
                     color_region->bottom - color_region->top,
-                    (color_region->right - color_region->left) * 4,
+                    color_pitch,
                     color_region->left,
                     color_region->top,
                     width_,

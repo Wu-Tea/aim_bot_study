@@ -24,14 +24,6 @@ uint64_t now_ns() {
             .count());
 }
 
-double now_ms() {
-    return static_cast<double>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(
-            std::chrono::steady_clock::now().time_since_epoch())
-            .count())
-        / 1'000'000.0;
-}
-
 std::string hresult_hex(HRESULT hr) {
     std::ostringstream out;
     out << "0x" << std::hex << static_cast<unsigned long>(hr);
@@ -237,8 +229,10 @@ struct DxgiRoiCapture::Impl {
     DxgiCaptureMetadata empty_metadata(
         float acquire_ms = 0.0f,
         uint64_t acquire_begin_ns = 0,
-        uint64_t acquire_complete_ns = 0) const {
+        uint64_t acquire_complete_ns = 0,
+        pipeline_contract::CaptureCallTimestamps calls = {}) const {
         DxgiCaptureMetadata metadata;
+        metadata.capture_calls = calls;
         metadata.updated = false;
         metadata.frame.width = requested_width;
         metadata.frame.height = requested_height;
@@ -265,11 +259,9 @@ struct DxgiRoiCapture::Impl {
         ComPtr<IDXGIResource> desktop_resource;
 
         const uint64_t acquire_begin_ns = now_ns();
-        const double acquire_start = now_ms();
         HRESULT hr = duplication->AcquireNextFrame(static_cast<UINT>(timeout_ms), &frame_info, &desktop_resource);
-        const double acquire_end = now_ms();
         const uint64_t acquire_complete_ns = now_ns();
-        const float acquire_elapsed = static_cast<float>(acquire_end - acquire_start);
+        const float acquire_elapsed = static_cast<float>(acquire_complete_ns - acquire_begin_ns) / 1'000'000.f;
 
         if (hr == DXGI_ERROR_WAIT_TIMEOUT) {
             return empty_metadata(
@@ -283,12 +275,18 @@ struct DxgiRoiCapture::Impl {
         check_hresult(hr, "IDXGIOutputDuplication::AcquireNextFrame");
 
         bool frame_acquired = true;
+        pipeline_contract::CaptureCallTimestamps calls;
+        const auto release_frame = [&] {
+            calls.release_begin_ns = now_ns();
+            duplication->ReleaseFrame();
+            calls.release_return_ns = now_ns();
+            frame_acquired = false;
+        };
         try {
             if (!dxgi_has_new_desktop_image(
                     frame_info.LastPresentTime.QuadPart, frame_info.AccumulatedFrames)) {
-                duplication->ReleaseFrame();
-                frame_acquired = false;
-                return empty_metadata(acquire_elapsed, acquire_begin_ns, acquire_complete_ns);
+                release_frame();
+                return empty_metadata(acquire_elapsed, acquire_begin_ns, acquire_complete_ns, calls);
             }
 
             ComPtr<ID3D11Texture2D> desktop_texture;
@@ -299,10 +297,9 @@ struct DxgiRoiCapture::Impl {
                 desktop_desc.Height != static_cast<UINT>(output_height)) {
                 // A mode transition can race output selection. Rebuild once
                 // and publish no observation from mismatched geometry.
-                duplication->ReleaseFrame();
-                frame_acquired = false;
+                release_frame();
                 rebuild_duplication();
-                return empty_metadata(acquire_elapsed, acquire_begin_ns, acquire_complete_ns);
+                return empty_metadata(acquire_elapsed, acquire_begin_ns, acquire_complete_ns, calls);
             }
 
             D3D11_BOX source_box{};
@@ -313,7 +310,7 @@ struct DxgiRoiCapture::Impl {
             source_box.bottom = static_cast<UINT>(roi_top + requested_height);
             source_box.back = 1;
 
-            const double copy_start = now_ms();
+            calls.copy_begin_ns = now_ns();
             context->CopySubresourceRegion(
                 roi_texture.Get(),
                 0,
@@ -323,15 +320,15 @@ struct DxgiRoiCapture::Impl {
                 desktop_texture.Get(),
                 0,
                 &source_box);
+            calls.copy_return_ns = now_ns();
             context->Flush();
-            const double copy_end = now_ms();
+            calls.flush_return_ns = now_ns();
 
-            duplication->ReleaseFrame();
-            frame_acquired = false;
-            const uint64_t copy_complete_ns = now_ns();
+            release_frame();
+            const uint64_t copy_complete_ns = calls.release_return_ns;
 
             DxgiCaptureMetadata metadata = empty_metadata(
-                acquire_elapsed, acquire_begin_ns, acquire_complete_ns);
+                acquire_elapsed, acquire_begin_ns, acquire_complete_ns, calls);
             metadata.updated = true;
             metadata.frame.frame_id = next_frame_id++;
             metadata.capture_copy_complete_ns = copy_complete_ns;
@@ -384,7 +381,7 @@ struct DxgiRoiCapture::Impl {
             metadata.frame.memory_kind = MemoryKind::D3D11Texture;
             metadata.frame.row_pitch = 0;
             metadata.frame.data = roi_texture.Get();
-            metadata.copy_ms = static_cast<float>(copy_end - copy_start);
+            metadata.copy_ms = static_cast<float>(calls.flush_return_ns - calls.copy_begin_ns) / 1'000'000.f;
             return metadata;
         } catch (...) {
             if (frame_acquired) {

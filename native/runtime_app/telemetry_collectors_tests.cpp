@@ -167,6 +167,7 @@ runtime_app::TelemetryAcquisitionTraceInput acquisition_trace(
     value.capture_acquire_begin_ns = 1'000'000;
     value.capture_acquire_complete_ns = 1'100'000;
     value.capture_copy_complete_ns = 1'200'000;
+    value.capture_calls = {1'110'000, 1'120'000, 1'170'000, 1'180'000, 1'200'000};
     value.result_ready_ns = 1'500'000;
     value.vision_publish_ns = 1'600'000;
     value.controller_consume_ns = 1'700'000;
@@ -271,6 +272,9 @@ void test_collectors_emit_only_current_contract_records() {
     REQUIRE(text.find("\"production_target_source\":\"production_vision\"") != std::string::npos);
     REQUIRE(text.find("\"schema\":\"committed_capture_observation_v1\"") != std::string::npos);
     REQUIRE(text.find("\"schema\":\"ads_acquisition_trace_v3\"") != std::string::npos);
+    REQUIRE(text.find("\"capture_copy_begin_ns\":1110000,\"capture_copy_return_ns\":1120000,"
+                      "\"capture_flush_return_ns\":1170000,\"capture_release_begin_ns\":1180000,"
+                      "\"capture_release_return_ns\":1200000") != std::string::npos);
     REQUIRE(text.find("\"first_effect_observed_ns\":2100000") != std::string::npos);
     REQUIRE(text.find("\"source_present_calibration_id\":17") != std::string::npos);
     REQUIRE(text.find("\"source_present_calibration_uncertainty_ns\":3000") != std::string::npos);

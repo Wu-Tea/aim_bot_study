@@ -333,71 +333,90 @@ constexpr int kMotionPatchHeight = 10;
 constexpr int kMotionPatchSamples =
     kMotionPatchWidth * kMotionPatchHeight;
 
-bool sample_motion_patch(
-    const VisionTargetSelector::ColorFrameView& frame,
-    float center_x,
-    float center_y,
-    int spacing,
-    std::array<float, kMotionPatchSamples>& patch) {
-    const int origin_x = static_cast<int>(std::lround(center_x)) -
-        ((kMotionPatchWidth - 1) * spacing) / 2;
-    const int origin_y = static_cast<int>(std::lround(center_y)) -
-        ((kMotionPatchHeight - 1) * spacing) / 2;
-    const IntRect bounds{
-        origin_x,
-        origin_y,
-        origin_x + (kMotionPatchWidth - 1) * spacing + 1,
-        origin_y + (kMotionPatchHeight - 1) * spacing + 1,
-    };
-    if (!frame_covers(bounds, frame)) {
-        return false;
-    }
-    std::size_t index = 0;
-    for (int row = 0; row < kMotionPatchHeight; ++row) {
-        for (int column = 0; column < kMotionPatchWidth; ++column) {
-            int r = 0;
-            int g = 0;
-            int b = 0;
-            read_rgb(
-                frame,
-                origin_x + column * spacing,
-                origin_y + row * spacing,
-                r, g, b);
-            patch[index++] =
-                0.299f * static_cast<float>(r) +
-                0.587f * static_cast<float>(g) +
-                0.114f * static_cast<float>(b);
+constexpr int kMotionSearchRadiusMax = 12;
+constexpr int kMotionSpacingMax = 3;
+
+// Adjacent candidates share nearly all their pixels. Convert the covered
+// rectangle once; correlation still visits the original 10x10 samples in order.
+class MotionPatchWindow {
+public:
+    MotionPatchWindow(const VisionTargetSelector::ColorFrameView& frame,
+                      float cx, float cy, int radius, int spacing)
+        : spacing_(spacing) {
+        const int dx = (kMotionPatchWidth - 1) * spacing;
+        const int dy = (kMotionPatchHeight - 1) * spacing;
+        left_ = std::max(frame.origin_x, int(std::lround(cx - radius)) - dx / 2);
+        top_ = std::max(frame.origin_y, int(std::lround(cy - radius)) - dy / 2);
+        right_ = std::min(frame.origin_x + frame.width, int(std::lround(cx + radius)) + dx - dx / 2 + 1);
+        bottom_ = std::min(frame.origin_y + frame.height, int(std::lround(cy + radius)) + dy - dy / 2 + 1);
+        if (!frame.data || frame.row_pitch <= 0 || right_ - left_ > kStride || bottom_ - top_ > kRows) {
+            right_ = left_;
+            return;
+        }
+        for (int y = top_; y < bottom_; ++y) {
+            for (int x = left_; x < right_; ++x) {
+                int r, g, b;
+                read_rgb(frame, x, y, r, g, b);
+                gray_[(y - top_) * kStride + x - left_] = 0.299f * r + 0.587f * g + 0.114f * b;
+            }
         }
     }
-    return true;
-}
+
+    bool sample(float cx, float cy, std::array<float, kMotionPatchSamples>& patch) const {
+        const int dx = (kMotionPatchWidth - 1) * spacing_;
+        const int dy = (kMotionPatchHeight - 1) * spacing_;
+        const int x = int(std::lround(cx)) - dx / 2;
+        const int y = int(std::lround(cy)) - dy / 2;
+        if (x < left_ || x + dx >= right_ || y < top_ || y + dy >= bottom_) return false;
+        for (int row = 0; row < kMotionPatchHeight; ++row) {
+            const auto* src = &gray_[(y - top_ + row * spacing_) * kStride + x - left_];
+            for (int col = 0; col < kMotionPatchWidth; ++col)
+                patch[row * kMotionPatchWidth + col] = src[col * spacing_];
+        }
+        return true;
+    }
+
+private:
+    // An extra pixel covers half-way rounding across zero.
+    static constexpr int kStride = 2 * kMotionSearchRadiusMax + (kMotionPatchWidth - 1) * kMotionSpacingMax + 2;
+    static constexpr int kRows = 2 * kMotionSearchRadiusMax + (kMotionPatchHeight - 1) * kMotionSpacingMax + 2;
+    std::array<float, kStride * kRows> gray_;
+    int left_, top_, right_, bottom_, spacing_;
+};
+
+// All candidates in one search are compared with the same reference.
+struct MotionPatchReference {
+    explicit MotionPatchReference(const std::array<float, kMotionPatchSamples>& patch) {
+        float mean = 0.0f;
+        for (const float value : patch) mean += value;
+        mean /= static_cast<float>(patch.size());
+        for (std::size_t i = 0; i < patch.size(); ++i) {
+            centered[i] = patch[i] - mean;
+            energy += static_cast<double>(centered[i]) * centered[i];
+        }
+    }
+    std::array<float, kMotionPatchSamples> centered;
+    double energy = 0.0;
+};
 
 float normalized_patch_correlation(
-    const std::array<float, kMotionPatchSamples>& lhs,
+    const MotionPatchReference& reference,
     const std::array<float, kMotionPatchSamples>& rhs) {
-    float lhs_mean = 0.0f;
     float rhs_mean = 0.0f;
-    for (std::size_t index = 0; index < lhs.size(); ++index) {
-        lhs_mean += lhs[index];
-        rhs_mean += rhs[index];
-    }
-    lhs_mean /= static_cast<float>(lhs.size());
+    for (const float value : rhs) rhs_mean += value;
     rhs_mean /= static_cast<float>(rhs.size());
     double numerator = 0.0;
-    double lhs_energy = 0.0;
     double rhs_energy = 0.0;
-    for (std::size_t index = 0; index < lhs.size(); ++index) {
-        const double a = lhs[index] - lhs_mean;
+    for (std::size_t index = 0; index < rhs.size(); ++index) {
         const double b = rhs[index] - rhs_mean;
-        numerator += a * b;
-        lhs_energy += a * a;
+        numerator += reference.centered[index] * b;
         rhs_energy += b * b;
     }
-    if (lhs_energy < 1.0 || rhs_energy < 1.0) {
+    if (reference.energy < 1.0 || rhs_energy < 1.0) {
         return -1.0f;
     }
     return static_cast<float>(
-        numerator / std::sqrt(lhs_energy * rhs_energy));
+        numerator / std::sqrt(reference.energy * rhs_energy));
 }
 
 IntentScore score_intent(
@@ -756,7 +775,7 @@ bool VisionTargetSelector::wants_color_frame() const {
 
 std::optional<VisionTargetSelector::FrameRegion> VisionTargetSelector::required_color_region(
     const DetectionBatch& batch) const {
-    if (cue_identity_enabled_) return FrameRegion{0, 0, static_cast<int>(frame_width_), static_cast<int>(frame_height_)};
+    if (requires_full_color_frame()) return FrameRegion{0, 0, static_cast<int>(frame_width_), static_cast<int>(frame_height_)};
     IntRect merged{};
     bool has_merged = false;
     const int frame_width = static_cast<int>(frame_width_);
@@ -1028,7 +1047,7 @@ void VisionTargetSelector::update_selected_motion_anchor(
     const int detected_spacing = std::clamp(
         static_cast<int>(std::lround(
             std::min(width / 18.0f, height / 36.0f))),
-        1, 3);
+        1, kMotionSpacingMax);
     const float previous_width = rect_width(motion_template_box_);
     const float previous_height = rect_height(motion_template_box_);
     const float previous_center_x =
@@ -1051,11 +1070,14 @@ void VisionTargetSelector::update_selected_motion_anchor(
     const int spacing =
         continuous_target ? motion_template_spacing_ : detected_spacing;
 
+    const int search_radius = continuous_target ? std::clamp(
+        static_cast<int>(std::lround(std::min(width, height) * 0.20f)), 4, kMotionSearchRadiusMax) : 0;
+    const MotionPatchWindow window(frame, continuous_target ? motion_anchor_x_ : expected_x,
+        continuous_target ? motion_anchor_y_ : expected_y, search_radius, spacing);
     std::array<float, kMotionPatchSamples> patch{};
     if (!continuous_target) {
         reset_motion_anchor();
-        if (!sample_motion_patch(
-                frame, expected_x, expected_y, spacing, patch)) {
+        if (!window.sample(expected_x, expected_y, patch)) {
             return;
         }
         std::copy(patch.begin(), patch.end(), motion_template_.begin());
@@ -1071,15 +1093,13 @@ void VisionTargetSelector::update_selected_motion_anchor(
         return;
     }
 
-    const int search_radius = std::clamp(
-        static_cast<int>(std::lround(std::min(width, height) * 0.20f)),
-        4, 12);
     const float search_center_x = motion_anchor_x_;
     const float search_center_y = motion_anchor_y_;
     float best_score = -1.0f;
     int best_dx = 0;
     int best_dy = 0;
     std::array<float, kMotionPatchSamples> best_patch{};
+    const MotionPatchReference reference(motion_template_);
     for (int dy = -search_radius; dy <= search_radius; ++dy) {
         for (int dx = -search_radius; dx <= search_radius; ++dx) {
             // The correlation anchor must lie inside this currently observed
@@ -1089,16 +1109,10 @@ void VisionTargetSelector::update_selected_motion_anchor(
             const float sample_y = search_center_y + static_cast<float>(dy);
             if (sample_x < box.left || sample_x > box.right ||
                 sample_y < box.top || sample_y > box.bottom) continue;
-            if (!sample_motion_patch(
-                    frame,
-                    search_center_x + static_cast<float>(dx),
-                    search_center_y + static_cast<float>(dy),
-                    spacing,
-                    patch)) {
+            if (!window.sample(sample_x, sample_y, patch)) {
                 continue;
             }
-            const float score = normalized_patch_correlation(
-                motion_template_, patch);
+            const float score = normalized_patch_correlation(reference, patch);
             if (score <= best_score) continue;
             best_score = score;
             best_dx = dx;

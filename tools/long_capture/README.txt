@@ -1,6 +1,6 @@
 长时间实战采集 v2
 
-在新版 GUI 的「模型与设备 → 手柄与诊断 → 诊断记录」打开「性能采集」，
+在新版 GUI 的「运行反馈 → 诊断记录」打开「性能采集」，
 然后正常启动助手。开关立即生效，无需保存配置；助手运行时需先停止再切换。
 界面显示等待启动、正在采集、到期或异常状态。已有日志始终保留。
 arm.ps1 / stop.ps1 仍可用于命令行控制。
@@ -35,6 +35,21 @@ telemetry 接收/丢失/写入失败累计计数。采集模式中普通日志�
 GPU 事件跨度可能包含调度空隙，不能解释为纯 kernel 活跃时间；CPU 等待跨度包括
 GPU 尚未完成的时间及等待返回开销，不能直接视为可删除的空转。
 capture_copied_ns 是 CPU 提交/ReleaseFrame 返回，不是 GPU 复制完成。
+本版在 pipeline.csv 末尾追加五列采集调用时间，旧日志缺列时只分析已有区间。
+在同一条 V 记录内用后一个时间戳减前一个时间戳，再除以 1,000,000 得到毫秒。
+    AcquireNextFrame        capture_begin_ns → capture_acquired_ns
+    取帧后准备纹理与区域    capture_acquired_ns → capture_copy_begin_ns
+    CopySubresourceRegion   capture_copy_begin_ns → capture_copy_return_ns
+    Flush                   capture_copy_return_ns → capture_flush_return_ns
+    ReleaseFrame            capture_release_begin_ns → capture_release_return_ns
+新帧的 capture_copied_ns 与 capture_release_return_ns 相等。Flush 返回和 ReleaseFrame
+开始之间的间隔单独保留。普通详细 JSONL 的 ads_acquisition_trace 也附带这五列，
+取帧起止分别名为 capture_acquire_begin_ns 和 capture_acquire_complete_ns。
+旧字段 capture_copy_ms 仍从 CopySubresourceRegion 调用前计到 Flush 返回。
+起止任一为 0 表示该段无样本。无新画面的 poll 可能只取帧，也可能取得仅含指针
+更新的帧后直接释放。新帧按 frame_id 关联，空 poll 按 sequence 区分。
+上述区间包含调用期间线程被抢占的时间。定位尖峰时同时看同一行的 cuda_map_ms、
+result_ready_ns 和该会话的游戏呈现时间，留意等待是否移到后续步骤。
 设备提交完成不是物理震动发生，也不是游戏处理输入或显示响应。
 
 长时保护：pipeline 约 128 MiB 分卷，不覆盖早期卷；异步固定容量队列，不阻塞控制等磁盘。

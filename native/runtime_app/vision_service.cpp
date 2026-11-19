@@ -189,16 +189,15 @@ void VisionService::set_detection_policy(VisionDetectionPolicy policy) {
 }
 
 VisionServiceSnapshot VisionService::latest_snapshot(std::uint64_t after_sequence) const {
-    std::shared_ptr<const VisionServiceSnapshot> snapshot;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (worker_failure_) std::rethrow_exception(worker_failure_);
-        if (!latest_snapshot_ || latest_snapshot_->sequence == after_sequence) return {};
-        snapshot = latest_snapshot_;
-    }
-    // Detection vectors may allocate/copy here. They must not hold the mutex
-    // used by input activation and the producer's next dispatch.
-    return *snapshot;
+    const auto snapshot = published_after(after_sequence);
+    return snapshot ? *snapshot : VisionServiceSnapshot{};
+}
+
+std::shared_ptr<const VisionServiceSnapshot> VisionService::published_after(std::uint64_t sequence) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (worker_failure_) std::rethrow_exception(worker_failure_);
+    if (!latest_snapshot_ || latest_snapshot_->sequence == sequence) return {};
+    return latest_snapshot_;
 }
 
 bool VisionService::step_for_test(std::chrono::steady_clock::time_point now) {
@@ -341,7 +340,10 @@ std::chrono::steady_clock::time_point VisionService::next_poll_due(
     const bool engine_aiming = full_rate || options_.keepwarm_when_idle;
     const double fps = full_rate ? options_.capture_fps : options_.idle_fps;
     const auto interval = interval_for_fps(fps);
-    if (!engine_aiming || interval == std::chrono::steady_clock::duration::max()) {
+    // Once the release hold expires, cold standby has no scheduled work.
+    // Request changes, policy changes and shutdown all signal the worker.
+    if (!engine_aiming) return std::chrono::steady_clock::time_point::max();
+    if (interval == std::chrono::steady_clock::duration::max()) {
         return now + std::chrono::milliseconds(5);
     }
     if (!has_last_poll_) {

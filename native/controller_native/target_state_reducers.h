@@ -97,6 +97,8 @@ public:
     void reduce_manual(
         const pipeline_contract::IntentState& intent,
         const TargetGeometrySnapshot& geometry,
+        pipeline_contract::Vec2f crosshair,
+        float arrival_radius_px,
         bool target_present,
         bool firing_recently,
         float dt_seconds) noexcept;

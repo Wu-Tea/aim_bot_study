@@ -362,7 +362,7 @@ RuntimeLoop::RuntimeLoop(
         [this, output_enabled](const controller_native::GamepadOutputState& output) {
             return output_enabled ? virtual_gamepad_->update(output)
                 : controller_native::VirtualGamepadUpdateResult{};
-        }, config_.scheduler.controller_tick_hz, config_.gamepad.output_transfer,
+        }, config_.scheduler.controller_tick_hz, config_.gamepad,
         [this] { sdl_input_reader_.reset(); }, live_trace_ != nullptr);
     manual_relay_->start();
     auto vision_engine = std::make_unique<vision_native::VisionEngine>(
@@ -631,8 +631,9 @@ void RuntimeLoop::run_once(const ManualRelay::Sample& input_sample) {
     const std::uint64_t expected_aim_transition_sequence =
         vision_service_->set_request(pipeline_contract::vision_request(tick_preparation.activation, vision_requested), tick_started);
     if (trace) trace->mailbox_read_begin_ns = trace_now_ns();
-    VisionServiceSnapshot service_snapshot =
-        vision_service_->latest_snapshot(latest_vision_service_sequence_);
+    const auto published = vision_service_->published_after(latest_vision_service_sequence_);
+    static const VisionServiceSnapshot empty_snapshot{};
+    const auto& service_snapshot = published ? *published : empty_snapshot;
     if (trace) {
         trace->mailbox_read_end_ns = trace_now_ns();
         trace->sequence = service_snapshot.sequence;
@@ -646,7 +647,7 @@ void RuntimeLoop::run_once(const ManualRelay::Sample& input_sample) {
         service_snapshot.sequence != 0 && service_snapshot.policy_revision == vision_policy_revision_ &&
         service_snapshot.sequence != latest_vision_service_sequence_) {
         latest_vision_service_sequence_ = service_snapshot.sequence;
-        vision_native::VisionResult result = std::move(service_snapshot.result);
+        const auto& result = service_snapshot.result;
         const auto controller_consume_started = std::chrono::steady_clock::now();
         const std::uint64_t controller_consume_ns =
             steady_time_point_ns(controller_consume_started);
@@ -709,7 +710,7 @@ void RuntimeLoop::run_once(const ManualRelay::Sample& input_sample) {
     controller_native::VirtualGamepadUpdateResult output_result;
     const auto receipt = manual_relay_->submit(output, input_sample,
         visual_expired ? 0.0 : controller_.visual_output_deadline_seconds(
-            config_.gamepad.tracker.max_observation_age_ms), config_.gamepad.output_transfer);
+            config_.gamepad.tracker.max_observation_age_ms));
     if (trace) trace->receipt_ns = trace_now_ns();
     output_result = receipt.output;
     if (config_.output.enabled) {

@@ -196,6 +196,11 @@ void InterruptibleDeadlineWait::notify() noexcept {
 }
 void InterruptibleDeadlineWait::wait_until(std::chrono::steady_clock::time_point deadline) {
 #ifdef _WIN32
+    if (deadline == std::chrono::steady_clock::time_point::max()) {
+        if (WaitForSingleObject(event_, INFINITE) != WAIT_OBJECT_0)
+            throw std::runtime_error("Vision notification wait failed");
+        return;
+    }
     const auto remaining=deadline-std::chrono::steady_clock::now();
     if (remaining<=std::chrono::steady_clock::duration::zero()) return;
     LARGE_INTEGER due{};
@@ -209,7 +214,10 @@ void InterruptibleDeadlineWait::wait_until(std::chrono::steady_clock::time_point
         throw std::runtime_error("Vision deadline wait failed");
 #else
     std::unique_lock<std::mutex> lock(mutex_);
-    condition_.wait_until(lock,deadline,[this]{return notified_;});
+    if (deadline == std::chrono::steady_clock::time_point::max())
+        condition_.wait(lock,[this]{return notified_;});
+    else
+        condition_.wait_until(lock,deadline,[this]{return notified_;});
     notified_=false;
 #endif
 }

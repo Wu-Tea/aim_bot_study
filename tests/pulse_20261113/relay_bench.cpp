@@ -25,7 +25,13 @@ int main(){
   runtime_app::apply_relay_deliveries(c,relay.take_deliveries());
 #endif
   GamepadOutputState output;output.right_x=-.3f;output.left_trigger=1;
-  const auto start=Clock::now();auto receipt=relay.submit(output,sample,0,{});const auto sent=Clock::now();
+  const auto start=Clock::now();
+#ifdef PULSE_BASELINE
+  auto receipt=relay.submit(output,sample,0,{});
+#else
+  auto receipt=relay.submit(output,sample,0);
+#endif
+  const auto sent=Clock::now();
 #ifdef PULSE_BASELINE
   if(receipt.continuity_broken)c.invalidate_delivery_history();
   c.observe_delivered_output(output,receipt.output.delivered,receipt.output.submitted_at_seconds);

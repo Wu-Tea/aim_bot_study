@@ -83,18 +83,6 @@ void TargetCoordinator::adopt_candidate_geometry(
         previous_geometry_available);
 }
 
-void TargetCoordinator::update_desired_point_from_manual(
-    const pipeline_contract::IntentState& intent,
-    bool firing_recently,
-    float dt_seconds) noexcept {
-    desired_point_reducer_.reduce_manual(
-        intent,
-        geometry_reducer_.snapshot(),
-        target_lifecycle_reducer_.snapshot().has_target(),
-        firing_recently,
-        dt_seconds);
-}
-
 const pipeline_contract::VisionCandidate* TargetCoordinator::choose_candidate(
     const pipeline_contract::VisionObservationBatch& observations,
     pipeline_contract::Vec2f association_anchor) const noexcept {
@@ -767,7 +755,9 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
 
     // Interpret per-axis manual authority and explicit exit independently
     // from the gamepad source-owned point. Legacy input may still edit D.
-    update_desired_point_from_manual(intent, feedback.firing_recently, dt);
+    desired_point_reducer_.reduce_manual(
+        intent, geometry_reducer_.snapshot(), center, config_.settle_radius_px,
+        target_lifecycle_reducer_.snapshot().has_target(), feedback.firing_recently, dt);
 
     pipeline_contract::TargetPlan plan{};
     plan.generation = ++generation_;

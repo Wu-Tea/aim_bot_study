@@ -34,6 +34,45 @@ bool weak_survives(float floor) {
     }
     return result.has_target;
 }
+
+void fallback_matches_manual_curve() {
+    using namespace controller_native;
+    auto config = incident_fixture::base_config(40, 180);
+    config.aim_response_curve.algorithm = AimResponseCurveAlgorithm::CodDynamicLegacyLut;
+    auto& transfer = config.output_transfer;
+    transfer.deadzone = 0;
+    transfer.response_model = GameStickResponseModel::OutputLut;
+    transfer.curve.algorithm = AimResponseCurveAlgorithm::CustomLut;
+    transfer.curve.custom_count = 3;
+    transfer.curve.custom_stick = {0, .5f, 1};
+    transfer.curve.custom_response = {0, .25f, 1};
+
+    for (bool follow : {false, true}) for (bool enable_transfer : {false, true}) {
+        config.follow_response_curve = follow;
+        transfer.enabled = enable_transfer;
+        double now = 10;
+        NativeGamepadController controller(config, &now);
+        for (auto stick : {pipeline_contract::Vec2f{.20f, .12f}, {-.015f, 0}, {0, 0}, {-1, 1}}) {
+            auto physical = incident_fixture::ads_input(stick.x, stick.y);
+            physical.left_trigger = 0;
+            physical.rb = false;
+            physical.a = true;
+            const auto normal = controller.build_output(physical);
+            GamepadOutputState fallback;
+            runtime_app::ManualRelay relay([&] { return physical; },
+                [&](const GamepadOutputState& output) {
+                    fallback = output;
+                    return VirtualGamepadUpdateResult{};
+                }, 1000, config);
+            relay.start();
+            relay.stop();
+            check(fallback.right_x == normal.right_x && fallback.right_y == normal.right_y,
+                  "relay fallback must match normal Off output for the selected manual curve");
+            check(fallback.a && !fallback.rb && fallback.left_trigger == 0,
+                  "manual fallback must preserve current physical buttons");
+        }
+    }
+}
 bool motion_after_known_manual(bool legacy, bool failed=false, bool overflow=false, bool reconnect=false) {
     using namespace controller_native;
     auto cfg=incident_fixture::base_config(40,180);
@@ -70,6 +109,7 @@ bool motion_after_known_manual(bool legacy, bool failed=false, bool overflow=fal
 }
 
 void register_pulse_regression_tests(native_test::Registry& registry) {
+    registry.add_case("BaseRuntimeFreshness", "fallback_matches_manual_curve", fallback_matches_manual_curve);
     registry.add_case("BaseVisionSelection","pulse_decode_preserves_existing_weak_consumer",[] {
         check(!weak_survives(.40f),"old decode floor must reproduce loss");
         check(weak_survives(vision_native::VisionEngine::selector_decode_confidence_floor),"runtime erased a legal weak correspondence");
@@ -100,7 +140,7 @@ void register_pulse_regression_tests(native_test::Registry& registry) {
             },1000,{});
         relay.start();auto stale=relay.latest();relay.wait_next(stale.sequence);
         GamepadOutputState proposal;proposal.right_x=-.39f;proposal.left_trigger=1;
-        const auto receipt=relay.submit(proposal,stale,0,{});
+        const auto receipt=relay.submit(proposal,stale,0);
         relay.stop();const auto actual=relay.take_deliveries();
         check(!receipt.request_accepted && !receipt.output.delivered,"old input request was accepted");
         check(!actual.overflow && actual.count==writes,"actual device writes were omitted");

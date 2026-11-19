@@ -1,6 +1,7 @@
 #pragma once
 
 #include "controller_native/control_frame.h"
+#include "controller_native/manual_stick_translation.h"
 #include "controller_native/output_composer.h"
 #include "runtime_timing.h"
 
@@ -66,9 +67,10 @@ public:
         const controller_native::GamepadOutputState&)>;
 
     ManualRelay(Reader read, Writer write, int hz,
-                controller_native::GameStickTransferConfig transfer,
+                const controller_native::GamepadRuntimeConfig& config,
                 std::function<void()> close = {}, bool trace_timing = false)
-        : read_(std::move(read)), write_(std::move(write)), transfer_(transfer),
+        : read_(std::move(read)), write_(std::move(write)), config_(config),
+          manual_composer_(config.output_transfer),
           period_(std::chrono::nanoseconds(1'000'000'000ll / std::max(1, hz))),
           close_(std::move(close)), trace_timing_(trace_timing) {}
     ~ManualRelay() { stop(); }
@@ -99,13 +101,12 @@ public:
         return discontinuity_sequence_.load(std::memory_order_acquire);
     }
     Receipt submit(const controller_native::GamepadOutputState& output,
-                   const Sample& sample, double visual_deadline_seconds,
-                   controller_native::GameStickTransferConfig transfer) {
+                   const Sample& sample, double visual_deadline_seconds) {
         std::unique_lock<std::mutex> lock(mutex_);
         if (failure_) std::rethrow_exception(failure_);
         if (stop_) return {};
         const auto id = ++request_id_;
-        pending_ = Pending{output, sample.sequence, id, visual_deadline_seconds, transfer};
+        pending_ = Pending{output, sample.sequence, id, visual_deadline_seconds};
         lock.unlock();
         wake_.notify();
         lock.lock();
@@ -128,18 +129,20 @@ private:
         controller_native::GamepadOutputState output;
         std::uint64_t sample_sequence, id;
         double visual_deadline_seconds;
-        controller_native::GameStickTransferConfig transfer;
     };
     void send_manual(const Sample& sample) {
-        controller_native::OutputComposer composer(transfer_);
         const auto physical = sample.physical.connected
             ? sample.physical : controller_native::PhysicalGamepadState{};
-        const auto frame = controller_native::ControlFrame::begin(physical,
+        auto frame = controller_native::ControlFrame::begin(physical,
             pipeline_contract::ControllerTickId::from(sample.sequence),
             pipeline_contract::EventSequence::from(sample.sequence));
-        if (composer.compose(frame) != controller_native::OutputComposeStatus::Ok)
+        const auto manual = controller_native::translate_manual_stick(
+            {physical.right_x, physical.right_y}, config_);
+        frame.pre_recoil_command() = pipeline_contract::PreRecoilStickCommand::from_stick(
+            manual, frame.sample_sequence());
+        if (manual_composer_.compose(frame) != controller_native::OutputComposeStatus::Ok)
             throw std::runtime_error("manual relay input is invalid");
-        record_delivery(write_(*composer.finalized_output()), true);
+        record_delivery(write_(*manual_composer_.finalized_output()), true);
         continuity_broken_ = true;
         discontinuity_sequence_.fetch_add(1, std::memory_order_release);
     }
@@ -200,7 +203,6 @@ private:
                 now = Clock::now();
                 const double seconds = std::chrono::duration<double>(now.time_since_epoch()).count();
                 if (request) {
-                    transfer_ = request->transfer;
                     Receipt receipt;
                     if (trace_timing_) receipt.dequeued_ns = steady_time_point_ns(now);
                     receipt.continuity_broken = continuity_broken_;
@@ -266,7 +268,9 @@ private:
     }
     Reader read_;
     Writer write_;
-    controller_native::GameStickTransferConfig transfer_;
+    // Manual and output curves are restart-scoped, like the runtime's output composer.
+    const controller_native::GamepadRuntimeConfig config_;
+    controller_native::OutputComposer manual_composer_;
     Clock::duration period_;
     std::function<void()> close_;
     bool trace_timing_ = false;

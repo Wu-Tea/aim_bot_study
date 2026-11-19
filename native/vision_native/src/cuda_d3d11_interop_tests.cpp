@@ -1,4 +1,5 @@
 #include "vision_native/cuda_graphics_mapping.h"
+#include "d3d11_color_readback.h"
 
 #include <Windows.h>
 #include <d3d11.h>
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -60,7 +62,7 @@ int main() {
         check(D3D11CreateDevice(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr,
                                D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0,
                                D3D11_SDK_VERSION, &device, nullptr, &context));
-        constexpr UINT width = 256, height = 256;
+        constexpr UINT width = 253, height = 256;
         constexpr std::size_t bytes = width * height * sizeof(std::uint32_t);
         D3D11_TEXTURE2D_DESC desc{};
         desc.Width = width;
@@ -85,6 +87,7 @@ int main() {
         if (!rejected_default_stream) throw std::runtime_error("mapping accepted an unspecified consumer stream");
 
         std::vector<std::uint32_t> pixels(width * height);
+        vision_native::D3D11ColorReadback staging;
         constexpr unsigned frames = 512;
         const auto begin = std::chrono::steady_clock::now();
         for (unsigned frame = 1; frame <= frames; ++frame) {
@@ -92,6 +95,7 @@ int main() {
                 pixels[i] = 0xff000000u | ((frame * 65537u + i * 12347u) & 0x00ffffffu);
             context->UpdateSubresource(texture.Get(), 0, nullptr, pixels.data(), width * 4, 0);
             context->Flush();
+            if (!staging.queue(texture.Get())) throw std::runtime_error("cannot stage color frame");
             {
                 // The same production mapping owner used by VisionEngine.
                 vision_native::CudaGraphicsMapping mapping(gpu.resource, gpu.stream);
@@ -100,6 +104,12 @@ int main() {
                 check(cudaMemcpyAsync(gpu.host, gpu.device, bytes, cudaMemcpyDeviceToHost, gpu.stream));
                 // Exercise both explicit close and automatic scope cleanup.
                 if ((frame % 2) == 0) mapping.unmap();
+            }
+            vision_native::D3D11ColorReadback::View color;
+            if (!color.map(staging)) throw std::runtime_error("cannot map color frame");
+            for (unsigned y = 0; y < height; ++y) {
+                if (std::memcmp(color.data() + y * color.pitch(), pixels.data() + y * width, width * 4) != 0)
+                    throw std::runtime_error("staged pixels differ at frame " + std::to_string(frame));
             }
             check(cudaStreamSynchronize(gpu.stream));
             const auto* observed = static_cast<const std::uint32_t*>(gpu.host);
@@ -110,7 +120,7 @@ int main() {
             std::chrono::steady_clock::now() - begin).count();
         std::cout << "[PASS] CudaD3D11Interop frames=" << frames
                   << " pixels_per_frame=" << pixels.size()
-                  << " mismatches=0 elapsed_ms=" << ms << '\n';
+                  << " mismatches=0 elapsed_ms=" << ms << std::endl;
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "[FAIL] CudaD3D11Interop: " << error.what() << '\n';

@@ -66,6 +66,7 @@ public:
         const ColorFrameView& frame,
         const pipeline_contract::UserAimIntent& intent);
     bool wants_color_frame() const;
+    bool requires_full_color_frame() const { return cue_identity_enabled_; }
     std::optional<FrameRegion> required_color_region(const DetectionBatch& batch) const;
 
     using Rect = TargetRect;

@@ -90,10 +90,6 @@ private:
         const pipeline_contract::VisionCandidate& candidate,
         bool cue_continuation,
         bool reset_desired_point) noexcept;
-    void update_desired_point_from_manual(
-        const pipeline_contract::IntentState& intent,
-        bool firing_recently,
-        float dt_seconds) noexcept;
     const pipeline_contract::VisionCandidate* choose_candidate(
         const pipeline_contract::VisionObservationBatch& observations,
         pipeline_contract::Vec2f association_anchor) const noexcept;

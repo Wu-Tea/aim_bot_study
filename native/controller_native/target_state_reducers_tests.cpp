@@ -38,7 +38,7 @@ void test_geometry_and_desired_point_have_separate_state() {
     intent.right_purpose =
         pipeline_contract::UserAimIntentPurpose::CorrectCurrentTarget;
     intent.filtered_right = {1.0f, 0.0f};
-    desired.reduce_manual(intent, geometry.snapshot(), true, false, 0.01f);
+    desired.reduce_manual(intent, geometry.snapshot(), {50, 30}, 8.f, true, false, 0.01f);
     require(desired.snapshot().normalized.x > 0.5f,
             "manual correction did not move D");
     require(std::fabs(geometry.snapshot().source_position.x - 50.0f) < 0.001f,
@@ -56,7 +56,7 @@ void test_geometry_refresh_preserves_user_corrected_d() {
     intent.right_purpose =
         pipeline_contract::UserAimIntentPurpose::CorrectCurrentTarget;
     intent.filtered_right = {1.0f, 0.0f};
-    desired.reduce_manual(intent, geometry.snapshot(), true, false, 0.02f);
+    desired.reduce_manual(intent, geometry.snapshot(), {50, 30}, 8.f, true, false, 0.02f);
     const float corrected = desired.snapshot().normalized.x;
 
     const bool had_geometry = geometry.snapshot().available;
@@ -115,7 +115,7 @@ void test_acquisition_point_carries_geometry_and_yields_to_manual() {
     intent.activation = pipeline_contract::AssistActivation::Engaged;
     intent.right_purpose = pipeline_contract::UserAimIntentPurpose::CorrectCurrentTarget;
     intent.filtered_right = {0, -.5f};
-    desired.reduce_manual(intent, geometry.snapshot(), true, false, .01f);
+    desired.reduce_manual(intent, geometry.snapshot(), {50, 30}, 8.f, true, false, .01f);
     const float manual_y = desired.snapshot().position.y;
     desired.select_acquisition_point(geometry.snapshot(), {200, 100}, 8);
     require(manual_y > 240 && std::fabs(desired.snapshot().position.y - manual_y) < .001f,
@@ -148,7 +148,7 @@ void test_gamepad_manual_never_edits_source_point() {
                 const auto manual=release?pipeline_contract::Vec2f{}:
                     pipeline_contract::Vec2f{magnitude*std::sin(tick*.07f),-magnitude};
                 auto intent=filter.update({},manual,true,false,time,true);
-                desired.reduce_manual(intent,geometry.snapshot(),true,scenario%3!=0,dt);
+                desired.reduce_manual(intent,geometry.snapshot(),{50, 30},8.f,true,scenario%3!=0,dt);
                 const auto& d=desired.snapshot();
                 require(std::hypot(d.position.x-observed.aim_px.x,d.position.y-observed.aim_px.y)<1e-5f,
                     "gamepad input changed the source-owned AI aim point");
@@ -179,7 +179,7 @@ void test_axis_gestures_do_not_reclassify_each_other() {
         filter.update({}, vector(prior), true, false, 1, false);
         filter.update({}, vector(prior), true, false, 1.001, true);
         const auto intent = filter.update({}, vector(new_sign*(reverse?.9f:.23f)), true, false, 1.002, true);
-        desired.reduce_manual(intent, geometry.snapshot(), true, false, .001f);
+        desired.reduce_manual(intent, geometry.snapshot(), {50, 30}, 8.f, true, false, .001f);
         const auto& d = desired.snapshot();
         require(held_vertical ? d.manual_correction_x : d.manual_correction_y,
             "new axis gesture hidden by orthogonal held input");
@@ -188,6 +188,81 @@ void test_axis_gestures_do_not_reclassify_each_other() {
         require(std::fabs(held_vertical ? d.normalized.y-origin.y : d.normalized.x-origin.x)<1e-6f,
             "carried axis rewrote D");
     }
+}
+
+void test_exit_travel_depends_on_direction_per_axis() {
+    using namespace controller_native;
+    for (unsigned seed : {110301u, 517021u}) {
+        std::mt19937 random(seed);
+        for (int trial = 0; trial < 96; ++trial) {
+            const auto source = candidate();
+            TargetGeometryReducer geometry;
+            geometry.adopt(source, false);
+            DesiredPointReducer held;
+            held.adopt_geometry(geometry.snapshot(), false, true, false);
+            const float sign_x = random() % 2 ? 1.f : -1.f;
+            const float sign_y = random() % 2 ? 1.f : -1.f;
+            const pipeline_contract::Vec2f crosshair{
+                source.aim_px.x - sign_x * (10 + random() % 100),
+                source.aim_px.y - sign_y * (10 + random() % 100)};
+            const float dt = trial % 2 ? .001f : .004f;
+            pipeline_contract::IntentState intent{};
+            intent.activation = pipeline_contract::AssistActivation::Engaged;
+            intent.independent_right_axes = true;
+            intent.right_x_purpose = intent.right_y_purpose =
+                pipeline_contract::UserAimIntentPurpose::CorrectCurrentTarget;
+            intent.filtered_right = {sign_x * .7f, -sign_y * .7f};
+            intent.right_x.manual_exit_velocity = sign_x * .5f;
+            intent.right_y.manual_exit_velocity = -sign_y * .5f;
+            const int ticks = 400 + random() % 500;
+            for (int i = 0; i < ticks; ++i) {
+                held.reduce_manual(intent, geometry.snapshot(), crosshair, 8.f, true, false, dt);
+                const auto& state = held.snapshot();
+                require(!state.manual_exit_requested && state.manual_correction_x && state.manual_correction_y,
+                    "sustained correction toward the source requested a manual exit");
+            }
+            const bool reverse_y = trial % 3 == 0;
+            if (reverse_y) {
+                intent.filtered_right.y *= -1;
+                intent.right_y.manual_exit_velocity *= -1;
+            } else {
+                intent.filtered_right.x *= -1;
+                intent.right_x.manual_exit_velocity *= -1;
+            }
+            for (int i = 0; i < 500; ++i) {
+                held.reduce_manual(intent, geometry.snapshot(), crosshair, 8.f, true, false, dt);
+                const auto& state = held.snapshot();
+                if (state.manual_exit_requested) {
+                    // Reversing at one edge traverses the full region and
+                    // holds the opposite edge for the configured exit time.
+                    require(std::fabs((i + 1) * dt - (.180f / .5f + .050f)) <= 2 * dt,
+                        "corrective hold changed subsequent outward reversal timing");
+                    break;
+                }
+            }
+            require(held.snapshot().manual_exit_requested, "outward reversal did not hand over");
+        }
+    }
+}
+
+void test_arrived_target_jitter_preserves_outward_handover() {
+    using namespace controller_native;
+    DesiredPointReducer desired;
+    TargetGeometryReducer geometry;
+    auto source = candidate();
+    pipeline_contract::IntentState intent{};
+    intent.activation = pipeline_contract::AssistActivation::Engaged;
+    intent.independent_right_axes = true;
+    intent.right_x_purpose = pipeline_contract::UserAimIntentPurpose::CorrectCurrentTarget;
+    intent.filtered_right.x = intent.right_x.manual_exit_velocity = 1.f;
+    for (int tick = 0; tick < 180; ++tick) {
+        source.aim_px.x = (tick / 5) % 2 ? 50.75f : 49.25f;
+        geometry.adopt(source, false);
+        desired.adopt_geometry(geometry.snapshot(), false, tick == 0, tick != 0);
+        desired.reduce_manual(intent, geometry.snapshot(), {50, 30}, 8.f, true, false, .001f);
+        if (desired.snapshot().manual_exit_requested) return;
+    }
+    throw std::runtime_error("subpixel target jitter prevented sustained manual departure");
 }
 
 void test_axis_purpose_reaches_native_arbitration() {
@@ -260,6 +335,8 @@ void test_native_ads_correction_preserves_axis_authority() {
 #include "ads_carry_regression_tests.h"
 
 void register_target_state_reducers_tests(native_test::Registry& registry) {
+    registry.add_case("BaseBodyLock", "arrived_target_jitter_preserves_outward_handover", test_arrived_target_jitter_preserves_outward_handover);
+    registry.add_case("BaseBodyLock", "exit_travel_depends_on_direction_per_axis", test_exit_travel_depends_on_direction_per_axis);
     registry.add_case("BaseBodyLock", "ads_carry_does_not_become_correction_on_timeout", ads_carry_does_not_become_correction_on_timeout);
     registry.add_case("BaseBodyLock", "native_ads_correction_preserves_axis_authority", test_native_ads_correction_preserves_axis_authority);
     registry.add_case("BaseBodyLock", "gamepad_manual_never_edits_source_point", test_gamepad_manual_never_edits_source_point);

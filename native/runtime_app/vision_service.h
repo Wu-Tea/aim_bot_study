@@ -111,6 +111,7 @@ public:
     // Returns an empty snapshot when the consumer already has this sequence.
     // Worker failures are rethrown on the consuming runtime thread.
     VisionServiceSnapshot latest_snapshot(std::uint64_t after_sequence = 0) const;
+    std::shared_ptr<const VisionServiceSnapshot> published_after(std::uint64_t sequence) const;
     bool step_for_test(std::chrono::steady_clock::time_point now);
     std::chrono::steady_clock::time_point next_poll_due_for_test(
         std::chrono::steady_clock::time_point now) const;
