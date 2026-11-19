@@ -46,7 +46,7 @@ def main():
         expected_paths = sorted(f['path'] for f in fields if f['group'] in tuning_groups and not f['readonly']
                                 and f['path'] != 'runtime.vision.model_path')
         assert sorted(tuning_paths) == expected_paths, (tuning_paths, expected_paths)
-        open_page(page, '响应曲线');audit()
+        open_page(page, '配置曲线');audit()
         page.get_by_role('button',name='曲线库',exact=True).click()
         page.get_by_role('button',name='新建曲线',exact=True).click();audit()
         open_page(page, '手柄绑定');audit()

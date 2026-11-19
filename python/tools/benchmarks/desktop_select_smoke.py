@@ -35,7 +35,7 @@ with sync_playwright() as p:
     page.get_by_role('heading',name='行为设置',exact=True).click()
     assert not select.evaluate("e=>e.matches(':open')")
     expect(select).to_have_value('RT')
-    open_page(page, '响应曲线')
+    open_page(page, '配置曲线')
     page.get_by_label('AI 输出解算曲线',exact=True).click()
     page.screenshot(path=str(OUT/'curve-open.png'))
     page.keyboard.press('Escape')

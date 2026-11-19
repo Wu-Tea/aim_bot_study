@@ -61,6 +61,7 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
   const observe=value=>{setObserving(value);if(!value)setPlaying(false);};
   const g=geometry,w=g?.width??640,h=g?.height??512,pending=g?.key!==key;
   const radius=g?(mode==='acquire'?g.radius:g.follow_radius):150;
+  const rangeName=mode==='acquire'?'定位抓取':'跟枪抓取';
   const sample=g?.samples?.[Math.max(0,Math.min(160,Math.round((offset[0]/w+.5)*160)))];
   const stick=playing?sample?.stick:g?.stick;
   const admitted=g?.admission[mode==='acquire'?'pickup':'tracking'];
@@ -110,7 +111,7 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
     </div>
   </details>;
   const readout=()=><div className="scenario-readout">
-    <div className="preview-readout"><span>实际{mode==='acquire'?'抓取':'跟随'}半径</span><strong>{g?radius.toFixed(1):'—'} <small>px</small></strong></div>
+    <div className="preview-readout"><span>实际{rangeName}半径</span><strong>{g?radius.toFixed(1):'—'} <small>px</small></strong></div>
     <div className="preview-info"><h3 className="sr-only">线性响应示例</h3><dl>
       {['横向响应','纵向响应'].map((label,i)=><div key={label}><dt>{label}</dt><dd data-response-axis={i}>{pending||stick?.[i]===undefined?'—':(stick[i]*100).toFixed(1)+'%'}</dd></div>)}
     </dl></div>
@@ -143,8 +144,8 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
           </div>
           {plot(true)}
           <div className="observation-legend">
-            <span className={mode === 'acquire' ? 'active' : ''}>抓取范围{g && mode === 'follow' && ` · ${g.radius.toFixed(1)} px`}</span>
-            <span className={mode === 'follow' ? 'active' : ''}>跟随范围{g && mode === 'acquire' && ` · ${g.follow_radius.toFixed(1)} px`}</span>
+            <span className={mode === 'acquire' ? 'active' : ''}>定位抓取范围{g && mode === 'follow' && ` · ${g.radius.toFixed(1)} px`}</span>
+            <span className={mode === 'follow' ? 'active' : ''}>跟枪抓取范围{g && mode === 'acquire' && ` · ${g.follow_radius.toFixed(1)} px`}</span>
           </div>
           {coordinates()}
           {positions()}
@@ -181,7 +182,7 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,s
       {!observing&&details()}
     </section>:<aside className="aside scenario-preview compact-preview" {...material("card")}>
       <div>
-        <div className="preview-heading"><h2>{mode==='acquire'?'抓取范围':'跟随范围'}</h2>
+        <div className="preview-heading"><h2>{rangeName}范围</h2>
           {showModeSwitch&&<Select aria-label="预览阶段" value={mode} onChange={e=>setMode(e.target.value)}>
             <option value="acquire">首次瞄准</option><option value="follow">持续跟随</option></Select>}
           <Dialog.Trigger asChild><button className="icon-button quiet" aria-label="打开观察窗口" title="放大观察同一场景" disabled={disabled||!g}><Maximize2 size={16}/></button></Dialog.Trigger>

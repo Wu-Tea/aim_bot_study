@@ -100,7 +100,7 @@ def main():
             assert row['requests'].get('geometry',0)==8,row
             def navigate():
                 for _ in range(5):
-                    for name in ('响应曲线', '手柄绑定', '场景试算', '运行反馈', '行为设置'):
+                    for name in ('配置曲线', '手柄绑定', '场景试算', '运行反馈', '行为设置'):
                         open_page(page, name)
                         page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
             measure('navigation_25',navigate)

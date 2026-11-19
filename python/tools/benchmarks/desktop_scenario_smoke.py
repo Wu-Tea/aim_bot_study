@@ -111,7 +111,7 @@ def main():
         expect(joint).to_have_attribute('cx',original)
         dialog.screenshot(path=str(OUT/'running-detail.png'))
         dialog.get_by_label('观察阶段').select_option('follow')
-        expect(compact.locator('h2')).to_have_text('跟随范围')
+        expect(compact.locator('h2')).to_have_text('跟枪抓取范围')
         dialog.get_by_label('姿态',exact=True).select_option('run_right')
         expect(compact.locator('[data-pose-image]')).to_have_attribute('data-pose-image','run_right')
         dialog.get_by_role('button',name='播放移动',exact=True).click()

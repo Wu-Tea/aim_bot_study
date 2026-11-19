@@ -114,7 +114,7 @@ def main():
                 page.screenshot(path=str(OUT/f'page-{index}-{width}.png'))
         page.emulate_media(reduced_motion='reduce')
         assert page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
-        checks.append('Four primary pages fit at 1360×900 and the 824×600 desktop minimum')
+        checks.append('Primary pages fit at 1360×900 and the 824×600 desktop minimum')
         assert not errors,errors
         result=dict(checks=checks,cases=cases,contrast=contrast,page_errors=errors)
         (OUT/'results.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')

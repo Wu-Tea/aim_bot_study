@@ -18,12 +18,13 @@ with sync_playwright() as p:
  page.add_init_script(bridge);page.on('pageerror',lambda e:errors.append(str(e)));page.on('console',lambda m:print(m.text) if m.type=='error' else None)
  page.goto('http://127.0.0.1:8877')
  expect(page.locator('.save-state')).to_have_text('已保存')
- def curves(): open_page(page, '响应曲线')
+ def curves(): open_page(page, '配置曲线')
  def dispatch(command,payload=None):
   result=page.evaluate('([command,payload])=>window.pywebview.api.dispatch(command,payload)',[command,payload or {}])
   assert result['ok'],result
   return result['data']
  curves()
+ expect(page.get_by_role('navigation',name='主导航').get_by_role('button',name='配置曲线',exact=True)).to_have_attribute('aria-current','page')
  expect(page.get_by_role('spinbutton',name='腰射（Hipfire）',exact=True)).to_be_visible()
  expect(page.get_by_role('spinbutton',name='开镜（ADS）',exact=True)).to_be_visible()
  expect(page.locator('.curve-prior-grid input')).to_have_count(2)
@@ -207,6 +208,19 @@ with sync_playwright() as p:
  persisted=next(p for p in dispatch('bootstrap')['profiles'] if p['id']==current_id)
  assert persisted['values']['gamepad.output_transfer.deadzone']==0
  assert persisted['values']['gamepad.output_transfer.output_start']==.2
+ other=dispatch('create',{'name':'另一份曲线配置'})
+ page.reload();expect(page.locator('.save-state')).to_have_text('已保存');curves()
+ profiles=page.get_by_label('当前配置',exact=True)
+ profiles.select_option(other['id'])
+ expect(inputs.locator('option:checked')).not_to_have_text(result_name)
+ inputs.select_option('builtin:cod_dynamic_legacy.json')
+ page.get_by_role('button',name='保存配置',exact=True).click()
+ expect(page.locator('.save-state')).to_have_text('已保存')
+ profiles.select_option(current_id)
+ expect(inputs.locator('option:checked')).to_have_text(result_name)
+ profiles.select_option(other['id'])
+ expect(inputs.locator('option:checked')).to_contain_text('COD 动态')
+ profiles.select_option(current_id)
  for w,h in [(1348,928),(1024,768),(800,640)]:
   page.set_viewport_size({'width':w,'height':h})
   assert not page.evaluate('document.documentElement.scrollWidth>innerWidth')
@@ -214,6 +228,6 @@ with sync_playwright() as p:
   expect(start).to_have_count(0)
   page.screenshot(path=str(out/f'deadzones-{w}.png'),full_page=True)
  assert not errors,errors
- (out/'result.json').write_text(json.dumps({'passed':True,'checks':['library preparation and three curves','independent C and B','identity input with Dynamic AI','no runtime base selector or composition','snapshot deduplication','single global save state','saved versus actual running binding','restart pending','8000 initial response','four viewport sizes','curve library deadzone preparation, native projection and persistence','invalid endpoint ranges rejected','zero page errors']},ensure_ascii=False,indent=2),encoding='utf-8')
+ (out/'result.json').write_text(json.dumps({'passed':True,'checks':['direct navigation and separate bindings for two configurations','library preparation and three curves','independent C and B','identity input with Dynamic AI','no runtime base selector or composition','snapshot deduplication','single global save state','saved versus actual running binding','restart pending','8000 initial response','four viewport sizes','curve library deadzone preparation, native projection and persistence','invalid endpoint ranges rejected','zero page errors']},ensure_ascii=False,indent=2),encoding='utf-8')
  print('PASS curve selection UI')
  browser.close()

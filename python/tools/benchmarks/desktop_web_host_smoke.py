@@ -53,10 +53,13 @@ def main():
                     time.sleep(.05)
                 assert asset and asset.get('width',0)>0,asset
                 layouts=[]
-                for page_name in ['行为设置','曲线库','场景试算','运行反馈']:
+                for page_name in ['行为设置','配置曲线','曲线库','场景试算','运行反馈']:
                     window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent===' + json.dumps(page_name) + ').click()')
                     if page_name == '曲线库':
                         wait_for('.curve-workspace table tbody tr')
+                    if page_name == '配置曲线':
+                        wait_for('#input-curve:not(:disabled)')
+                        wait_for('#ai-curve:not(:disabled)')
                     time.sleep(.2)
                     layout=window.evaluate_js('''(() => {
                         const outer=document.querySelector('.viewport');

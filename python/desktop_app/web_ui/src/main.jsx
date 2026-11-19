@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { Dialog } from "radix-ui";
 import {
   SlidersHorizontal,
+  ChartNoAxesCombined,
   ScanLine,
   Library,
   Gamepad2,
@@ -36,14 +37,13 @@ import "./solid-glass.css";
 const CurveWorkspace = lazy(() => import("./curve-workspace").then(module => ({ default: module.CurveWorkspace })));
 const titles = {
   tuning: "行为设置",
-  curves: "响应曲线",
+  curves: "配置曲线",
   curveLibrary: "曲线库",
   profiles: "配置管理",
   devices: "手柄绑定",
   scenario: "场景试算",
   feedback: "运行反馈",
 };
-const parentPage = { curves: "tuning" };
 const modelPath = (profile) => profile?.values["runtime.vision.model_path"] || "";
 const modelName = (path) => path.split(/[\\/]/).at(-1);
 function App() {
@@ -787,15 +787,16 @@ function App() {
           <nav className="nav" aria-label="主导航">
             {[
               [Library, "curveLibrary"],
+              [ChartNoAxesCombined, "curves"],
               [SlidersHorizontal, "tuning"],
               [ScanLine, "scenario"],
               [Activity, "feedback"],
             ].map(([Icon, id]) => (
               <button
                 key={id}
-                className={(parentPage[page] ?? page) === id ? "active" : ""}
+                className={page === id ? "active" : ""}
                 disabled={!boot || !!busy}
-                aria-current={(parentPage[page] ?? page) === id ? "page" : undefined}
+                aria-current={page === id ? "page" : undefined}
                 title={titles[id]}
                 aria-label={titles[id]}
                 onClick={() => { cancelNavigation(); setReturnView(null); setPage(id); }}
@@ -1060,9 +1061,6 @@ function App() {
                               aria-pressed={tab === id} onClick={() => switchBehaviorTab(id)}>{label}</button>
                           ))}
                         </div>
-                        {tab === "control" && <button className="quiet" onClick={() => enterPage("curves")}>
-                          响应曲线与标定<ChevronRight size={16} />
-                        </button>}
                       </div>}
                       <div className={"split tuning-layout " + (page === "scenario" ? "preview-detail" :
                         tab === "target" ? "" : "without-preview")}>

@@ -61,7 +61,7 @@ def validate_relationships(document):
     from .settings import lookup
     radius=lookup(document,'gamepad.bodylock.activation_range_px',150)
     completion=configured_value(document,'gamepad.assist.arrival_radius_px')
-    if radius<completion:raise ValueError('基础跟随半径不能小于 近点收尾半径。')
+    if radius<completion:raise ValueError('跟枪抓取半径不能小于近点收尾半径。')
     for relation in CATALOG['relations']:
         left = lookup(document, relation['left'], PARAMETERS[relation['left']]['default'])
         right = lookup(document, relation['right'], PARAMETERS[relation['right']]['default'])

@@ -2,7 +2,7 @@
 
 from playwright.sync_api import expect
 
-PRIMARY_PAGES = ("曲线库", "行为设置", "场景试算", "运行反馈")
+PRIMARY_PAGES = ("曲线库", "配置曲线", "行为设置", "场景试算", "运行反馈")
 BEHAVIOR_TABS = ("画面感知", "目标规则", "控制响应", "动作联动")
 
 
@@ -19,8 +19,4 @@ def open_page(page, label):
         page.get_by_role("menuitem", name=menu_label, exact=True).click()
         return
     nav = page.get_by_role("navigation", name="主导航")
-    parent = "行为设置" if label == "响应曲线" else label
-    nav.get_by_role("button", name=parent, exact=True).click()
-    if label == "响应曲线":
-        behavior_tab(page, "控制响应")
-        page.get_by_role("button", name="响应曲线与标定", exact=True).click()
+    nav.get_by_role("button", name=label, exact=True).click()
