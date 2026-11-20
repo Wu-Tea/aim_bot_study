@@ -88,7 +88,8 @@ with sync_playwright() as p:
    page.screenshot(path=str(out/'settings-after-save.png'),full_page=True)
    layout=page.locator('.workspace-fields').evaluate('(e)=>({height:e.clientHeight,content:e.scrollHeight})')
    assert layout['content']<=layout['height'],layout
-   assert initial.bounding_box()['y']<inputs.bounding_box()['y']<page.locator('#aiPreviewCurve').bounding_box()['y']
+   chart_y=page.locator('#aiPreviewCurve').bounding_box()['y']
+   assert inputs.bounding_box()['y']<chart_y<page.locator('.curve-preview-values').bounding_box()['y']<initial.bounding_box()['y']
    expect(page.get_by_role('button',name='保存曲线设置',exact=True)).to_have_count(0)
    expect(page.get_by_role('checkbox',name='转译用户输入',exact=True)).to_have_count(0)
   page.screenshot(path=str(out/f'settings-{w}.png'),full_page=True)

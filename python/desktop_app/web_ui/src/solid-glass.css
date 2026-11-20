@@ -76,8 +76,6 @@ input[type="range"]::-webkit-slider-thumb { background: var(--sg-knob); border: 
 .inside { background: transparent; padding-inline: 12px; }
 .preview-target-label, .observation-center-label, .observation-outside { background: var(--paper); }
 .chart, .curve-side { padding: var(--sg-pane-inset); }
-.curve-settings-preview { gap: 20px; }
-.curve-preview-values { padding-top: 16px; }
 .profiletable th { border-bottom-color: var(--line); }
 .profiletable td { border-bottom-color: var(--line-muted); }
 .profile-list tbody tr:hover, .profiletable tr.selected-row { background: var(--subtle); }

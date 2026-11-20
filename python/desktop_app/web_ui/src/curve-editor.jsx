@@ -3,15 +3,15 @@ import React, { useState, useRef } from "react";
 import { displayPoints, curvePath, curveWindow } from "./curve-preview";
 import { fmt, copy } from "./bridge";
 import { FieldHelp } from './field-help';
-import { material } from "./materials";
 export function CurveEditor({
   draft,
   onCurve,
   pointEdit,
   onPointEdit,
+  selected,
+  setSelected,
 }) {
   const points = draft.curve.definition.points,
-    [selected, setSelected] = useState(pointEdit?.index ?? 1),
     [pointError, setPointError] = useState("");
   const [start,end] = curveWindow(draft.curve.definition, 'deadzone');
   const [lower,upper] = curveWindow(draft.curve.definition, 'compensation');
@@ -92,9 +92,8 @@ export function CurveEditor({
   };
   const path = curvePath(displayPoints(draft.curve.definition));
   return (
-    <div className="curve-layout">
-      <div>
-        <div className="chart" {...material("card")}>
+    <>
+        <div className="chart">
           <div className="chart-title">
             <span>归一化幅度 %</span>
             <span>拖动控制点，端点固定</span>
@@ -118,6 +117,7 @@ export function CurveEditor({
             ))}
             <path
               id="curvePath"
+              data-curve-line=""
               d={path}
               fill="none"
               stroke="var(--accent)"
@@ -156,8 +156,7 @@ export function CurveEditor({
 
         </div>
 
-      </div>
-      <aside className="curve-side" {...material("card")}>
+      <aside className="curve-side">
 
         <div className="sectionhead">
           <h2>编辑点位</h2>
@@ -246,6 +245,6 @@ export function CurveEditor({
           </button>
         </div>}
       </aside>
-    </div>
+    </>
   );
 }
