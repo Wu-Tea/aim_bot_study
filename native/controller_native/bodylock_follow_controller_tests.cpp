@@ -262,6 +262,100 @@ void test_center_crossing_incident(const native_test::TestContext& context) {
 }
 
 
+// Simulated camera position is ground truth here. Never infer traveled pixels from a live stick value.
+void stationary_approach_directions(const native_test::TestContext& context) {
+    using pipeline_contract::Vec2f;
+    using namespace controller_native;
+    std::ofstream report(context.artifact_path("stationary-approach.csv"));
+    require_true(report.good(), "cannot open stationary approach report");
+    report << "target_x,target_y,first_inside_ms,shortest_to_circle_px,path_to_circle_px,"
+              "backward_projection_px,end_mean_error_px,end_reversals_x,end_reversals_y\n";
+    constexpr float radius = 2.f;
+    for (const Vec2f target : {Vec2f{30,0}, {-30,0}, {0,30}, {0,-30},
+                               {18,24}, {-18,-24}, {-18,24}, {18,-24}}) {
+        BodylockFollowControllerConfig config;
+        config.range_position_response = true;
+        config.response_time_x_seconds = config.response_time_y_seconds = .180f;
+        config.max_force_x = config.max_force_y = .30f;
+        config.minimum_position_stick = .20f;
+        BodylockFollowController controller(config);
+        AimDynamicsShaper shaper;
+        auto plan = active_plan(target.x, target.y);
+        plan.response_scale = 938;
+        plan.position_arrival_radius_px = radius;
+        plan.bodylock_target_motion_valid = true;
+        struct Capture { int tick; Vec2f error; };
+        std::deque<Capture> pending;
+        std::vector<Vec2f> outputs(4000);
+        Vec2f error = target, last_nonzero{};
+        int next_capture = 0, capture_tick = -1, first_inside = -1;
+        int reversals_x = 0, reversals_y = 0;
+        double path = 0, backward = 0, end_error = 0;
+        for (int tick = 0; tick < 4000; ++tick) {
+            if (tick >= 24) {
+                const auto stick = outputs[tick-24];
+                const Vec2f step{stick.x * .938f, -stick.y * .938f};
+                if (first_inside < 0) {
+                    const float distance = std::hypot(error.x, error.y);
+                    const float along = (step.x * error.x + step.y * error.y) / distance;
+                    backward += std::max(0.f, -along);
+                    path += std::hypot(step.x, step.y);
+                }
+                error.x -= step.x;
+                error.y -= step.y;
+                if (first_inside < 0 && std::hypot(error.x, error.y) <= radius) first_inside = tick;
+            }
+            if (tick * 90 >= next_capture * 1000) {
+                pending.push_back({tick, error});
+                ++next_capture;
+            }
+            while (!pending.empty() && pending.front().tick + 17 <= tick) {
+                capture_tick = pending.front().tick;
+                plan.error_px = pending.front().error;
+                pending.pop_front();
+            }
+            if (capture_tick < 0) continue;
+            plan.source_capture_age_ms = static_cast<float>(tick-capture_tick);
+            const auto value = shaper.shape(controller.compute(plan), plan, .001f);
+            const auto quantize = [](float v) {
+                const float scale = v >= 0 ? 127.f : 128.f;
+                return std::round(v * scale) / scale;
+            };
+            outputs[tick] = {quantize(value.x), quantize(value.y)};
+            const auto output = outputs[tick];
+            require_true(std::abs(output.x) <= .305f && std::abs(output.y) <= .305f &&
+                         std::hypot(output.x, output.y) <= .306f,
+                "delayed loop must respect the quantized output envelope");
+            if (tick >= 3000) {
+                end_error += std::hypot(error.x, error.y);
+                if (output.x != 0) {
+                    reversals_x += output.x * last_nonzero.x < 0;
+                    last_nonzero.x = output.x;
+                }
+                if (output.y != 0) {
+                    reversals_y += output.y * last_nonzero.y < 0;
+                    last_nonzero.y = output.y;
+                }
+            }
+        }
+        const float shortest = std::hypot(target.x, target.y) - radius;
+        report << target.x << ',' << target.y << ',' << first_inside << ',' << shortest << ','
+               << path << ',' << backward << ',' << end_error / 1000 << ','
+               << reversals_x << ',' << reversals_y << '\n';
+        // Reference dev reaches the circle at 205 ms. Allow one 90 Hz capture interval.
+        require_true(first_inside >= 0 && first_inside <= 217,
+            "stationary acquisition missed the reference time plus one capture interval");
+        // Allow the last full simulation step to land inside the circle. One output code
+        // for one tick is the tolerance for cumulative backward travel before arrival.
+        require_true(backward <= .938 / 127,
+            "stationary acquisition moved away before first arrival");
+        require_true(path <= shortest + .306 * .938,
+            "stationary acquisition took a detour before first arrival");
+        require_true(end_error / 1000 < radius && reversals_x <= 2 && reversals_y <= 2,
+            "a stationary noiseless target must settle instead of sustained delay-induced oscillation");
+    }
+}
+
 }  // namespace
 
 void register_bodylock_follow_controller_tests(native_test::Registry& registry) {
@@ -383,55 +477,7 @@ void register_bodylock_follow_controller_tests(native_test::Registry& registry) 
                 "unconfirmed motion must not reverse the delay-limited position correction");
         }
     });
-    registry.add_case("BaseBodyLock", "delayed_stationary_target_converges_without_limit_cycle", [] {
-        using namespace controller_native;
-        BodylockFollowControllerConfig config;
-        config.range_position_response = true;
-        config.response_time_x_seconds = config.response_time_y_seconds = .180f;
-        config.max_force_x = config.max_force_y = .30f;
-        config.minimum_position_stick = .20f;
-        BodylockFollowController controller(config);
-        AimDynamicsShaper shaper;
-        auto plan = active_plan(30, 0);
-        plan.response_scale = 938;
-        plan.position_arrival_radius_px = 2;
-        plan.bodylock_target_motion_valid = true;
-        struct Capture { int tick; float error; };
-        std::deque<Capture> pending;
-        std::vector<float> outputs(4000);
-        float camera = 0, last_nonzero = 0;
-        int next_capture = 0, capture_tick = -1, reversals = 0;
-        double error_sum = 0;
-        for (int tick = 0; tick < 4000; ++tick) {
-            if (tick > 23) camera += outputs[tick-24] * 938.f * .001f;
-            if (tick * 90 >= next_capture * 1000) {
-                pending.push_back({tick, 30-camera});
-                ++next_capture;
-            }
-            while (!pending.empty() && pending.front().tick + 17 <= tick) {
-                capture_tick = pending.front().tick;
-                plan.error_px = {pending.front().error, 0};
-                pending.pop_front();
-            }
-            if (capture_tick < 0) continue;
-            plan.source_capture_age_ms = static_cast<float>(tick-capture_tick);
-            const auto request = controller.compute(plan);
-            const auto value = shaper.shape(request, plan, .001f);
-            const float quantizer = value.x >= 0 ? 127.f : 128.f;
-            outputs[tick] = std::round(value.x * quantizer) / quantizer;
-            require_true(std::isfinite(outputs[tick]) && std::abs(outputs[tick]) <= .305f,
-                "delayed loop must respect the quantized output envelope");
-            if (tick >= 3000) {
-                error_sum += std::abs(30-camera);
-                if (outputs[tick] != 0) {
-                    reversals += last_nonzero * outputs[tick] < 0;
-                    last_nonzero = outputs[tick];
-                }
-            }
-        }
-        require_true(error_sum / 1000 < 2 && reversals <= 2,
-            "a stationary noiseless target must settle instead of sustained delay-induced oscillation");
-    });
+    registry.add_context_case("BaseBodyLock", "delayed_stationary_target_converges_without_limit_cycle", stationary_approach_directions);
     registry.add_case("BaseBodyLock","continuous_point_braking_without_floor_override", [] {
         using namespace controller_native;
         for (float radius : {2.f,12.f}) {

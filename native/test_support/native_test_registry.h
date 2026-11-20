@@ -43,6 +43,7 @@ struct TestCase {
     std::string suite;
     std::string name;
     TestBody body;
+    const char* source;
 };
 
 class Registry {
@@ -50,17 +51,19 @@ public:
     void add_case(
         std::string suite,
         std::string name,
-        std::function<void()> body) {
+        std::function<void()> body,
+        const char* source = __builtin_FILE()) {
         add_context_case(
             std::move(suite),
             std::move(name),
-            [body = std::move(body)](const TestContext&) { body(); });
+            [body = std::move(body)](const TestContext&) { body(); }, source);
     }
 
     void add_context_case(
         std::string suite,
         std::string name,
-        TestBody body) {
+        TestBody body,
+        const char* source = __builtin_FILE()) {
         if (suite.empty() || name.empty() || !body) {
             throw std::invalid_argument(
                 "native test registration requires suite, case, and body");
@@ -75,7 +78,7 @@ public:
             throw std::invalid_argument(
                 "duplicate native test case: " + suite + "." + name);
         }
-        cases_.push_back({std::move(suite), std::move(name), std::move(body)});
+        cases_.push_back({std::move(suite), std::move(name), std::move(body), source});
     }
 
     const std::vector<TestCase>& cases() const noexcept { return cases_; }
@@ -89,6 +92,7 @@ struct RunOptions {
     std::optional<std::string> case_name;
     std::filesystem::path artifact_directory = "native-test-artifacts";
     bool list_only = false;
+    bool list_sources = false;
 };
 
 inline RunOptions parse_options(int argc, char** argv) {
@@ -110,10 +114,13 @@ inline RunOptions parse_options(int argc, char** argv) {
             options.artifact_directory = read_value("--artifacts");
         } else if (argument == "--list") {
             options.list_only = true;
+        } else if (argument == "--list-sources") {
+            options.list_only = true;
+            options.list_sources = true;
         } else if (argument == "--help") {
             std::cout
                 << "options: [--suite <exact>] [--case <exact or suite.case>] "
-                   "[--artifacts <directory>] [--list]\n";
+                   "[--artifacts <directory>] [--list | --list-sources]\n";
             options.list_only = true;
         } else {
             throw std::invalid_argument(
@@ -146,6 +153,7 @@ inline int run(
 
         if (options.list_only) {
             for (const auto* test : selected_cases) {
+                if (options.list_sources) std::cout << test->source << '\t';
                 std::cout << test->suite << "." << test->name << '\n';
             }
             return 0;

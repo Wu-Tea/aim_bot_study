@@ -35,16 +35,17 @@ void test_step_and_reversal_are_bounded() {
 }
 
 void test_reversal_discharges_before_opposite_rise() {
-    controller_native::AimDynamicsShaper shaper;
-    const auto plan = active_plan();
-    pipeline_contract::Vec2f output{};
-    for (int index = 0; index < 8; ++index) {
-        output = shaper.shape({1.0f, 0.0f}, plan, 0.001f);
+    struct Scenario { int warmup_ticks; float amount; float dt; const char* failure; };
+    for (const Scenario sample : {Scenario{8, 1.0f, .001f, "reversal at 1 ms"},
+                                  Scenario{12, .60f, .01f, "reversal at 10 ms"}}) {
+        controller_native::AimDynamicsShaper shaper;
+        const auto plan = active_plan();
+        for (int i = 0; i < sample.warmup_ticks; ++i)
+            shaper.shape({sample.amount, 0}, plan, sample.dt);
+        const float before = shaper.current().x;
+        const float after = shaper.shape({-sample.amount, 0}, plan, sample.dt).x;
+        require_true(before > 0 && after >= 0 && after < before && after < sample.amount, sample.failure);
     }
-    const float before = output.x;
-    output = shaper.shape({-1.0f, 0.0f}, plan, 0.001f);
-    require_true(before > 0.0f && output.x >= 0.0f && output.x < before,
-                 "a reversal must discharge stale AI work without crossing zero");
 }
 
 void test_plan_loss_decays_stale_force_without_reversal() {
@@ -108,45 +109,20 @@ void test_shaper_never_amplifies_work_after_controller_reduces_request() {
                  "a reduced request must produce monotonic bounded discharge");
 }
 
-void test_shaper_reversal_must_discharge_old_direction_first() {
-    controller_native::AimDynamicsShaper shaper;
-    const auto plan = active_plan();
-    for (int i = 0; i < 12; ++i) {
-        (void)shaper.shape({0.60f, 0.0f}, plan, 0.01f);
+void test_ads_to_bodylock_axis_handoff() {
+    for (const float previous : {1.34f, -1.34f}) {
+        controller_native::AimDynamicsShaper shaper;
+        auto plan = active_plan();
+        plan.target_id = previous > 0 ? 42 : 43;
+        plan.mode = pipeline_contract::ControlMode::AdsAcquire;
+        for (int i = 0; i < 24; ++i) shaper.shape({previous, 0}, plan, .01f);
+        plan.mode = pipeline_contract::ControlMode::BodyLockFollow;
+        const float output = shaper.shape({.50f, 0}, plan, .01f).x;
+        if (previous > 0)
+            require_true(output <= .581f, "handoff carried stale same-direction ADS force");
+        else
+            require_true(output >= -.081f, "handoff carried stale opposite-direction ADS force");
     }
-    const auto discharge = shaper.shape({-0.60f, 0.0f}, plan, 0.01f);
-    require_true(discharge.x >= 0.0f && discharge.x < 0.60f,
-                 "a requested reversal must discharge before driving the opposite direction");
-}
-
-void test_ads_to_bodylock_same_direction_does_not_carry_ads_force() {
-    controller_native::AimDynamicsShaper shaper;
-    auto ads = active_plan();
-    ads.target_id = 42;
-    ads.mode = pipeline_contract::ControlMode::AdsAcquire;
-    for (int index = 0; index < 24; ++index) {
-        (void)shaper.shape({1.34f, 0.0f}, ads, 0.01f);
-    }
-    auto bodylock = ads;
-    bodylock.mode = pipeline_contract::ControlMode::BodyLockFollow;
-    const auto output = shaper.shape({0.50f, 0.0f}, bodylock, 0.01f);
-    require_true(output.x <= 0.581f,
-                 "BodyLock handoff carried stale same-direction ADS force");
-}
-
-void test_ads_to_bodylock_opposite_direction_does_not_carry_ads_force() {
-    controller_native::AimDynamicsShaper shaper;
-    auto ads = active_plan();
-    ads.target_id = 43;
-    ads.mode = pipeline_contract::ControlMode::AdsAcquire;
-    for (int index = 0; index < 24; ++index) {
-        (void)shaper.shape({-1.34f, 0.0f}, ads, 0.01f);
-    }
-    auto bodylock = ads;
-    bodylock.mode = pipeline_contract::ControlMode::BodyLockFollow;
-    const auto output = shaper.shape({0.50f, 0.0f}, bodylock, 0.01f);
-    require_true(output.x >= -0.081f,
-                 "BodyLock handoff carried stale opposite-direction ADS force");
 }
 
 void test_ads_to_bodylock_vector_handoff_respects_both_components() {
@@ -369,9 +345,7 @@ void register_aim_dynamics_shaper_tests(native_test::Registry& registry) {
     registry.add_case("BaseBodyLock", "cue_never_ramps_without_observation", test_cue_continuation_never_ramps_without_observation);
     registry.add_case("BaseBodyLock", "cue_cannot_start_unobserved_axis", test_cue_continuation_cannot_start_unobserved_axis);
     registry.add_case("BaseBodyLock", "shaper_never_amplifies_reduced_request", test_shaper_never_amplifies_work_after_controller_reduces_request);
-    registry.add_case("BaseBodyLock", "shaper_reversal_discharges_old_direction", test_shaper_reversal_must_discharge_old_direction_first);
-    registry.add_case("BaseBodyLock", "ads_bodylock_same_direction_has_no_carry", test_ads_to_bodylock_same_direction_does_not_carry_ads_force);
-    registry.add_case("BaseBodyLock", "ads_bodylock_opposite_has_no_carry", test_ads_to_bodylock_opposite_direction_does_not_carry_ads_force);
+    registry.add_case("BaseBodyLock", "ads_bodylock_axis_handoff", test_ads_to_bodylock_axis_handoff);
     registry.add_case("BaseBodyLock", "ads_bodylock_vector_handoff_respects_components", test_ads_to_bodylock_vector_handoff_respects_both_components);
     registry.add_case("BaseBodyLock", "target_change_does_not_smooth_old_force", test_target_change_does_not_smooth_old_target_force_into_new_target);
     registry.add_case("BaseBodyLock", "initial_acquisition_uses_normal_slew", test_initial_target_acquisition_uses_normal_slew);
