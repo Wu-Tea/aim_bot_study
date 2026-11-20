@@ -5,7 +5,7 @@ import { TargetSilhouette } from "./target-silhouette";
 export function RangePlot({ geometry: g, offset, setOffset, mode, width, height, disabled, observation = false, center=[0,0], detail=false, points, setPoints }) {
   const pattern = useId();
   const drag = useRef(null);
-  const interactive = observation && !disabled && !!g;
+  const interactive = !disabled && !!g;
   const localPoint = (event) => {
     const svg = event.currentTarget;
     const point = svg.createSVGPoint();
@@ -18,6 +18,7 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
     Math.max(-g.height / 2, Math.min(g.height / 2, y)),
   ]);
   const end = (event) => {
+    if (drag.current?.pointerId !== event.pointerId) return;
     drag.current = null;
     delete event.currentTarget.dataset.dragging;
   };
@@ -31,7 +32,7 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
       <svg
         viewBox={`${center[0]-width / 2} ${center[1]-height / 2} ${width} ${height}`}
         role={interactive ? "group" : "img"}
-        aria-label={interactive ? "准星与目标范围，可拖动空白处移动目标，方向键微调" : "准星、目标与抓取范围示意"}
+        aria-label={interactive ? "抓取范围，可拖动人物或用方向键微调" : "准星、目标与抓取范围示意"}
         tabIndex={interactive ? 0 : undefined}
         onPointerDown={(event) => {
           if (!interactive || event.button !== 0 || drag.current) return;

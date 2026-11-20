@@ -71,8 +71,37 @@ def main():
         count=calls.count('geometry')
         radii={stage:svg.locator(f'[data-range="{stage}"]').get_attribute('r') for stage in ['acquire','follow']}
         opener=page.get_by_role('button',name='打开观察窗口',exact=True)
+        # Observe the real portal animation, including reversal before entry completes.
+        page.evaluate("""() => {
+          const animate = Element.prototype.animate;
+          Element.prototype.animate = function(...args) {
+            const animation = animate.apply(this, args);
+            if (this.matches('.scenario-window')) window.sceneZoom = animation;
+            return animation;
+          };
+        }""")
+        source=svg.bounding_box()
         opener.click()
         dialog=page.get_by_role('dialog',name='范围观察')
+        page.evaluate("sceneZoom.pause(); sceneZoom.currentTime=0")
+        first=dialog.bounding_box()
+        for axis,extent in [('x','width'),('y','height')]:
+            assert abs(first[axis]+first[extent]/2-source[axis]-source[extent]/2)<2,(first,source)
+        page.evaluate("sceneZoom.currentTime=90")
+        page.keyboard.press('Escape')
+        expect(dialog).to_have_count(0)
+        assert page.evaluate('sceneZoom.playbackRate')<0
+        expect(opener).to_be_focused()
+        page.emulate_media(reduced_motion='reduce')
+        page.evaluate('window.sceneZoom=null')
+        opener.click()
+        expect(dialog).to_be_visible()
+        assert page.evaluate('window.sceneZoom===null')
+        page.keyboard.press('Escape')
+        expect(opener).to_be_focused()
+        page.emulate_media(reduced_motion='no-preference')
+        checks.append('Zoom starts at the scene, reverses mid-entry on Escape, and respects reduced motion')
+        opener.click()
         expect(dialog).to_be_visible()
         observation=dialog.locator('.observation-surface > svg')
         expect(observation).to_have_attribute('viewBox','-320 -256 640 512')

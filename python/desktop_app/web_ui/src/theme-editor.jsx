@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Dialog } from "radix-ui";
+import { Popover } from "radix-ui";
 import { Palette, Shuffle, X } from "lucide-react";
 import { Field, isFieldValid } from "./fields";
 import { IconButton, Select } from "./controls";
@@ -18,22 +18,29 @@ const isValid = (options) => fields.every((field) => isFieldValid(field, options
 
 export function ThemeEditor({ appearance, saving, onSave }) {
   const [open, setOpen] = useState(false);
+  const [editSession, setEditSession] = useState(0);
   const changeOpen = (next) => {
     if (saving) return;
-    if (!next) publishMaterialTheme(appearance.theme, appearance.custom_theme);
+    if (next) setEditSession(session => session + 1);
+    else publishMaterialTheme(appearance.theme, appearance.custom_theme);
     setOpen(next);
   };
 
   return (
-    <Dialog.Root modal={false} open={open} onOpenChange={changeOpen}>
-      <Dialog.Trigger asChild>
+    <Popover.Root open={open} onOpenChange={changeOpen}>
+      <Popover.Trigger asChild>
         <IconButton className="theme-trigger" label="主题" disabled={saving}>
           <Palette aria-hidden size={16} /><span>主题</span>
         </IconButton>
-      </Dialog.Trigger>
-      {open && <ThemeEditorPanel appearance={appearance} saving={saving} onSave={onSave}
-        onCancel={() => changeOpen(false)} onSaved={() => setOpen(false)} />}
-    </Dialog.Root>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content {...frostedMaterial()} className="dialog-content theme-editor" aria-label="主题设置"
+          side="right" align="end" sideOffset={10} collisionPadding={12}>
+          <ThemeEditorPanel key={editSession} appearance={appearance} saving={saving} onSave={onSave}
+            onCancel={() => changeOpen(false)} onSaved={() => setOpen(false)} />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
@@ -73,9 +80,8 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
   };
 
   return (
-    <Dialog.Portal>
-      <Dialog.Content {...frostedMaterial()} className="dialog-content theme-editor" aria-describedby={undefined}>
-        <Dialog.Title>主题设置</Dialog.Title>
+    <>
+        <h2>主题设置</h2>
         <IconButton className="dialog-close icon-button" label="关闭主题设置" onClick={onCancel} disabled={saving}>
           <X size={18} />
         </IconButton>
@@ -113,7 +119,6 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
             <button type="submit" className="primary" disabled={saving || !valid}><span>保存主题</span></button>
           </div>
         </form>
-      </Dialog.Content>
-    </Dialog.Portal>
+    </>
   );
 }

@@ -94,6 +94,14 @@ with sync_playwright() as p:
         save.click()
         expect(editor).to_have_count(0)
     open_theme_editor()
+    expect(page.locator('.sidebar .theme-trigger')).to_be_visible()
+    for width,height in [(1348,928),(824,600)]:
+        page.set_viewport_size({'width':width,'height':height})
+        page.wait_for_function("""()=>{const t=document.querySelector('.theme-trigger').getBoundingClientRect(),
+            r=document.querySelector('.theme-editor').getBoundingClientRect();
+            return t.top>innerHeight/2 && Math.abs(r.left-t.right-10)<2 && Math.abs(r.bottom-t.bottom)<2
+                && r.right<=innerWidth && r.top>=0;}""")
+    page.set_viewport_size({'width':1348,'height':928})
     expect(preset).to_have_value('frosted')
     page.screenshot(path=str(OUT/'themes-open.png'))
     preset.select_option('mottled')

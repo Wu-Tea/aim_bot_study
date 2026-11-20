@@ -17,6 +17,7 @@ import {
   LoaderCircle,
   ArrowLeft,
   RefreshCw,
+  Search,
   ChevronRight,
   Box,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import { Field, isFieldValid } from "./fields";
 import { BehaviorFields, behaviorSectionFor, behaviorTabs } from "./behavior-fields";
 import { FieldHelp } from './field-help';
 import { Preview } from "./preview";
+import { expandScene } from "./scene-motion";
 import { Feedback, RuntimeStrip } from "./feedback";
 import { WindowControls } from "./window-controls";
 import { copy, eq, rpc, phases } from "./bridge";
@@ -44,6 +46,10 @@ const titles = {
 };
 const modelPath = (profile) => profile?.values["runtime.vision.model_path"] || "";
 const modelName = (path) => path.split(/[\\/]/).at(-1);
+function dialogOrigin(event) {
+  const rect = event?.target?.closest('button, [role="menuitem"]')?.getBoundingClientRect();
+  if (rect) return `calc(50% + ${rect.left + rect.width/2}px - 50vw) calc(50% + ${rect.top + rect.height/2}px - 50vh)`;
+}
 function App() {
   const [boot, setBoot] = useState(null),
     [drafts, setDrafts] = useState({}),
@@ -55,10 +61,19 @@ function App() {
   const [appearance, setAppearance] = useState({ theme: DEFAULT_THEME, custom_theme: null });
   const [themeSaving, setThemeSaving] = useState(false);
   const [catalogState, setCatalogState] = useState(null);
+  const [profileQuery, setProfileQuery] = useState(null);
+  const searchTrigger = useRef(null);
+  const searchInput = useRef(null);
+  const searchOpen = profileQuery !== null;
+  useLayoutEffect(() => {
+    if (page === "profiles" && searchOpen) searchInput.current?.focus();
+    if (page !== "profiles" && searchOpen) setProfileQuery(null);
+  }, [page, searchOpen]);
   const [returnView, setReturnView] = useState(null);
   const returnScroll = useRef(null);
   const workspace = useRef(null);
   const tuningLayout = useRef(null);
+  const sceneSource = useRef(null);
   const lastView = useRef({ page, tab });
   const selectionInitialized = useRef(false);
   const [curveDraftPending, setCurveDraftPending] = useState(false);
@@ -78,6 +93,8 @@ function App() {
     viewport = useRef(null);
   const draft = drafts[selected];
   const selectedModel = modelPath(draft);
+  const profileMatches = page === "profiles" ? Object.values(drafts).filter(profile =>
+    profile.name.toLocaleLowerCase().includes((profileQuery || "").trim().toLocaleLowerCase())) : [];
   const captureNote = status.capture?.message === '已关闭' ? '' : status.capture?.message;
   const requestModalClose = () => {
     if (busy) return;
@@ -97,13 +114,19 @@ function App() {
     if (behaviorSection) setTab(behaviorSection);
     if (fieldId) setFocusField({ id: fieldId });
   }, [page, tab]);
-  const openScenario = useCallback(() => enterPage("scenario"), [enterPage]);
+  const openScenario = useCallback(() => {
+    sceneSource.current = workspace.current?.querySelector(".preview-surface")?.getBoundingClientRect();
+    enterPage("scenario");
+  }, [enterPage]);
   const switchPage = (id) => {
     setReturnView(null);
     setPage(id);
   };
   const goBack = () => {
     if (!returnView) return;
+    if (page === "scenario" && returnView.page === "tuning" && returnView.tab === "target") {
+      sceneSource.current = workspace.current?.querySelector(".observation-surface")?.getBoundingClientRect();
+    }
     returnScroll.current = returnView.scroll;
     setPage(returnView.page);
     if (returnView.page === "tuning") setTab(returnView.tab);
@@ -320,6 +343,12 @@ function App() {
     returnScroll.current = null;
     const previous = lastView.current;
     lastView.current = { page, tab };
+    if (sceneSource.current) {
+      const surface = workspace.current?.querySelector(page === "scenario" ? ".observation-surface" : ".preview-surface");
+      const animation = expandScene(surface, sceneSource.current);
+      sceneSource.current = null;
+      return () => animation?.cancel();
+    }
     const content = previous.page !== page ? workspace.current
       : page === "tuning" && previous.tab !== tab ? tuningLayout.current : null;
     if (!content?.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -581,10 +610,11 @@ function App() {
     } else submitModal();
   };
   const groups = useMemo(() => boot ? Object.groupBy(boot.fields, (f) => f.group) : {}, [boot]);
-  const namedModal = (kind, title, profile = draft) =>
+  const namedModal = (kind, title, profile = draft, origin) =>
     setModal({
       kind,
       title,
+      origin,
       profileId: profile?.id,
       name:
         kind === "rename"
@@ -598,8 +628,8 @@ function App() {
       setModal({ kind: "logs", title: "运行日志", ...(await rpc("logs")) }),
     );
   const profileActions = (profile) => [
-    { label: "重命名…", action: () => namedModal("rename", "重命名配置", profile) },
-    { label: "复制配置…", action: () => namedModal("copy", "复制配置", profile) },
+    { label: "重命名…", action: event => namedModal("rename", "重命名配置", profile, dialogOrigin(event)) },
+    { label: "复制配置…", action: event => namedModal("copy", "复制配置", profile, dialogOrigin(event)) },
     {
       label: "导出配置…",
       action: () => safely("正在导出配置…", async () => {
@@ -612,8 +642,9 @@ function App() {
       label: "删除配置…",
       danger: true,
       disabled: active?.profile_id === profile.id,
-      action: () => setModal({
+      action: event => setModal({
         kind: "delete",
+        origin: dialogOrigin(event),
         title: `删除「${profile.name}」？`,
         profileId: profile.id,
         description: "已保存的配置会移入备份。未保存的修改会丢失。",
@@ -633,31 +664,36 @@ function App() {
         }] : []),
         {
           label: "编辑完整配置…",
-          action: () =>
-            safely("正在生成配置草稿…", async () => {
+          action: event => {
+            const origin = dialogOrigin(event);
+            return safely("正在生成配置草稿…", async () => {
               const text = await rpc("raw", proposal());
               setModal({
                 kind: "raw",
+                origin,
                 title: "完整配置（当前草稿）",
                 text, initialText: text,
               });
-            }),
+            });
+          },
         },
         null,
         {
           label: "重新载入已保存内容…",
-          action: () =>
+          action: event =>
             setModal({
               kind: "reload",
+              origin: dialogOrigin(event),
               title: "重新载入配置",
               description: "会丢弃此配置的未保存草稿，并读取磁盘上的最新版本。",
             }),
         },
         {
           label: "恢复初始参数…",
-          action: () =>
+          action: event =>
             setModal({
               kind: "reset",
+              origin: dialogOrigin(event),
               title: "恢复初始参数",
               description:
                 "将创建或导入时的参数和曲线载入草稿。保存后才影响配置文件。",
@@ -844,6 +880,9 @@ function App() {
               </button>
             ))}
           </nav>
+          {boot && <div className="nav sidebar-tools">
+            <ThemeEditor appearance={appearance} saving={themeSaving} onSave={saveTheme} />
+          </div>}
         </aside>
         <div className="shell">
           <header className="topbar">
@@ -877,10 +916,7 @@ function App() {
                   <Save size={16} /><span>保存配置</span>
                 </button>
               )}
-              {boot && <>
-                <Menu label="更多设置" disabled={!!busy} items={menuItems} />
-                <ThemeEditor appearance={appearance} saving={themeSaving} onSave={saveTheme} />
-              </>}
+              {boot && <Menu label="更多设置" disabled={!!busy} items={menuItems} />}
             </div>
             <div className="top-actions">
               {draft && !selectedModel && !showingModel && <button className="quiet" disabled={!!busy} title="设置识别模型"
@@ -942,13 +978,32 @@ function App() {
                     </div>
                     {page === "profiles" && (
                       <div className="heading-actions">
+                        <div className="profile-search">
+                          <div id="profile-filter" className="profile-search-slot" inert={!searchOpen} aria-hidden={!searchOpen}>
+                          <input ref={searchInput} type="search" className="text-field"
+                            aria-label="按配置名称搜索" placeholder="搜索配置" value={profileQuery ?? ""}
+                            onChange={event => setProfileQuery(event.target.value)}
+                            onKeyDown={event => {
+                              if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+                                event.preventDefault();
+                                setProfileQuery(null);
+                                searchTrigger.current?.focus();
+                              }
+                            }} />
+                          </div>
+                          <button ref={searchTrigger} className="icon-button quiet" aria-expanded={searchOpen} aria-controls="profile-filter"
+                            title={profileQuery === null ? "搜索配置" : "收起搜索"} aria-label={profileQuery === null ? "搜索配置" : "收起搜索"}
+                            onClick={() => setProfileQuery(profileQuery === null ? "" : null)}>
+                            {profileQuery === null ? <Search size={16}/> : <X size={16}/>}
+                          </button>
+                        </div>
                         <button className="quiet" onClick={chooseImport} disabled={!!busy}>
                           <FolderOpen size={16} />导入配置
                         </button>
                         <button
                           className="primary"
                           disabled={!!busy}
-                          onClick={() => namedModal("create", "新建配置")}
+                          onClick={event => namedModal("create", "新建配置", draft, dialogOrigin(event))}
                         >
                           <Plus size={16} />
                           新建配置
@@ -966,7 +1021,7 @@ function App() {
                   >
                     {page === "profiles" ? (
                       <>
-                        {Object.keys(drafts).length ? <div className="tablewrap" {...material("card")}>
+                        {profileMatches.length ? <div className="tablewrap" {...material("card")}>
                           <table className="profiletable profile-list">
                             <thead>
                               <tr>
@@ -977,7 +1032,7 @@ function App() {
                               </tr>
                             </thead>
                             <tbody>
-                              {Object.values(drafts).map((p) => (
+                              {profileMatches.map((p) => (
                                 <tr key={p.id}>
                                   <td>{p.name}</td>
                                   <td title={modelPath(p) || undefined}>{modelName(modelPath(p)) || '未绑定'}</td>
@@ -991,7 +1046,7 @@ function App() {
                               ))}
                             </tbody>
                           </table>
-                        </div> : <p className="empty">暂无配置</p>}
+                        </div> : <p className="empty">{Object.keys(drafts).length ? "没有匹配的配置" : "暂无配置"}</p>}
                       </>
                     ) : page === "feedback" ? (
                       <>
@@ -1063,6 +1118,8 @@ function App() {
           <Dialog.Overlay className="dialog-overlay" />
           <Dialog.Content
             {...material("overlay")}
+            style={{transformOrigin: modal?.origin}}
+            data-anchored={modal?.origin ? "" : undefined}
             aria-describedby={modal?.description ? "desktop-dialog-description" : undefined}
             className={
               "dialog-content " +

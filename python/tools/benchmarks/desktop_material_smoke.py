@@ -32,11 +32,10 @@ def main():
         page.screenshot(path=str(OUT/'workspace.png'))
         page.get_by_role('button',name='查看详情').click()
         height = page.get_by_role('slider', name='目标高度', exact=False)
-        pose = page.get_by_role('combobox', name='姿态', exact=True)
         for mode in ('acquire', 'follow'):
             page.get_by_label('观察阶段').select_option(mode)
             for posture in ('standing','crouching','wide'):
-                pose.select_option(posture)
+                page.locator(f'.scene-poses input[value="{posture}"]').check()
                 for size in (1,22,90):
                     height.fill(str(size))
                     page.wait_for_function("([pose,height,mode])=>window.lastGeometry?.request.pose===pose && window.lastGeometry.request.height===height && window.lastGeometry.request.mode===mode", arg=[posture,size,mode])
@@ -71,7 +70,7 @@ def main():
             page.get_by_role('button',name='打开观察窗口',exact=True).click()
             dialog=page.get_by_role('dialog',name='范围观察')
             dialog.get_by_role('slider',name='目标高度',exact=False).fill('22')
-            dialog.get_by_label('姿态',exact=True).select_option(posture)
+            dialog.locator(f'.scene-poses input[value="{posture}"]').check()
             expect(dialog.locator('.target-silhouette')).to_have_attribute('data-pose',posture)
             identifiers=page.locator('svg [id]').evaluate_all('(es)=>es.map(e=>e.id)')
             assert len(identifiers)==len(set(identifiers)),identifiers

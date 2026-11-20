@@ -4,7 +4,7 @@ import proneImage from './assets/poses/wide.png';
 import runLeftImage from './assets/poses/run_left.png';
 import runRightImage from './assets/poses/run_right.png';
 
-export const POSES = { standing:'站立', crouching:'蹲姿', wide:'卧姿', run_left:'向左跑动（侧身）', run_right:'向右跑动（侧身）' };
+export const POSES = { standing:'站立', crouching:'蹲姿', wide:'卧姿', run_left:'向左跑', run_right:'向右跑' };
 // Crop rectangles discard only transparent padding at display time. Full-body
 // images retain their aspect ratio; no body-part deformation or image slicing.
 export const POSE_ASSETS = {

@@ -74,8 +74,6 @@ input[type="range"]::-webkit-slider-thumb { background: var(--sg-knob); border: 
 .disclosure summary { min-height: 44px; padding: 10px 12px; }
 .disclosure[open] summary { border-bottom-color: var(--line-muted); }
 .inside { background: transparent; padding-inline: 12px; }
-.scenario-readout { background: transparent; border-color: var(--line-muted); }
-.scenario-readout .preview-info { background: transparent; }
 .preview-target-label, .observation-center-label, .observation-outside { background: var(--paper); }
 .chart, .curve-side { padding: var(--sg-pane-inset); }
 .curve-settings-preview { gap: 20px; }
@@ -97,7 +95,7 @@ input[type="range"]::-webkit-slider-thumb { background: var(--sg-knob); border: 
 :where(h1, h2, h3, .brand > span, .profile-caption, .field-label label, .field-row .help,
   .nav button > span, .sectionnav > button, .top-actions > button > span, .profile-save > span, .theme-trigger > span, .select-current-label,
   .number input, .number > span, .disclosure summary, .runtime-fps, .runtime-strip .run-state,
-  .runtime-profile, .fps-grid dd, .scenario-state, .preview-readout,
+  .runtime-profile, .fps-grid dd, .scenario-state, .scene-result dd,
   .preview-details-link, .preview-target-label, .menu-item, select option, .field-help-heading strong,
   .field-help p, .fps-grid dt, .feedback-panel .sectionhead > button > span,
   .feedback-panel .field-row > :is(span, label), .theme-editor .actions button > span, .theme-editor .text-field) {
@@ -106,13 +104,75 @@ input[type="range"]::-webkit-slider-thumb { background: var(--sg-knob); border: 
 .preview-details-link.quiet { color: #b4d2ef; border-top-color: var(--line-muted); }
 .preview-details-link.quiet:hover { background: transparent; box-shadow: none; color: #d6e7f7; }
 .window-controls button:hover { box-shadow: none; }
-/* Bounded feedback only: no layout animation or persistent render loop. */
-button, .menu-item { transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out; }
-.nav > button, .sectionnav > button { transition: none; }
-.switch { transition: background-color 160ms ease-out, border-color 160ms ease-out; }
-.switch::before { transition: transform 180ms cubic-bezier(.2,.8,.2,1), background-color 160ms ease-out; }
-@media (prefers-reduced-motion: reduce) {
-  button, .menu-item, .switch, .switch::before { transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --motion-feedback: 100ms ease-out;
+    --motion-enter: 150ms cubic-bezier(.2,.8,.2,1);
+  }
+  button, .menu-item {
+    transition: background-color var(--motion-feedback), border-color var(--motion-feedback), color var(--motion-feedback);
+  }
+  .nav > button, .sectionnav > button { transition: none; }
+  .switch { transition: background-color var(--motion-enter), border-color var(--motion-feedback); }
+  .switch::before { transition: transform var(--motion-enter), background-color var(--motion-feedback); }
+  .disclosure-chevron { transition: transform var(--motion-enter); }
+
+  .popup-menu, .field-help, .dialog-content {
+    --enter-x: 0px;
+    --enter-y: 4px;
+  }
+  :is(.popup-menu, .field-help, .theme-editor) {
+    transform-origin: var(--radix-popper-transform-origin);
+  }
+  :is(.popup-menu, .field-help, .theme-editor)[data-side="bottom"] { --enter-y: -6px; }
+  :is(.popup-menu, .field-help, .theme-editor)[data-side="left"] { --enter-x: 6px; --enter-y: 0px; }
+  :is(.popup-menu, .field-help, .theme-editor)[data-side="right"] { --enter-x: -6px; --enter-y: 0px; }
+  .dialog-content[data-state="open"] {
+    animation: surface-enter var(--motion-enter);
+  }
+  .dialog-content.scenario-window[data-state="open"] { animation: none; }
+  .dialog-content[data-anchored][data-state="open"] { animation: dialog-enter var(--motion-enter); }
+  @keyframes dialog-enter {
+    from { opacity: 0; transform: translate(-50%, -50%) scale(.95); }
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  }
+  :is(.popup-menu, .field-help, .theme-editor)[data-state="open"] {
+    animation: anchored-enter 175ms cubic-bezier(.2,.8,.2,1);
+  }
+  :is(.theme-editor, .field-help)[data-state="closed"] {
+    pointer-events: none;
+    animation: anchored-exit 90ms ease-in both;
+  }
+  .profile-search-slot { transition: width var(--motion-enter), opacity var(--motion-feedback); }
+  @supports (interpolate-size: allow-keywords) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+    }
+    /* Validation can open a section and focus its field in the same frame. */
+    details:has(> summary:focus)::details-content {
+      transition: block-size var(--motion-enter), content-visibility var(--motion-enter) allow-discrete;
+    }
+    details[open]::details-content { block-size: auto; }
+  }
+  @supports (appearance: base-select) {
+    select:open::picker(select) { animation: picker-enter var(--motion-enter); }
+    @keyframes picker-enter { from { opacity: 0; clip-path: inset(3px 0 round 8px); } }
+  }
+  @keyframes anchored-enter {
+    from { opacity: 0; scale: .96; translate: var(--enter-x) var(--enter-y); }
+    to { opacity: 1; scale: 1; translate: 0 0; }
+  }
+  @keyframes anchored-exit {
+    to { opacity: 0; scale: .98; translate: var(--enter-x) var(--enter-y); }
+  }
+  .dialog-overlay[data-state="open"] { animation: scrim-enter var(--motion-feedback); }
+  @keyframes surface-enter {
+    from { opacity: 0; translate: var(--enter-x) var(--enter-y); }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes scrim-enter { from { opacity: 0; } to { opacity: 1; } }
 }
 @supports (appearance: base-select) {
   @media (forced-colors: none) {
