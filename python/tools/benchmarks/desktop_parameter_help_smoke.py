@@ -37,6 +37,8 @@ def main():
                     expected=numeric.input_value()+(('%' if unit=='%' else ' '+unit) if unit else '')
                     expect(help.locator('.field-help-value').first).to_have_text(expected)
                 page.keyboard.press('Escape')
+                expect(help).to_have_count(0)
+                expect(button).to_be_focused()
         tuning_paths = []
         for tab in BEHAVIOR_TABS:
             page.get_by_label('行为分类').get_by_role('button',name=tab,exact=True).click();audit()
@@ -65,10 +67,12 @@ def main():
         page.screenshot(path=str(OUT/'manual-intent.png'))
         live_value('');expect(help.locator('.field-help-value')).to_have_text('未填写')
         live_value('15');page.keyboard.press('Escape')
+        expect(help).to_have_count(0)
         behavior_tab(page, '动作联动')
         page.get_by_role('button',name='说明：开镜后禁火',exact=True).click()
         expect(page.locator('.field-help-value')).to_have_text('0 ms')
         page.screenshot(path=str(OUT/'milliseconds.png'));page.keyboard.press('Escape')
+        expect(help).to_have_count(0)
         page.set_viewport_size({'width':824,'height':600});audit()
         assert len(seen)>=35,seen
         assert not errors,errors

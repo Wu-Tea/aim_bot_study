@@ -84,7 +84,8 @@ function App() {
   const [busy, setBusy] = useState(""),
     [notice, setNotice] = useState(null),
     [modal, setModal] = useState(null),
-    [status, setStatus] = useState({ phase: "stopped" }),
+    [status, setStatus] = useState({}),
+    [statusError, setStatusError] = useState(""),
     [devices, setDevices] = useState([]),
     [reload, setReload] = useState(null),
     [connection, setConnection] = useState(null);
@@ -274,8 +275,7 @@ function App() {
         });
       } catch (error) {
         if (!alive) return;
-        setCatalogState("failed");
-        setNotice({ error: true, text: "配置列表读取失败：" + error.message });
+        setCatalogState({ error: error.message });
       }
     };
     // Let the current profile paint before requesting the remaining entries.
@@ -290,11 +290,13 @@ function App() {
       const epoch = statusEpoch.current;
       try {
         const s = await rpc("status");
-        if (alive && epoch === statusEpoch.current)
+        if (alive && epoch === statusEpoch.current) {
           setStatus((previous) => eq(previous, s) ? previous : s);
+          setStatusError("");
+        }
       } catch (e) {
         if (alive && epoch === statusEpoch.current)
-          setNotice({ error: true, text: "运行状态读取失败：" + e.message });
+          setStatusError(e.message);
       }
       if (alive) timer = setTimeout(poll, 1000);
     };
@@ -472,8 +474,9 @@ function App() {
   useEffect(() => {
     const key = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+        if (e.defaultPrevented) return;
         e.preventDefault();
-        if (!modal && !busy) {
+        if (!modal && !busy && !e.target.closest?.('[role="dialog"], [role="menu"]')) {
           if (page === 'curveLibrary') curveSaveRef.current?.();
           else if (draft) save(canApply);
         }
@@ -653,7 +656,6 @@ function App() {
   ];
   const menuItems = [
     { label: "管理配置", disabled: !!catalogState, action: () => enterPage("profiles") },
-    ...(catalogState === "failed" ? [{ label: "重新读取配置列表", action: () => setCatalogState("loading") }] : []),
     ...(draft ? [
         null,
         ...(canApply ? [{ label: "仅保存配置", action: () => save(false) }] : []),
@@ -708,7 +710,8 @@ function App() {
       : appliedState === "pending" ? "运行中 · 待应用"
       : appliedState === "applied" ? "运行中 · 已应用"
       : curveBindingKnown ? "运行中" : "运行中 · 设置待确认"
-    : phases[status.phase];
+    : phases[status.phase] ?? "正在读取";
+  const feedbackStatus = statusError ? {} : status;
   const runningProfile = active ? drafts[active.profile_id]?.name ??
     (owned ? draft.name : "未知配置") : null;
   const editingCurveLibrary = page === "curveLibrary";
@@ -948,7 +951,14 @@ function App() {
               </IconButton>
             </div>
           )}
-          {status.phase === "failed" && (
+          {catalogState?.error && <div className="runtime-failure" role="alert">
+            <span className="copyable">配置列表读取失败：{catalogState.error}</span>
+            <button onClick={() => setCatalogState("loading")}>重新读取配置列表</button>
+          </div>}
+          {statusError && <div className="notice error" role="alert">
+            <span className="copyable">运行状态读取失败，正在重连：{statusError}</span>
+          </div>}
+          {feedbackStatus.phase === "failed" && (
             <div className="runtime-failure" role="alert">
               <span>
                 运行失败：
@@ -1050,7 +1060,7 @@ function App() {
                       </>
                     ) : page === "feedback" ? (
                       <>
-                        <Feedback status={status} logs={logs} run={safely}>
+                        <Feedback status={feedbackStatus} logs={logs} run={safely}>
                           {draft && renderControllerSettings()}
                         </Feedback>
                         {renderDiagnostics()}
@@ -1105,7 +1115,7 @@ function App() {
               )}
             </div>
           </main>
-          {boot && <RuntimeStrip status={status} state={runState} profileName={runningProfile} />}
+          {boot && <RuntimeStrip status={feedbackStatus} state={statusError ? "状态未知" : runState} profileName={statusError ? null : runningProfile} />}
         </div>
       </div>
       <Dialog.Root
@@ -1171,7 +1181,7 @@ function App() {
                       }
                     >
                       {modal.choices.map((c) => (
-                        <option key={c}>{c}</option>
+                        <option key={c} value={c}>{c}</option>
                       ))}
                     </Select>
                   </label>

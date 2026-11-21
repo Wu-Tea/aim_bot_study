@@ -13,11 +13,59 @@ BRIDGE = """window.pywebview={api:{dispatch:async(command,payload={})=>{
 }}};"""
 
 
+def check_recovery(browser):
+    page = browser.new_page()
+    page.add_init_script(BRIDGE + """
+      const original = window.pywebview.api.dispatch;
+      let catalogAttempts = 0;
+      window.failStatus = false;
+      window.pywebview.api.dispatch = async (command, payload) => {
+        if (command === 'profile_catalog' && ++catalogAttempts === 1)
+          return {ok:false, error:'目录暂不可读'};
+        if (command === 'status' && window.failStatus)
+          return {ok:false, error:'状态连接中断'};
+        if (command === 'import_choose')
+          return {ok:true, data:{name:'分支验证', choices:['第一项','第二项']}};
+        const result = await original(command, payload);
+        if (command === 'bootstrap' && result.ok) result.data.profiles_pending = true;
+        if (command === 'status' && result.ok)
+          result.data.rates = {vision_frames:90, elapsed_ns:1000000000};
+        return result;
+      };
+    """)
+    page.goto('http://127.0.0.1:8877')
+    catalog_error = page.get_by_role('alert').filter(has_text='目录暂不可读')
+    expect(catalog_error).to_be_visible()
+    catalog_error.get_by_role('button', name='重新读取配置列表').click(timeout=2500)
+    expect(page.get_by_label('当前配置', exact=True)).to_be_enabled()
+    expect(catalog_error).to_have_count(0)
+
+    open_page(page, '运行反馈')
+    average = page.locator('.fps-grid dd').first
+    expect(average).to_contain_text('90.0')
+    page.evaluate('window.failStatus = true')
+    status_error = page.get_by_role('alert').filter(has_text='状态连接中断')
+    expect(status_error).to_be_visible()
+    expect(average).to_contain_text('—')
+    page.evaluate('window.failStatus = false')
+    expect(status_error).to_have_count(0)
+    expect(average).to_contain_text('90.0')
+
+    open_page(page, '配置管理')
+    page.get_by_role('button', name='导入配置').click()
+    branch = page.get_by_role('combobox', name='文件中的配置分支')
+    branch.select_option('第二项')
+    expect(branch.locator('option:checked')).to_have_text('第二项')
+    expect(branch.locator('.select-current-label')).to_have_text('第二项')
+    page.close()
+
+
 def main():
     OUT.mkdir(parents=True,exist_ok=True)
     checks, calls, errors = [], [], []
     with sync_playwright() as p:
         browser=p.chromium.launch(channel='msedge',headless=True)
+        check_recovery(browser)
         page=browser.new_page(viewport={'width':1360,'height':900})
         page.add_init_script(BRIDGE)
         page.on('pageerror',lambda e:errors.append(str(e)))

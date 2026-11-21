@@ -35,7 +35,13 @@ export function ThemeEditor({ appearance, saving, onSave }) {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content {...frostedMaterial()} className="dialog-content theme-editor" aria-label="主题设置"
-          side="right" align="end" sideOffset={10} collisionPadding={12}>
+          side="right" align="end" sideOffset={10} collisionPadding={12}
+          onKeyDown={event => {
+            if ((event.ctrlKey || event.metaKey) && event.key === "s") {
+              event.preventDefault();
+              event.currentTarget.querySelector("form").requestSubmit();
+            }
+          }}>
           <ThemeEditorPanel key={editSession} appearance={appearance} saving={saving} onSave={onSave}
             onCancel={() => changeOpen(false)} onSaved={() => setOpen(false)} />
         </Popover.Content>

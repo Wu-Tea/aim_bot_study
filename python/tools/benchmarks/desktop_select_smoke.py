@@ -112,7 +112,17 @@ with sync_playwright() as p:
     expect(root).to_have_attribute('data-material-finish','frosted')
     open_theme_editor()
     preset.select_option('mottled')
-    save_theme()
+    saved_commands = []
+    def record_save(request):
+        if request.method == 'POST' and request.url.endswith('/rpc'):
+            command = request.post_data_json['command']
+            if command in ('save', 'set_theme'):
+                saved_commands.append(command)
+    page.on('request', record_save)
+    preset.press('Control+s')
+    expect(editor).to_have_count(0)
+    page.remove_listener('request', record_save)
+    assert saved_commands == ['set_theme'], saved_commands
     page.reload()
     expect(page.locator('.save-state')).to_have_text('已保存')
     expect(root).to_have_attribute('data-material-finish','mottled')
