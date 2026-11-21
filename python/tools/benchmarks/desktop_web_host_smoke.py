@@ -71,6 +71,11 @@ def main():
                     assert all(layout[key][0]<=layout[key][1]+1 for key in ['outer','body']), (page_name,layout)
                     layouts.append({'page':page_name,**layout})
                 window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent==="运行反馈").click()')
+                wait_for('#prevent-double-input:checked')
+                for enabled in (False, True):
+                    window.evaluate_js('document.getElementById("prevent-double-input").click()')
+                    wait_for('#prevent-double-input' + (':checked' if enabled else ':not(:checked)'))
+                    assert service.preferences.read().get('prevent_double_input') is enabled
                 window.evaluate_js('document.querySelector(".device-diagnostics summary").click()')
                 time.sleep(.3)
                 def capture_ui():

@@ -190,6 +190,17 @@ class WorkspaceService:
         return status
 
     def _dispatch(self, command, p):
+        if command == 'set_input_protection':
+            if type(p.get('enabled')) is not bool:
+                raise ValueError('防双输入必须是开关值。')
+            from .runtime import launch_lock
+            with launch_lock(self.root):
+                if self.manager.active():
+                    raise ValueError('请先停止助手，再更改防双输入。')
+                prefs = self.preferences.read()
+                prefs['prevent_double_input'] = p['enabled']
+                self.preferences.write(prefs)
+            return p['enabled']
         if command == 'capture':
             if type(p.get('enabled')) is not bool:
                 raise ValueError('性能采集必须是开关值。')
@@ -214,7 +225,8 @@ class WorkspaceService:
             pending = bool(current and any(path.stem != selected for path in self.repo.folder.glob('p_*.json')))
             return dict(profiles=[self._opened(doc, raw) for doc, raw in entries],
                 errors=[] if current else self.repo.errors, profiles_pending=pending,
-                selected=selected, **ui_theme_preferences(preferences),
+                selected=selected, prevent_double_input=preferences.get('prevent_double_input', True),
+                **ui_theme_preferences(preferences),
                 fields=schema(), geometry_fields=GEOMETRY_PATHS,
                 seeds={key: seed_points(key, self.repo.curve_source) for key in ('linear','cod_dynamic_legacy_lut','cod_linear_legacy_lut')})
         if command == 'profile_catalog':
@@ -333,7 +345,11 @@ class WorkspaceService:
             if not path: return None
             shape = self.manager.inspect_model(path)
             return dict(path=path, shape=shape, changes=self._model_changes(p['config'], shape))
-        if command == 'devices': return self.manager.input_devices()
+        if command == 'devices':
+            from .hidhide import enumeration_access
+            exe = self.root / 'native/build/Release/cod_native_runtime.exe'
+            with enumeration_access(exe, self.preferences.read().get('prevent_double_input', True)):
+                return self.manager.input_devices()
         if command == 'stop': self.manager.stop(); return '已请求正常退出。'
         if command == 'fusion': self.manager.set_fusion(bool(p['enabled'])); return True
         if command == 'logs':

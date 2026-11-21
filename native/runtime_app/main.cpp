@@ -526,7 +526,8 @@ int main(int argc, char** argv) {
                 }) != 1) continue;
                 if (!first) std::cout << ',';
                 first = false;
-                std::cout << "{\"id\":" << quoted(device.id) << ",\"name\":" << quoted(device.name) << '}';
+                std::cout << "{\"id\":" << quoted(device.id) << ",\"name\":" << quoted(device.name)
+                          << ",\"path\":" << quoted(device.path) << '}';
             }
             std::cout << "]\n";
             return 0;

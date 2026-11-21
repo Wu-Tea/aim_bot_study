@@ -290,6 +290,10 @@ struct SdlGamepadReader::Backend {
                 device.buttons = std::max(0, api.joystick_num_buttons(candidate));
                 device.hats = std::max(0, api.joystick_num_hats(candidate));
                 device.id = identity(index, candidate);
+                if (api.joystick_path_for_index) {
+                    const char* path = api.joystick_path_for_index(index);
+                    if (path) device.path = path;
+                }
                 api.joystick_close(candidate);
             }
             result.push_back(std::move(device));

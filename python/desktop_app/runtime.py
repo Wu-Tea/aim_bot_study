@@ -15,7 +15,8 @@ import tomllib
 import uuid
 import time
 
-from .settings import effective, lookup
+from .settings import UiPreferences, effective, lookup
+from . import hidhide
 from .fields import COMMON_FIELDS, GAME_FIELDS, field_value, validate_fields
 from .long_capture import attach_capture
 
@@ -37,12 +38,12 @@ kernel.ReleaseMutex.argtypes = [w.HANDLE]
 
 
 @contextmanager
-def launch_lock(root):
+def launch_lock(root, wait_ms=0):
     name = 'Local\\cod_native_launch_' + hashlib.sha256(os.path.normcase(str(root)).encode()).hexdigest()[:16]
     handle = kernel.CreateMutexW(None, False, name)
     if not handle:
         raise OSError('无法创建启动锁')
-    acquired = kernel.WaitForSingleObject(handle, 0) in (0, 128)
+    acquired = kernel.WaitForSingleObject(handle, wait_ms) in (0, 128)
     try:
         if not acquired:
             raise ValueError('另一个入口正在处理启动，请等待它完成。')
@@ -295,10 +296,21 @@ class RuntimeManager:
             config_path = Path(config_path or self.root / 'config.toml').resolve()
             capture_folder = attach_capture(self.root, session, config_path, env)
             arguments = [str(self.executable), '--config', str(config_path), '--game', game]
+            protect = UiPreferences(self.root).read().get('prevent_double_input', True) and lookup(
+                settings, 'runtime.output.enabled', True)
+            selected = lookup(settings, 'runtime.input.device_id', '')
+            env.pop('GAMEPAD_PROTECTED_INPUT_ID', None)
+            env.pop('GAMEPAD_PROTECTION_READY', None)
             with stdout.open('wb') as out, stderr.open('wb') as err:
-                self.child = subprocess.Popen(arguments, cwd=self.root, env=env, stdout=out, stderr=err,
-                                              creationflags=CREATE_NO_WINDOW)
-            identity = process_identity(self.child.pid)
+                with hidhide.prepare(self.executable, selected, protect, env, err) as (protection, bind):
+                    if protection['id']:
+                        env['GAMEPAD_PROTECTED_INPUT_ID'] = protection['id']
+                        env['GAMEPAD_PROTECTION_READY'] = protection['event']
+                    self.child = subprocess.Popen(arguments, cwd=self.root, env=env, stdout=out, stderr=err,
+                                                  creationflags=CREATE_NO_WINDOW)
+                    identity = process_identity(self.child.pid)
+                    if bind:
+                        bind(self.child.pid, identity)
             if not identity:
                 self.child.wait(timeout=1)
                 raise ValueError(tail(stderr) or '程序启动后立即退出，请查看日志。')
@@ -306,6 +318,7 @@ class RuntimeManager:
             record = {'process_id': self.child.pid, 'process_created': identity['created'], 'game': game,
                       'model_path': model_path,
                       'curve_binding': runtime_curve_binding(document, game),
+                      'input_protection': protection['message'],
                       'executable_path': str(self.executable), 'config_path': str(config_path), 'profile_id': profile_id,
                       'stdout_path': str(stdout), 'stderr_path': str(stderr),
                       'fusion_session': env['FUSION_SESSION'], 'fusion_channel_enabled': True,
@@ -453,6 +466,10 @@ class RuntimeManager:
                 self.child.poll()
             return {'phase': 'stopped', 'record': None}
         output, error = tail(active['stdout_path']), tail(active['stderr_path'])
+        if active.get('input_protection'):
+            message = tail(Path(active['stdout_path']).with_name('input-protection.txt')).strip()
+            if message:
+                active['input_protection'] = message
         startup = startup_output(active['stdout_path'])
         initialized = 'initialized; entering controller loop' in startup
         device = ''
