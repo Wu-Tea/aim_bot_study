@@ -77,16 +77,21 @@ private:
     // 200 Hz, amplifying noise precisely when observation cadence improved.
     static constexpr std::size_t kHistoryWindow = 8;
 
-    pipeline_contract::Vec2f robust_measurement() const noexcept;
+    pipeline_contract::Vec2f robust_measurement(float& phase_scale_x) const noexcept;
     float slew_axis(float current, float target, float dt_seconds,
                     float rise_per_second) const noexcept;
 
     BodylockTargetMotionObserverConfig config_{};
-    std::array<pipeline_contract::Vec2f, kHistoryWindow> measurements_{};
+    struct MotionSample {
+        pipeline_contract::Vec2f measured{};
+        float phase_adjustment_x = 0.f;
+    };
+    std::array<MotionSample, kHistoryWindow> measurements_{};
     std::array<float, kHistoryWindow> intervals_{};
     std::size_t measurement_count_ = 0;
     std::size_t measurement_write_index_ = 0;
     pipeline_contract::Vec2f filtered_motion_stick_{};
+    float published_motion_x_ = 0.f;
     pipeline_contract::Vec2f last_aligned_delivered_stick_{};
     std::uint64_t target_id_ = 0;
     double last_capture_seconds_ = 0.0;

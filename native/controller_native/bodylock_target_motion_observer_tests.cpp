@@ -2,6 +2,7 @@
 #include "bodylock_follow_controller.h"
 #include "test_support/native_test_registry.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -92,6 +93,49 @@ void test_ads_camera_deceleration_and_target_reversal() {
             if (i == 14)
                 require_true(estimate.target_motion_stick.y > .15f,
                              "orthogonal target reversal must retain its observed direction");
+        }
+    }
+}
+
+void test_ads_deceleration_preserves_cancelling_displacements() {
+    for (const float direction : {-1.f, 1.f}) {
+        controller_native::BodylockTargetMotionObserver observer;
+        double t = 2.;
+        // The two exposures after slowing down have equal and opposite residual
+        // displacement. Together they contain no horizontal target movement.
+        for (int i = 0; i < 8; ++i) {
+            t += .008;
+            const float command = direction * (i < 6 ? .5f : .125f);
+            const float residual = direction * (i == 6 ? -.375f : i == 7 ? .375f : 0.f);
+            auto sample = observation(11, t, {500.f * (residual - command), 0.f}, {command, 0.f});
+            sample.interval_seconds = .008f;
+            sample.account_for_frame_phase = true;
+            require_true(observer.update(sample), "ADS capture must remain eligible");
+        }
+        const auto estimate = observer.estimate(11, t);
+        require_true(estimate.valid && near(estimate.target_motion_stick.x, 0.f),
+                     "a cancelling exposure pair must not create sideways pursuit");
+
+        observer.reset();
+        controller_native::BodylockTargetMotionObserver aligned_only;
+        for (int i = 0; i < 18; ++i) {
+            t += .008;
+            // Several slowing exposures, then a genuine change of direction.
+            const float command = direction * (.875f - .125f * std::clamp(i - 5, 0, 6));
+            float residual = 0.f;
+            if (i > 5) residual = direction * (i <= 11 ? -.125f : .5f);
+            auto sample = observation(11, t, {500.f * (residual - command), 0.f}, {command, 0.f});
+            sample.interval_seconds = .008f;
+            require_true(aligned_only.update(sample), "aligned observation rejected");
+            sample.account_for_frame_phase = true;
+            require_true(observer.update(sample), "ADS observation rejected");
+            const float raw = aligned_only.estimate(11, t).target_motion_stick.x;
+            const float adjusted = observer.estimate(11, t).target_motion_stick.x;
+            require_true(adjusted * raw >= 0.f && std::abs(adjusted) <= std::abs(raw) + .00001f,
+                         "exposure timing cannot advance a reversal or amplify pursuit");
+            if (i == 17)
+                require_true(near(adjusted, raw) && adjusted * direction > .1f,
+                             "subsequent target movement must retain its tracking response");
         }
     }
 }
@@ -257,6 +301,8 @@ void register_bodylock_target_motion_observer_tests(native_test::Registry& regis
     });
     registry.add_case("BaseBodyLock", "camera_work_removed_from_stationary_target", test_camera_work_is_removed_from_stationary_target);
     registry.add_case("BaseBodyLock", "ads_deceleration_and_target_reversal", test_ads_camera_deceleration_and_target_reversal);
+    registry.add_case("BaseBodyLock", "ads_deceleration_preserves_cancelling_displacements",
+                      test_ads_deceleration_preserves_cancelling_displacements);
     registry.add_case("BaseBodyLock", "perfect_tracking_recovers_total_command", test_perfect_tracking_recovers_total_target_command_and_y_sign);
     registry.add_case("BaseBodyLock", "speed_step_reaches_total_without_error_debt", test_speed_step_reaches_total_demand_without_error_accumulation);
     registry.add_case("BaseBodyLock", "deceleration_discharges_faster_than_rise", test_deceleration_discharges_faster_than_rise);
