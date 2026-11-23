@@ -1,4 +1,5 @@
 #pragma once
+#include "pipeline_contract/scene_motion.h"
 
 #include "common_native/screen_geometry.h"
 
@@ -50,6 +51,7 @@ struct VisionCandidate {
 };
 
 struct VisionObservationBatch {
+    pipeline_contract::SceneMotionX scene_motion{};
     std::uint64_t motion_cue_id = 0;
     Vec2f motion_cue_px{};
     std::uint64_t frame_id = 0;

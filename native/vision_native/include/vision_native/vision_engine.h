@@ -18,6 +18,7 @@
 
 namespace vision_native {
 
+class SceneMotionEstimator;
 class ColorReadbackBuffer;
 class D3D11ColorReadback;
 
@@ -75,6 +76,7 @@ public:
     bool resize_isotropic() const;
 
 private:
+    std::shared_ptr<SceneMotionEstimator> scene_motion_;
     DxgiRoiCapture capture_;
     VisionTargetSelector selector_;
     std::unique_ptr<TensorRTEngine> engine_;

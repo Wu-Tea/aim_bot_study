@@ -77,6 +77,9 @@ bool BodylockTargetMotionObserver::update(
     }
     // Keep raw displacement evidence until opposite increments have cancelled.
     // Saturating derivatives here creates direction bias at unequal cadence.
+    // The scene displacement already includes camera movement in the observed interval.
+    if (observation.scene_motion_x_valid && std::isfinite(observation.scene_relative_x_px_per_sec))
+        measured_motion_stick.x = observation.scene_relative_x_px_per_sec / response;
     measurements_[measurement_write_index_] = measured_motion_stick;
     intervals_[measurement_write_index_] = observation.interval_seconds;
     measurement_write_index_ =

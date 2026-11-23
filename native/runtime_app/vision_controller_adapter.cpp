@@ -93,6 +93,7 @@ controller_native::ControllerVisionSnapshot adapt_vision_result(
     }
 
     snapshot.frame_id = result.frame_id;
+    snapshot.scene_motion = result.scene_motion;
     snapshot.motion_cue_id = result.motion_cue_id;
     snapshot.motion_cue_px = {result.motion_cue_x,result.motion_cue_y};
     snapshot.selector_identity_protocol = result.selector_identity_protocol;

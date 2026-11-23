@@ -417,6 +417,7 @@ void RuntimeTelemetry::serialize(const TelemetryRecord& record) {
             << ",\"stopping_reserve_x\":" << record.controller.stopping_reserve_x
             << ",\"stopping_reserve_y\":" << record.controller.stopping_reserve_y
             << ",\"camera_response_scale\":" << record.controller.camera_response_scale
+            << ",\"scene_motion_x_used\":" << (record.controller.scene_motion_x_used ? "true" : "false")
             << ",\"camera_effect_delay_ms\":" << record.controller.camera_effect_delay_ms
             << ",\"bodylock_error_rate_x\":"
             << record.controller.bodylock_error_rate_x

@@ -1,4 +1,5 @@
 #pragma once
+#include "pipeline_contract/scene_motion.h"
 #include "pipeline_contract/capture_call_timestamps.h"
 #include "pipeline_contract/selection_diagnostics.h"
 
@@ -141,6 +142,7 @@ struct DetectionBatch {
 };
 
 struct VisionResult {
+    pipeline_contract::SceneMotionX scene_motion{};
     pipeline_contract::CaptureCallTimestamps capture_calls{};
     // Current selector-owned marker correspondence, independent of anatomy.
     std::uint64_t motion_cue_id = 0;

@@ -41,6 +41,8 @@ struct BodylockTargetMotionObservation {
     float target_height_px = 0.0f;
     // Rendered camera work can straddle adjacent captures during ADS.
     bool account_for_frame_phase = false;
+    bool scene_motion_x_valid = false;
+    float scene_relative_x_px_per_sec = 0.f;
 };
 
 struct BodylockTargetMotionEstimate {

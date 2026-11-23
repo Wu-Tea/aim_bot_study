@@ -286,6 +286,7 @@ private:
         bool valid = false;
         bool cue_continuation = false;
         std::uint64_t cue_id = 0;
+        std::uint64_t frame_id = 0;
     } motion_observation_anchor_{};
     PhysicalGamepadState sampled_physical_{};
     pipeline_contract::IntentState sampled_intent_{};

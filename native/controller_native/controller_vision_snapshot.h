@@ -1,4 +1,5 @@
 #pragma once
+#include "pipeline_contract/scene_motion.h"
 
 #include "controller_tick_context.h"
 
@@ -10,6 +11,7 @@
 namespace controller_native {
 
 struct ControllerVisionSnapshot {
+    pipeline_contract::SceneMotionX scene_motion{};
     std::uint64_t motion_cue_id = 0;
     pipeline_contract::Vec2f motion_cue_px{};
     bool frame_updated = false;

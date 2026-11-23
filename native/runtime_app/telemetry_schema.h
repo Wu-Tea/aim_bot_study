@@ -151,6 +151,7 @@ struct ControllerSamplePayload {
     bool handover_braking = false;
     float closing_rate_x=0.f, closing_rate_y=0.f;
     float stopping_reserve_x=0.f, stopping_reserve_y=0.f;
+    bool scene_motion_x_used=false;
     float camera_response_scale=0.f, camera_effect_delay_ms=0.f;
     float bodylock_error_rate_x = 0.0f;
     float bodylock_error_rate_y = 0.0f;

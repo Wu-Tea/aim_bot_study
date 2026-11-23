@@ -44,6 +44,7 @@ struct NativeControllerOutputComponents {
     common_native::Vec2f closing_rate_px_per_sec;
     common_native::Vec2f stopping_reserve_px;
     float camera_response_scale=0.f;
+    bool scene_motion_x_used=false;
     float camera_effect_delay_ms=0.f;
     common_native::Vec2f bodylock_error_rate_px_per_sec;
     common_native::Vec2f bodylock_position_stick;

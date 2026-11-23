@@ -370,6 +370,7 @@ pipeline_contract::VisionObservationBatch NativeGamepadController::observation_b
     const ControllerVisionSnapshot& snapshot) const noexcept {
     pipeline_contract::VisionObservationBatch batch{};
     batch.frame_id = snapshot.frame_id;
+    batch.scene_motion = snapshot.scene_motion;
     batch.preferred_source_id = snapshot.selected_observation_id;
     batch.source_time_seconds = snapshot.capture_time_seconds;
     batch.publish_time_seconds = snapshot.ready_time_seconds;
@@ -948,20 +949,27 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
                         {-tracking.x*camera_scale,tracking.y*camera_scale},
                         plan.response_scale,config_.ai_aim.ai_input_deadzone);
                 }
+                const auto& scene=observations.scene_motion;
+                const bool scene_valid=canonical_gamepad && response_ads &&
+                    plan.mode==pipeline_contract::ControlMode::AdsAcquire && scene.previous_frame &&
+                    scene.previous_frame==motion_anchor.frame_id;
+                const float scene_dx=scene.translation+scene.scale_delta*previous.x+scene.cross_axis*previous.y;
+                const float relative_x=measured_rate.x-scene_dx/static_cast<float>(motion_interval);
+                components.scene_motion_x_used=scene_valid && std::isfinite(relative_x);
                 bodylock_target_motion_observer_.update({
                     plan.target_id, capture_seconds, static_cast<float>(motion_interval),
                     measured_rate,
                     tracking, plan.response_scale, plan.reliability, plan.direct_person_observation,
                     motion_cue_id!=0 || plan.current_cue_observation,
                     canonical_gamepad ? plan.ads_target_size_px.y : 0.f,
-                    canonical_gamepad && response_ads});
+                    canonical_gamepad && response_ads, components.scene_motion_x_used, relative_x});
             }
         }
         if (advance_motion_anchor) {
             motion_anchor = {plan.target_id, capture_seconds, source_error_px,
                 motion_anchor_error_px, has_motion_anchor,
                 plan.target_id != 0 &&
-                std::isfinite(capture_seconds) && pipeline_contract::finite(source_error_px), plan.cue_continuation, motion_cue_id};
+                std::isfinite(capture_seconds) && pipeline_contract::finite(source_error_px), plan.cue_continuation, motion_cue_id, observations.frame_id};
         }
     }
     if (plan.target_id == 0 ||

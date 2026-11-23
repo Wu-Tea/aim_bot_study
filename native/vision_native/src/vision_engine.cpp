@@ -3,6 +3,9 @@
 #include "vision_native/vision_result_copy.h"
 #include "vision_native/preprocess.h"
 #include "color_readback.h"
+#ifdef NATIVE_ADS_SCENE_MOTION
+#include "scene_motion_estimator.h"
+#endif
 #include "d3d11_color_readback.h"
 #include "vision_native/build_family.h"
 
@@ -90,6 +93,9 @@ VisionEngine::VisionEngine(
       height_(height),
       active_viewport_width_(width),
       active_viewport_height_(height) {
+#ifdef NATIVE_ADS_SCENE_MOTION
+    scene_motion_=std::make_shared<SceneMotionEstimator>();
+#endif
     requested_viewport_width_.store(width, std::memory_order_relaxed);
     requested_viewport_height_.store(height, std::memory_order_relaxed);
     auto* d3d_device = static_cast<ID3D11Device*>(capture_.d3d11_device());
@@ -442,6 +448,15 @@ VisionResult VisionEngine::poll_once() {
             has_color_frame = true;
         }
 
+#ifdef NATIVE_ADS_SCENE_MOTION
+        // Reuse the existing full ROI readback; partial color cannot support an independent scene fit.
+        if (viewport_changed) scene_motion_->reset();
+        if (user_aim_intent_.aiming && has_color_frame && color_region &&
+            color_region->left==0 && color_region->top==0 &&
+            color_region->right==width_ && color_region->bottom==height_) {
+            result.scene_motion=scene_motion_->observe(batch,color_data,color_pitch);
+        } else scene_motion_->reset();
+#endif
         if (!staged_readable) {
             const auto unmap_start = now_ns();
             mapping.unmap();
