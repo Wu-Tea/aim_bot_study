@@ -19,7 +19,7 @@ def main():
         page.goto('http://127.0.0.1:8877')
         expect(page.locator('.target-silhouette')).to_be_visible()
         modes = page.get_by_role('combobox', name='启动模式').locator('option')
-        expect(modes).to_have_text(['AI协助', '原生转译'])
+        expect(modes).to_have_text(['AI 瞄准辅助', '仅手柄转译'])
         assert modes.evaluate_all('items => items.map(item => item.value)') == ['vision', 'gamepad']
         initial_requests = page.evaluate('calls.filter(c => c.command === "geometry").length')
         behavior_tab(page, '控制响应')

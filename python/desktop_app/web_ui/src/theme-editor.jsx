@@ -94,7 +94,7 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
         <form onSubmit={save}>
           <fieldset className="modal-fields" disabled={saving}>
             <div className="row field-row">
-              <div className="field-label"><label htmlFor="theme-preset">主题样式</label></div>
+              <div className="field-label"><label htmlFor="theme-preset">主题预设</label></div>
               <Select id="theme-preset" className="theme-preset" value={theme}
                 onChange={(event) => preview(event.target.value, options)}>
                 {MATERIAL_THEMES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
@@ -102,7 +102,7 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
               </Select>
             </div>
             <div className="row field-row">
-              <div className="field-label"><label htmlFor="theme-pattern">背景排布</label></div>
+              <div className="field-label"><label htmlFor="theme-pattern">背景样式</label></div>
               <div className="theme-pattern">
                 {options.pattern === "mottled" && <IconButton type="button" className="icon-button quiet" label="重新分布色块"
                   onClick={() => edit("seed", Math.floor(Math.random() * 0x100000000))}><Shuffle size={16} /></IconButton>}

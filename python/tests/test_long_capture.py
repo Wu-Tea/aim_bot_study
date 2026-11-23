@@ -64,7 +64,12 @@ class LongCaptureTests(unittest.TestCase):
         self.assertEqual(capture_status(self.root)['state'], 'off')
         self.marker()
         self.assertEqual(capture_status(self.root)['state'], 'armed')
-        self.assertEqual(capture_status(self.root, {'process_id': 123})['state'], 'unattached')
+        legacy = capture_status(self.root, {'process_id': 123})
+        self.assertEqual(legacy['state'], 'unattached')
+        self.assertIn('重启配置以接入性能采集', legacy['message'])
+        translation = capture_status(self.root, {'vision_enabled': False})
+        self.assertEqual(translation['state'], 'unattached')
+        self.assertIn('切换到「AI 瞄准辅助」', translation['message'])
         record = {'capture_directory': str(self.base/'runtime/a')}
         self.assertEqual(capture_status(self.root, record)['state'], 'recording')
         self.assertEqual(capture_status(self.root, now=self.now+timedelta(seconds=60))['state'], 'error')

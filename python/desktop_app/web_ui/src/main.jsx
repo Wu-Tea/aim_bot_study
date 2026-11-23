@@ -27,7 +27,7 @@ import { BehaviorFields, behaviorSectionFor, behaviorTabs } from "./behavior-fie
 import { FieldHelp } from './field-help';
 import { Preview } from "./preview";
 import { expandScene } from "./scene-motion";
-import { Feedback, RuntimeStrip } from "./feedback";
+import { Feedback, launchModes, RuntimeStrip } from "./feedback";
 import { WindowControls } from "./window-controls";
 import { copy, eq, rpc, phases } from "./bridge";
 import { bindMaterialRenderer, DEFAULT_THEME, material, publishMaterialTheme } from "./materials";
@@ -465,7 +465,9 @@ function App() {
           kind: "restart",
           title: owned ? "重启当前配置" : "切换运行配置",
           description:
-            "将先保存并校验当前草稿，正常停止运行中的程序，再启动此配置。",
+            owned
+              ? `保存「${candidate.name}」后重启，使修改生效。`
+              : `校验并保存「${candidate.name}」后，停止正在运行的配置，再启动「${candidate.name}」。`,
           identity: result.needs_restart,
           candidate,
         });
@@ -690,7 +692,7 @@ function App() {
               kind: "reload",
               origin: dialogOrigin(event),
               title: "重新载入配置",
-              description: "会丢弃此配置的未保存草稿，并读取磁盘上的最新版本。",
+              description: "将丢弃未保存的修改，读取上次保存的配置。",
             }),
         },
         {
@@ -701,7 +703,7 @@ function App() {
               origin: dialogOrigin(event),
               title: "恢复初始参数",
               description:
-                "将创建或导入时的参数和曲线载入草稿。保存后才影响配置文件。",
+                "将初始参数和曲线载入草稿，保存后写入配置文件。",
             }),
         },
       ] : []),
@@ -721,7 +723,7 @@ function App() {
   const showSave = draft && !editingCurveLibrary && dirty(draft) && !canApply;
   const applyLabel = appliedState === "failed" ? "重试应用" : "保存并应用";
   const startLabel = needsRestart ? "保存并重启"
-    : active ? "切换并启动" : "启动配置";
+    : active ? "切换运行配置" : "启动配置";
   const showPrimaryAction = canApply || (canLaunch && (!owned || needsRestart));
   const processing = !!busy || transitioning;
   const PrimaryIcon = processing ? LoaderCircle : canApply ? Save : Play;
@@ -774,7 +776,6 @@ function App() {
         <div className="row field-row device-select-row">
           <div className="field-label">
             <label htmlFor="input-device">输入手柄</label>
-            <FieldHelp field={boot.fields.find(f => f.path === "runtime.input.device_id")} value={selectedId} />
           </div>
           <div className="rowcontrol">
             <Select id="input-device" value={autoSelect ? "auto" : selectedId} onChange={(event) => {
@@ -841,7 +842,7 @@ function App() {
         </div>
         {(active || captureNote) &&
           <p className="note capture-status copyable" id="performance-capture-state" role="status">
-            {[captureNote, active && '停止助手后可更改。'].filter(Boolean).join(' ')}
+            {[captureNote, active && '停止配置后可更改。'].filter(Boolean).join(' ')}
           </p>}
         {draft && (groups["诊断记录"] ?? []).map((f) => (
           <Field
@@ -928,15 +929,15 @@ function App() {
               {draft && <Select id="launch-mode" aria-label="启动模式"
                 value={visionEnabled ? "vision" : "gamepad"} disabled={processing}
                 onChange={event => setValue("runtime.vision.enabled", event.target.value === "vision")}>
-                <option value="vision">AI协助</option><option value="gamepad">原生转译</option>
+                <option value="vision">{launchModes.vision}</option><option value="gamepad">{launchModes.gamepad}</option>
               </Select>}
               {draft && visionEnabled && !selectedModel && !showingModel && <button className="quiet" disabled={!!busy} title="设置识别模型"
                 onClick={() => editBehavior("perception", "model-picker")}>
                 <Box size={15} /><span>设置识别模型</span>
               </button>}
-              {active && <button className="stop-action" title="停止" aria-label="停止" disabled={!!busy}
-                onClick={() => safely("正在请求退出…", () => rpc("stop"))}>
-                <Square size={13} /><span>停止</span>
+              {active && <button className="stop-action" title="停止配置" disabled={!!busy}
+                onClick={() => safely("正在停止配置…", () => rpc("stop"))}>
+                <Square size={13} /><span>停止配置</span>
               </button>}
               {showPrimaryAction && <button className="primary"
                 title={canApply ? applyLabel + "（Ctrl+S）" : undefined}
@@ -1234,7 +1235,7 @@ function App() {
                     {modal.error}
                   </p>
                 )}
-                {modal?.confirmDiscard && <div role="alert"><p>放弃完整配置中的未应用修改？</p><div className="actions"><button type="button" onClick={() => setModal(null)}>放弃修改并返回</button><button type="button" onClick={() => setModal({ ...modal, confirmDiscard: false })}>继续编辑</button></div></div>}
+                {modal?.confirmDiscard && <div role="alert"><p>放弃这次配置编辑？</p><div className="actions"><button type="button" onClick={() => setModal(null)}>放弃修改并返回</button><button type="button" onClick={() => setModal({ ...modal, confirmDiscard: false })}>继续编辑</button></div></div>}
                 {!modal?.confirmDiscard && <div className="actions">
                   <button
                     type="button"
@@ -1267,7 +1268,7 @@ function App() {
                           close: "丢弃草稿并关闭",
                           raw: "校验并载入草稿",
                           modelSync: "同步并继续",
-                          restart: "保存并重启",
+                          restart: owned ? "保存并重启" : "切换运行配置",
                           reset: "载入初始参数",
                         }[modal?.kind] ??
                           "确定")}

@@ -75,7 +75,7 @@ def main():
         nav = lambda name: open_page(page, name)
         save=page.get_by_role('button',name='保存配置',exact=True)
         expect(save).to_have_count(0)
-        expect(page.get_by_role('button',name='停止',exact=True)).to_have_count(0)
+        expect(page.get_by_role('button',name='停止配置',exact=True)).to_have_count(0)
         nav('运行反馈')
         controller=page.locator('.feedback-controller')
         device=page.get_by_label('输入手柄',exact=True)

@@ -4,6 +4,8 @@ import { rpc } from "./bridge";
 import { FieldHelp } from "./field-help";
 import { material } from "./materials";
 
+export const launchModes = { vision: "AI 瞄准辅助", gamepad: "仅手柄转译" };
+
 function frameRates(rates) {
   return [
     ["全程平均", "vision_frames", "elapsed_ns"],
@@ -25,7 +27,8 @@ export function RuntimeStrip({ status, state, profileName }) {
         {state}
       </span>
       {profileName && <span className="runtime-profile" title={profileName}>运行配置：{profileName}</span>}
-      {status.record?.vision_enabled === false ? <span>原生转译</span> : <div className="runtime-fps">
+      {status.record && <span>{status.record.vision_enabled === false ? launchModes.gamepad : launchModes.vision}</span>}
+      {status.record?.vision_enabled !== false && <div className="runtime-fps">
         {frameRates(status.rates).map(({ label, value }) => (
           <span key={label}>{label} <strong>{value}</strong></span>
         ))}
@@ -43,7 +46,7 @@ export function Feedback({ status, logs, run, children }) {
       <section className="feedback-panel">
         <div className="sectionhead">
           <div className="field-label">
-            <h2>{translationOnly ? '原生转译' : '识别帧率'}</h2>
+            <h2>{translationOnly ? launchModes.gamepad : '识别帧率'}</h2>
             {!translationOnly && <FieldHelp field={{ label: '识别帧率', help: '每秒处理的新识别结果数。开镜统计按实体扳机开镜时间计算。暂无有效样本时显示「—」。' }} />}
           </div>
           <button className="quiet" onClick={logs}><FileText size={16} /><span>查看运行日志</span></button>
@@ -58,7 +61,7 @@ export function Feedback({ status, logs, run, children }) {
         </div>}
         {children}
         {(status.initialized || status.fusion || status.device) && <div className="row field-row">
-          <span>虚拟输出</span><span className="small muted">{status.virtual_connected ? '已连接' : '未连接'}</span>
+          <span>虚拟手柄</span><span className="small muted">{status.virtual_connected ? '已连接' : '未连接'}</span>
         </div>}
         {((status.initialized && !translationOnly) || status.fusion) && <div className="row field-row">
           <label htmlFor="fusion-state">识别调试窗口</label>

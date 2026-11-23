@@ -214,7 +214,7 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,a
               <summary>手动参考点</summary>
               <label className="pose-toggle"><input type="checkbox" checked={showPoints} onChange={e => setShowPoints(e.target.checked)} />显示并调整参考点</label>
               {showPoints && <>
-                <p className="note">拖动金色参考点，或用方向键微调。参考点为手工标注。</p>
+                <p className="note">拖动参考点，或用方向键微调。</p>
                 <button className="quiet" onClick={() => setPoints(referencePoints(pose))}>恢复参考点</button>
                 <details className="reference-data">
                   <summary>参考点数据</summary>

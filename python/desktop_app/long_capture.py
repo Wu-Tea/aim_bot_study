@@ -100,8 +100,10 @@ def capture_status(root, record=None, now=None):
         if attached and Path(attached).resolve().is_relative_to(base / 'runtime'):
             return dict(result, state='recording', message='正在采集')
         if record:
-            return dict(result, state='unattached', message='系统监测已开启；当前助手未接入，请停止后重新启动助手')
-        return dict(result, state='armed', message='已开启，等待启动助手')
+            message = ('系统监测已开启。「仅手柄转译」不记录识别耗时，如需记录，请切换到「AI 瞄准辅助」并重启配置。'
+                       if record.get('vision_enabled') is False else '系统监测已开启。请重启配置以接入性能采集。')
+            return dict(result, state='unattached', message=message)
+        return dict(result, state='armed', message='已开启，等待以「AI 瞄准辅助」启动配置')
     except (OSError, ValueError, KeyError, TypeError) as error:
         return dict(result, state='error', message=str(error))
 
@@ -171,12 +173,12 @@ def attach_capture(root, session, config_path, env, now=None):
         return None
     heartbeat = base / 'monitor-health.json'
     if not heartbeat.is_file() or now.timestamp() - heartbeat.stat().st_mtime > 30:
-        raise ValueError('长时采集监测进程未就绪，无法保证日志完整。请重新启动长时采集。')
+        raise ValueError('性能采集未就绪。请关闭后重新开启性能采集。')
     health = json.loads(heartbeat.read_text(encoding='utf-8-sig'))
     if health.get('failed') or not health.get('gpu_running') or not health.get('presentmon_running'):
-        raise ValueError('长时采集器异常，请检查采集目录的 monitor-health.json。')
+        raise ValueError('性能采集异常，请检查采集目录的 monitor-health.json。')
     if collectors_running(base, health) is False:
-        raise ValueError('长时采集进程已退出，请关闭后重新开启性能采集。')
+        raise ValueError('性能采集进程已退出，请关闭后重新开启性能采集。')
     folder = base / 'runtime' / session
     folder.mkdir(parents=True, exist_ok=False)
     shutil.copy2(config_path, folder / 'source-config.toml')

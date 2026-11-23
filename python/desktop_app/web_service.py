@@ -99,7 +99,7 @@ class WorkspaceService:
             a = curve_document(transfer.get('curve_name') or '旧版输入响应', seed_points('cod_linear_legacy_lut', self.repo.curve_source) if model == 'cod_linear_legacy_lut' else decode_points(transfer['custom_points']))
             a = curve_document(a['name'], a['points'], dict(deadzone=dict(start=transfer.get('deadzone', .16), end=transfer.get('outer_deadzone', 0))))
             b = doc['curve']['definition'] if lookup(doc['config'], 'gamepad.follow_response_curve', False) else curve_document('线性 1:1', seed_points('linear', self.repo.curve_source))
-            input_curve = compose_curves(a, b, '已保存的输入转译曲线')
+            input_curve = compose_curves(a, b, '已保存的手柄转译曲线')
         return dict(id=doc['id'], name=doc['name'], game=doc['game'], revision=revision,
             input_curve=input_curve,
             config=deepcopy(doc['config']),
@@ -203,7 +203,7 @@ class WorkspaceService:
             from .runtime import launch_lock
             with launch_lock(self.root):
                 if self.manager.active():
-                    raise ValueError('请先停止助手，再更改性能采集开关。')
+                    raise ValueError('请先停止配置，再更改性能采集开关。')
                 set_capture_enabled(self.root, p['enabled'])
             return dict(status=self._status(), message='性能采集已开启，最长 12 小时。' if p['enabled'] else '性能采集已关闭，已有日志保留。')
         if command == 'bootstrap':
@@ -277,7 +277,7 @@ class WorkspaceService:
             if command == 'start':
                 if lookup(doc['config'], 'runtime.vision.enabled', True):
                     model = lookup(doc['config'],'runtime.vision.model_path','')
-                    if not model: raise ValueError('请先在「行为设置 → 画面感知」绑定识别模型。')
+                    if not model: raise ValueError('「AI 瞄准辅助」需要识别模型。请在「行为设置 → 画面感知」选择模型。')
                     changes = self._model_changes(doc['config'], self.manager.inspect_model(model))
                     if changes: return {'needs_model_sync': changes}
                 active = self.manager.active()
@@ -307,7 +307,7 @@ class WorkspaceService:
             if p.get('apply') and self._owns(doc, active):
                 try:
                     if Path(active['config_path']).resolve() != self.repo.runtime_path(doc).resolve():
-                        return {'profile': saved, 'reload': {'status': 3, 'message': '配置已保存，请重启助手以使用新版配置存储。'}}
+                        return {'profile': saved, 'reload': {'status': 3, 'message': '配置已保存，请重启配置以使用新版配置存储。'}}
                     self.repo.prepare_runtime(doc)
                     return {'profile': saved, 'reload': self.manager.reload_config()}
                 except Exception as error: return {'profile': saved, 'error': '配置已保存，尚未应用：' + str(error)}

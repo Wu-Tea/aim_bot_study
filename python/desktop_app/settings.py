@@ -35,7 +35,7 @@ def validate_custom_theme(options):
         raise ValueError('高光须在 0% 到 100% 之间。')
     pattern, seed = options.get('pattern', 'mottled'), options.get('seed', 1261)
     if pattern not in ('linear', 'mottled', 'multi'):
-        raise ValueError('请选择可用的背景排布。')
+        raise ValueError('请选择可用的背景样式。')
     if type(seed) is not int or not 0 <= seed <= 0xffffffff:
         raise ValueError('色块分布值无效。')
     return dict(**colors, frosted=frosted, transparency=transparency, highlight=highlight, pattern=pattern, seed=seed)

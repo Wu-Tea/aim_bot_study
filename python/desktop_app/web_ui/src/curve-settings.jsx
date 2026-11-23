@@ -31,7 +31,7 @@ const inputSnapshot = (profile, seeds) => {
   if (v['gamepad.output_transfer.enabled'] && v['gamepad.output_transfer.response_model'] === 'output_lut' && v['gamepad.output_transfer.custom_points']) {
     const prefix = 'gamepad.output_transfer.';
     const start = v[prefix+'deadzone'], end = v[prefix+'outer_deadzone'] ?? 0;
-    return { name: v[prefix+'curve_name'] || '输入转译曲线', points: decode(v[prefix+'custom_points']),
+    return { name: v[prefix+'curve_name'] || '手柄转译曲线', points: decode(v[prefix+'custom_points']),
       deadzone: { start:v[prefix+'input_start'] ?? 0, end:v[prefix+'input_end'] ?? 0 },
       compensation: { start:start+(1-start-end)*(v[prefix+'output_start'] ?? 0),
         end:end+(1-start-end)*(v[prefix+'output_end'] ?? 0) } };
@@ -73,16 +73,16 @@ export function CurveSettings({ draft, seeds, library, ready, fields, setValue, 
   return <>
     <section className="curve-settings-preview" aria-label="当前选择的曲线预览" {...material("card")}>
       <div className="curve-use-selectors">
-      <div className="curve-input-field"><div className="field-label"><label htmlFor="input-curve">用户输入转译曲线</label><FieldHelp field={{label:'用户输入转译曲线',help:'按“$value”把你的摇杆输入转换为输出。曲线越陡，相同输入带来的输出变化越大；不影响另一项 AI 输出解算曲线。'}} value={curveLabel(input)}/></div>
-        <Select id="input-curve" aria-label="用户输入转译曲线" value={inputId} disabled={!ready}
+      <div className="curve-input-field"><div className="field-label"><label htmlFor="input-curve">手柄转译曲线</label></div>
+        <Select id="input-curve" value={inputId} disabled={!ready}
           onChange={(e) => stage(catalog.options.find((item) => item.id === e.target.value), ai)}>{catalog.options.map((e) => <option key={e.id} value={e.id}>{optionLabel(e)}</option>)}</Select></div>
-      <div className="stack"><div className="field-label"><label htmlFor="ai-curve">AI 输出解算曲线</label><FieldHelp field={{label:'AI 输出解算曲线',help:'按“$value”把 AI 所需的镜头响应换算成摇杆输出。应与游戏的实际响应一致；选择它不会更换你的手动输入曲线。'}} value={curveLabel(ai)}/></div><Select id="ai-curve" aria-label="AI 输出解算曲线" value={aiId} disabled={!ready}
+      <div className="stack"><div className="field-label"><label htmlFor="ai-curve">AI 响应曲线</label><FieldHelp field={{label:'AI 响应曲线',help:'选择游戏当前使用的响应曲线。AI 据此将镜头速度换算为推杆量。'}}/></div><Select id="ai-curve" value={aiId} disabled={!ready}
         onChange={(e) => stage(input, catalog.options.find((item) => item.id === e.target.value))}>{catalog.options.map((e) => <option key={e.id} value={e.id}>{optionLabel(e)}</option>)}</Select></div>
       </div>
       <div className="chart">
         <div className="curve-legend"><span className="curve-key-output">手动输出</span><span className="curve-key-target">AI 响应</span></div>
         <div className="chart-title"><span>输出 / 响应 %</span><span>输入 %</span></div>
-        <svg viewBox="0 0 660 280" aria-label="用户输入转译曲线与 AI 响应曲线" className="curve-composition-plot">
+        <svg viewBox="0 0 660 280" aria-label="手柄转译曲线与 AI 响应曲线" className="curve-composition-plot">
           {[0,.25,.5,.75,1].map((f) => <g key={f}><path d={`M50 ${230-f*200}H610M${50+f*560} 30V230`} stroke="var(--line-muted)"/><text x="6" y={234-f*200}>{f*100}</text><text x={50+f*560} y="260" textAnchor="middle">{f*100}</text></g>)}
           <path id="aiPreviewCurve" d={curvePath(displayPoints(ai),230,200)} fill="none" stroke="var(--accent)" strokeWidth="4"/>
           <path id="inputPreviewCurve" d={curvePath(inputPoints,230,200)} fill="none" stroke="var(--warning)" strokeWidth="2" strokeDasharray="9 5"/>

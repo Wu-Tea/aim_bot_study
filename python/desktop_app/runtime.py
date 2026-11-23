@@ -293,7 +293,7 @@ class RuntimeManager:
         with self.lock, launch_lock(self.root):
             active = self.active(scan_now=True)
             if active:
-                raise ValueError(f'当前正在运行 {active["game"]}，请先停止或使用切换并重启。')
+                raise ValueError(f'当前正在运行 {active["game"]}，请先停止配置，或选择「切换运行配置」。')
             validate_fields(document, [game])
             settings = effective(document, game)
             vision_enabled = lookup(settings, 'runtime.vision.enabled', True)
@@ -371,7 +371,7 @@ class RuntimeManager:
         with self.lock, launch_lock(self.root):
             record = self.active()
             if not record:
-                raise ValueError('应用未运行；设置会在下次启动时生效。')
+                raise ValueError('配置未运行，设置会在下次启动配置时生效。')
             document = tomllib.loads(Path(record.get('config_path', self.root / 'config.toml')).read_text(encoding='utf-8-sig'))
             validate_fields(document, [record['game']])
             return reload_config(record)
@@ -412,9 +412,9 @@ class RuntimeManager:
         if enabled:
             active = self.active()
             if not active:
-                raise ValueError('请先启动手柄应用，再打开识别调试窗口。')
+                raise ValueError('请选择「AI 瞄准辅助」并启动配置，再打开识别调试窗口。')
             if not active.get('vision_enabled', True):
-                raise ValueError('请切换到“AI协助”并重新启动配置，再打开识别调试窗口。')
+                raise ValueError('当前模式为「仅手柄转译」。请选择「AI 瞄准辅助」并重启配置，再打开识别调试窗口。')
             deadline = time.monotonic() + 25
             while not self.status().get('initialized'):
                 if not self.active() or time.monotonic() >= deadline:

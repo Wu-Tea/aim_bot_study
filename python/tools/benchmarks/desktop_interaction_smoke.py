@@ -61,7 +61,7 @@ def main():
 
         page.evaluate("window.failNext='curve_library'");nav('配置曲线')
         expect(btn('重新读取曲线库')).to_be_visible();btn('重新读取曲线库').click()
-        expect(page.get_by_label('用户输入转译曲线',exact=True)).to_be_enabled()
+        expect(page.get_by_label('手柄转译曲线',exact=True)).to_be_enabled()
         nav('曲线库');btn('新建曲线').click()
         name='交互闭环-'+str(time.time_ns())[-6:]
         field=page.get_by_label('库中曲线名称',exact=True);field.fill(name)
@@ -80,7 +80,7 @@ def main():
         assert 'curve_library_save' in page.evaluate('window.calls') and 'save' not in page.evaluate('window.calls')
         curve_id = next(x['id'] for x in rpc('curve_library')['entries'] if x['name'] == name)
         nav('配置曲线')
-        input_curve = page.get_by_label('用户输入转译曲线', exact=True)
+        input_curve = page.get_by_label('手柄转译曲线', exact=True)
         input_curve.select_option(curve_id)
         btn('保存配置').click()
         expect(page.locator('.save-state')).to_have_text('已保存')
@@ -277,10 +277,11 @@ def main():
         apply=page.locator('.top-actions').get_by_role('button',name='保存并应用',exact=True)
         expect(apply).to_have_class('primary')
         assert abs(apply.evaluate('e=>e.getBoundingClientRect().right')-start_right)<1
-        assert apply.evaluate('e=>e.previousElementSibling?.getAttribute("aria-label")')=='停止'
+        assert apply.evaluate('e=>e.previousElementSibling?.textContent.trim()')=='停止配置'
+        expect(page.locator('.runtime-strip').get_by_text('AI 瞄准辅助', exact=True)).to_be_visible()
         page.screenshot(path=str(OUT/'running-actions.png'),animations='disabled')
         page.set_viewport_size({'width':824,'height':600})
-        assert btn('停止').locator('span').bounding_box()['width']>0
+        assert btn('停止配置').locator('span').bounding_box()['width']>0
         assert page.locator('.window-controls').evaluate('e=>e.getBoundingClientRect().right<=innerWidth')
         page.set_viewport_size({'width':1348,'height':928})
         value=page.locator('[id="f-gamepad.ads.output_limit_x"]');value.fill('49')
@@ -307,9 +308,33 @@ def main():
         assert rpc('status')['record']['model_path'] == 'test.engine'
         page.reload()
         expect(page.locator('.run-state')).to_have_text('运行中 · 待重启')
-        btn('停止').click()
+        btn('停止配置').click()
         expect(page.locator('.run-state')).to_have_text('已停止')
-        expect(btn('停止')).to_have_count(0)
+        expect(btn('停止配置')).to_have_count(0)
+        mode = page.get_by_role('combobox', name='启动模式')
+        mode.select_option(label='仅手柄转译')
+        btn('启动配置').click()
+        open_page(page, '运行反馈')
+        expect(page.locator('.runtime-strip').get_by_text('仅手柄转译', exact=True)).to_be_visible()
+        expect(page.get_by_role('heading', name='仅手柄转译', exact=True)).to_be_visible()
+        original_id = rpc('status')['record']['profile_id']
+        nav('配置管理')
+        btn('新建配置').click()
+        dialog.get_by_role('textbox', name='名称').fill('切换验证')
+        dialog.get_by_role('button', name='创建配置', exact=True).click()
+        expect(mode).to_have_value('vision')
+        expect(page.locator('.runtime-strip')).to_contain_text('仅手柄转译')
+        mode.select_option(label='仅手柄转译')
+        btn('切换运行配置').click()
+        expect(dialog).to_contain_text('切换验证')
+        dialog.get_by_role('button', name='取消', exact=True).click()
+        assert rpc('status')['record']['profile_id'] == original_id
+        btn('切换运行配置').click()
+        dialog.get_by_role('button', name='切换运行配置', exact=True).click()
+        expect(page.locator('.runtime-profile')).to_contain_text('切换验证')
+        assert rpc('status')['record']['profile_id'] == page.locator('.profile-select').input_value()
+        btn('停止配置').click()
+        expect(page.locator('.run-state')).to_have_text('已停止')
         checks.append('Apply occupies the Start position, Stop stays visible at the minimum width and the Stop button exits the runtime')
         checks.append('Saved-only, failed application and confirmed application have distinct states and retry/cancel paths')
         assert not errors,errors

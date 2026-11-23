@@ -68,7 +68,11 @@ class WebServiceTests(unittest.TestCase):
         draft['values']['runtime.vision.enabled'] = True
         rejected = self.service.dispatch('start', draft)
         self.assertFalse(rejected['ok'])
-        self.assertIn('模型', rejected['error'])
+        self.assertIn('「AI 瞄准辅助」需要识别模型', rejected['error'])
+        manager = RuntimeManager(self.temp.name)
+        with patch.object(manager, 'active', return_value=result['status']['record']):
+            with self.assertRaisesRegex(ValueError, '仅手柄转译.*AI 瞄准辅助.*识别调试窗口'):
+                manager.set_fusion(True)
         self.assertEqual(self.runtime.stops, 0)
 
     def test_response_learning_is_removed_and_manual_calibration_is_preserved(self):
@@ -101,7 +105,7 @@ class WebServiceTests(unittest.TestCase):
         saved=self.call('save',draft)['profile']
         fields=self.call('bootstrap')['fields']
         priors=[f for f in fields if f['path'].endswith('_initial_scale')]
-        self.assertEqual([f['label'] for f in priors],['腰射（Hipfire）','开镜（ADS）'])
+        self.assertEqual([f['label'] for f in priors],['腰射','开镜'])
         self.assertFalse(any('_slow_initial_scale' in key for key in saved['values']))
         self.assertEqual(saved['config']['gamepad']['ai_aim']['body_slow_initial_scale'],123)
         from desktop_app.workspace import projection,toml_text
@@ -352,7 +356,7 @@ class WebServiceTests(unittest.TestCase):
             self.runtime.record = {'process_id': 123}
             result = self.service.dispatch('capture', {'enabled': False})
             self.assertFalse(result['ok'])
-            self.assertIn('先停止助手', result['error'])
+            self.assertIn('先停止配置', result['error'])
             setter.assert_not_called()
             self.runtime.record = None
             self.assertFalse(self.service.dispatch('capture', {'enabled': 'false'})['ok'])

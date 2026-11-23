@@ -9,6 +9,7 @@ HELP_TEXT = {
     'gamepad.bodylock.response_time_x_ms': '左右跟随以 $value 为基础。调短会加快纠偏，画面反馈较慢时会自动放缓。',
     'gamepad.bodylock.response_time_y_ms': '上下跟随以 $value 为基础。调短会加快纠偏，画面反馈较慢时会自动放缓。',
     'gamepad.follow_response_curve': '开启后用所选曲线转换手动摇杆输入。关闭时传递原始输入。AI 始终使用独立曲线。',
+    'runtime.vision.enabled': '「AI 瞄准辅助」使用识别模型辅助瞄准。「仅手柄转译」按手柄输入输出，无需识别模型。',
     'runtime.vision.model_path': '选择用于识别人形的 TensorRT 模型。助手会自动读取模型输入尺寸。',
     'runtime.vision.enemy_marker_color': '用 $value 识别敌方血条或名字。请与游戏颜色一致，并与友军颜色区分。',
     'runtime.vision.enemy_cue_enabled': '用敌方血条或名字协助搜索和遮挡定位。若标识造成误选，可关闭此项。',

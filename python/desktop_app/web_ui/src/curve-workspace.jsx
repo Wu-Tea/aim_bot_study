@@ -158,19 +158,19 @@ export function CurveWorkspace({ view, draft, seeds, fields, setValue, onApply, 
       <div className="curve-library-toolbar"><button onClick={() => setPreparing(false)}><ArrowLeft size={16} />返回曲线库</button><h2>制作转译曲线</h2>{compositionPending && <button onClick={() => setDiscard('composition')}>放弃制作</button>}</div>
       <section className="curve-compose-surface" {...material("card")}><div className="curve-selection">
         <label className="stack">当前游戏响应曲线<Select aria-label="当前游戏响应曲线" value={baseId} onChange={(e) => changeSelection(setBaseId, e.target.value)}>
-          <option value="">选择当前游戏响应曲线</option>{entries.map((e) => <option key={e.id} value={e.id}>{curveLabel(e)}{e.temporary ? '（临时导入）' : ''}</option>)}
+          <option value="">请选择</option>{entries.map((e) => <option key={e.id} value={e.id}>{curveLabel(e)}{e.temporary ? '（临时导入）' : ''}</option>)}
         </Select></label>
         <label className="stack">目标响应曲线<Select aria-label="目标响应曲线" value={targetId} onChange={(e) => changeSelection(setTargetId, e.target.value)}>
-          <option value="">选择目标响应曲线</option>
+          <option value="">请选择</option>
           {entries.map((e) => <option key={e.id} value={e.id}>{curveLabel(e)}</option>)}
         </Select></label>
         <div className="curve-selection-actions"><button className="primary" disabled={!base || !target || !ready} onClick={calculate}>计算转译曲线</button><button className="quiet" onClick={importCurve}>临时导入…</button></div>
       </div>
       {sample ? <div className="curve-layout curve-result">
         <div className="chart">
-          <div className="curve-legend"><span className="curve-key-game">基准响应</span><span className="curve-key-target">目标响应</span><span className="curve-key-output">转译输出</span></div>
+          <div className="curve-legend"><span className="curve-key-game">游戏响应</span><span className="curve-key-target">目标响应</span><span className="curve-key-output">转译输出</span></div>
           <div className="chart-title"><span>输出 / 响应 %</span><span>输入 %</span></div>
-          <svg viewBox="0 0 660 410" aria-label="基准、目标与转译三条曲线" className="curve-composition-plot">
+          <svg viewBox="0 0 660 410" aria-label="游戏响应、目标响应与转译输出" className="curve-composition-plot">
             {[0,.25,.5,.75,1].map((f) => <g key={f}><path d={`M50 ${360-f*310}H610M${50+f*560} 50V360`} stroke="var(--line-muted)"/><text x="6" y={364-f*310}>{f*100}</text><text x={50+f*560} y="390" textAnchor="middle">{f*100}</text></g>)}
             <path id="baseCurve" d={curvePath(displayPoints(base))} fill="none" stroke="var(--muted)" strokeWidth="2" strokeDasharray="6 5"/>
             <path id="targetCurve" d={curvePath(displayPoints(target))} fill="none" stroke="var(--accent)" strokeWidth="3"/>
