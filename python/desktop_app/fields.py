@@ -5,6 +5,7 @@ from .parameter_help import HELP_TEXT, DISPLAY_UNITS
 
 # path, label, type, fallback, allowed values/range
 GAME_FIELDS = [
+    ('runtime.vision.enabled', '启用视觉辅助', bool, True, None),
     ('gamepad.follow_response_curve', '跟随当前曲线转译', bool, False, None),
     ('runtime.vision.model_path', '识别模型', str, '', None),
     ('runtime.vision.enemy_marker_color', '敌人标识颜色', str, '#FF00FF', None),

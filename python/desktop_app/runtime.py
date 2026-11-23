@@ -296,13 +296,14 @@ class RuntimeManager:
                 raise ValueError(f'当前正在运行 {active["game"]}，请先停止或使用切换并重启。')
             validate_fields(document, [game])
             settings = effective(document, game)
+            vision_enabled = lookup(settings, 'runtime.vision.enabled', True)
             model_path = lookup(settings, 'runtime.vision.model_path', '')
             model = self.root / model_path
             if not self.executable.is_file():
                 raise ValueError('运行程序不存在，请先完成 Native 构建。')
-            if not model.is_file():
+            if vision_enabled and not model.is_file():
                 raise ValueError(f'模型文件不存在：{model}')
-            if os.environ.get('FUSION_FORCE_OFF', '').lower() in ('1', 'true', 'on'):
+            if vision_enabled and os.environ.get('FUSION_FORCE_OFF', '').lower() in ('1', 'true', 'on'):
                 raise ValueError('FUSION_FORCE_OFF 环境设置禁止启动当前显示通道。')
             session = datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:6]
             logs = self.root / 'runs/desktop/sessions' / session
@@ -312,10 +313,10 @@ class RuntimeManager:
             env = os.environ.copy()
             env['GAMEPAD_INPUT_LOG'] = '1'
             env['FUSION_SESSION'] = env.get('FUSION_SESSION', '').strip() or 'dev'
-            env['FUSION_ENABLED'] = '1'
+            env['FUSION_ENABLED'] = '1' if vision_enabled else '0'
             env['FUSION_SHOW_ALL_DETECTIONS'] = '0'
             config_path = Path(config_path or self.root / 'config.toml').resolve()
-            capture_folder = attach_capture(self.root, session, config_path, env)
+            capture_folder = attach_capture(self.root, session, config_path, env) if vision_enabled else None
             arguments = [str(self.executable), '--config', str(config_path), '--game', game]
             with stdout.open('wb') as out, stderr.open('wb') as err:
                 self.child = subprocess.Popen(arguments, cwd=self.root, env=env, stdout=out, stderr=err,
@@ -326,11 +327,11 @@ class RuntimeManager:
                 raise ValueError(tail(stderr) or '程序启动后立即退出，请查看日志。')
             from .curve_binding import runtime_curve_binding
             record = {'process_id': self.child.pid, 'process_created': identity['created'], 'game': game,
-                      'model_path': model_path,
+                      'model_path': model_path, 'vision_enabled': vision_enabled,
                       'curve_binding': runtime_curve_binding(document, game),
                       'executable_path': str(self.executable), 'config_path': str(config_path), 'profile_id': profile_id,
                       'stdout_path': str(stdout), 'stderr_path': str(stderr),
-                      'fusion_session': env['FUSION_SESSION'], 'fusion_channel_enabled': True,
+                      'fusion_session': env['FUSION_SESSION'], 'fusion_channel_enabled': vision_enabled,
                       'started_at_utc': datetime.now(timezone.utc).isoformat()}
             self.launch_record = record.copy()
             if capture_folder:
@@ -409,8 +410,11 @@ class RuntimeManager:
         if not enabled and not record:
             return None
         if enabled:
-            if not self.active():
+            active = self.active()
+            if not active:
                 raise ValueError('请先启动手柄应用，再打开识别调试窗口。')
+            if not active.get('vision_enabled', True):
+                raise ValueError('请切换到“AI协助”并重新启动配置，再打开识别调试窗口。')
             deadline = time.monotonic() + 25
             while not self.status().get('initialized'):
                 if not self.active() or time.monotonic() >= deadline:

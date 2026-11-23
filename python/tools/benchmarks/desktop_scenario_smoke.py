@@ -18,6 +18,9 @@ def main():
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto('http://127.0.0.1:8877')
         expect(page.locator('.target-silhouette')).to_be_visible()
+        modes = page.get_by_role('combobox', name='启动模式').locator('option')
+        expect(modes).to_have_text(['AI协助', '原生转译'])
+        assert modes.evaluate_all('items => items.map(item => item.value)') == ['vision', 'gamepad']
         initial_requests = page.evaluate('calls.filter(c => c.command === "geometry").length')
         behavior_tab(page, '控制响应')
         behavior_tab(page, '目标规则')

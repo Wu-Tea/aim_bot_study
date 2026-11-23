@@ -34,6 +34,7 @@ class TestRuntime:
         from desktop_app.curve_binding import runtime_curve_binding
         from desktop_app.settings import lookup
         self.record['model_path'] = lookup(document, 'runtime.vision.model_path', '')
+        self.record['vision_enabled'] = lookup(document, 'runtime.vision.enabled', True)
         self.record['curve_binding'] = runtime_curve_binding(document, game)
         return self.record
     def stop(self): self.stops += 1; self.record = None
@@ -53,6 +54,23 @@ class TestRuntime:
 
 
 class WebServiceTests(unittest.TestCase):
+    def test_translation_start_persists_mode_and_skips_model_inspection(self):
+        draft = deepcopy(self.profile)
+        self.assertTrue(draft['values']['runtime.vision.enabled'])
+        draft['values'].update({'runtime.vision.enabled': False, 'runtime.vision.model_path': ''})
+        with patch.object(self.runtime, 'inspect_model', side_effect=AssertionError('unexpected model load')):
+            result = self.call('start', draft)
+        self.assertFalse(result['profile']['config']['runtime']['vision']['enabled'])
+        import tomllib
+        path = Path(result['status']['record']['config_path'])
+        self.assertFalse(tomllib.loads(path.read_text(encoding='utf-8'))['runtime']['vision']['enabled'])
+        draft = result['profile']
+        draft['values']['runtime.vision.enabled'] = True
+        rejected = self.service.dispatch('start', draft)
+        self.assertFalse(rejected['ok'])
+        self.assertIn('模型', rejected['error'])
+        self.assertEqual(self.runtime.stops, 0)
+
     def test_response_learning_is_removed_and_manual_calibration_is_preserved(self):
         fields=self.call('bootstrap')['fields']
         self.assertFalse(any('learning' in f['path'] for f in fields))

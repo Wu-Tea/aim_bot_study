@@ -94,6 +94,8 @@ function App() {
     viewport = useRef(null);
   const draft = drafts[selected];
   const selectedModel = modelPath(draft);
+  const visionEnabled = draft?.values["runtime.vision.enabled"] !== false;
+  const canLaunch = !!draft && (!visionEnabled || !!selectedModel);
   const profileMatches = page === "profiles" ? Object.values(drafts).filter(profile =>
     profile.name.toLocaleLowerCase().includes((profileQuery || "").trim().toLocaleLowerCase())) : [];
   const captureNote = status.capture?.message === '已关闭' ? '' : status.capture?.message;
@@ -170,9 +172,10 @@ function App() {
   const curveBindingKnown = !!(active?.curve_binding && saved[selected]?.curve_binding);
   const modelBindingKnown = typeof active?.model_path === "string";
   const needsRestart = owned && (restartFor === active.process_id ||
-    (modelBindingKnown && active.model_path !== modelPath(saved[selected])) ||
+    ((active.vision_enabled !== false) !== visionEnabled) ||
+    (visionEnabled && modelBindingKnown && active.model_path !== modelPath(saved[selected])) ||
     (curveBindingKnown && JSON.stringify(active.curve_binding) !== JSON.stringify(saved[selected].curve_binding)));
-  const canApply = owned && !needsRestart && (!modelBindingKnown || active.model_path === selectedModel);
+  const canApply = owned && !needsRestart && (!visionEnabled || !modelBindingKnown || active.model_path === selectedModel);
   const appliedState = owned && application?.processId === active.process_id ? application.state : null;
   const setDraft = (d) => setDrafts((prev) => ({ ...prev, [d.id]: d }));
   const curveWorkspaceCache = useRef({});
@@ -440,7 +443,7 @@ function App() {
       applyResult(await rpc("save", { ...proposal(), apply })),
     );
   const start = (candidate = draft, confirmed_runtime = null) =>
-    safely("正在校验模型与配置…", async () => {
+    safely("正在校验启动配置…", async () => {
       const result = await rpc("start", {
         ...proposal(candidate),
         confirmed_runtime,
@@ -659,7 +662,7 @@ function App() {
     ...(draft ? [
         null,
         ...(canApply ? [{ label: "仅保存配置", action: () => save(false) }] : []),
-        ...(owned && !needsRestart && selectedModel ? [{
+        ...(owned && !needsRestart && canLaunch ? [{
           label: "重启当前配置…",
           action: () => start(),
           disabled: transitioning,
@@ -719,7 +722,7 @@ function App() {
   const applyLabel = appliedState === "failed" ? "重试应用" : "保存并应用";
   const startLabel = needsRestart ? "保存并重启"
     : active ? "切换并启动" : "启动配置";
-  const showPrimaryAction = canApply || (selectedModel && (!owned || needsRestart));
+  const showPrimaryAction = canApply || (canLaunch && (!owned || needsRestart));
   const processing = !!busy || transitioning;
   const PrimaryIcon = processing ? LoaderCircle : canApply ? Save : Play;
   const showingModel = page === "tuning" && tab === "perception";
@@ -922,7 +925,12 @@ function App() {
               {boot && <Menu label="更多设置" disabled={!!busy} items={menuItems} />}
             </div>
             <div className="top-actions">
-              {draft && !selectedModel && !showingModel && <button className="quiet" disabled={!!busy} title="设置识别模型"
+              {draft && <Select id="launch-mode" aria-label="启动模式"
+                value={visionEnabled ? "vision" : "gamepad"} disabled={processing}
+                onChange={event => setValue("runtime.vision.enabled", event.target.value === "vision")}>
+                <option value="vision">AI协助</option><option value="gamepad">原生转译</option>
+              </Select>}
+              {draft && visionEnabled && !selectedModel && !showingModel && <button className="quiet" disabled={!!busy} title="设置识别模型"
                 onClick={() => editBehavior("perception", "model-picker")}>
                 <Box size={15} /><span>设置识别模型</span>
               </button>}

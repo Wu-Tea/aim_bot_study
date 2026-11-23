@@ -97,7 +97,9 @@ void apply_runtime_vision_value(
     VisionRuntimeConfig& config,
     const std::string& key,
     const std::string& value) {
-    if (key == "crop_width" || key == "capture_width") {
+    if (key == "enabled") {
+        config.enabled = parse_bool_value(value);
+    } else if (key == "crop_width" || key == "capture_width") {
         config.capture_width = parse_int_value(value);
     } else if (key == "crop_height" || key == "capture_height") {
         config.capture_height = parse_int_value(value);
@@ -181,6 +183,7 @@ void apply_runtime_vision_value(
 bool is_known_key(const std::string& section, const std::string& key) {
     static const std::unordered_set<std::string> runtime_keys{"profile"};
     static const std::unordered_set<std::string> vision_keys{
+        "enabled",
         "friendly_filter_enabled", "enemy_cue_enabled", "enemy_marker_color", "friendly_marker_color", "target_height_ratio", "target_wide_low_height_ratio", "cue_pickup_offset_y_px",
         "crop_width", "capture_width", "crop_height", "capture_height",
         "tensor_width", "tensor_height", "require_isotropic_resize", "capture_fps",

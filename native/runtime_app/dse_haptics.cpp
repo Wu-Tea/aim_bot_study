@@ -169,7 +169,8 @@ private:
 };
 } // namespace
 
-DseHaptics::DseHaptics() {
+DseHaptics::DseHaptics(bool start_worker) {
+    if (!start_worker) return;
     wake_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (!wake_) return;
     try { worker_ = std::thread([this] { run(); }); }

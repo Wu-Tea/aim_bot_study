@@ -25,33 +25,34 @@ export function RuntimeStrip({ status, state, profileName }) {
         {state}
       </span>
       {profileName && <span className="runtime-profile" title={profileName}>运行配置：{profileName}</span>}
-      <div className="runtime-fps">
+      {status.record?.vision_enabled === false ? <span>原生转译</span> : <div className="runtime-fps">
         {frameRates(status.rates).map(({ label, value }) => (
           <span key={label}>{label} <strong>{value}</strong></span>
         ))}
         <span>FPS</span>
-      </div>
+      </div>}
     </footer>
   );
 }
 
 export function Feedback({ status, logs, run, children }) {
   const metrics = frameRates(status.rates);
+  const translationOnly = status.record?.vision_enabled === false;
   return (
     <>
       <section className="feedback-panel">
         <div className="sectionhead">
           <div className="field-label">
-            <h2>识别帧率</h2>
-            <FieldHelp field={{ label: '识别帧率', help: '每秒处理的新识别结果数。开镜统计按实体扳机开镜时间计算。暂无有效样本时显示「—」。' }} />
+            <h2>{translationOnly ? '原生转译' : '识别帧率'}</h2>
+            {!translationOnly && <FieldHelp field={{ label: '识别帧率', help: '每秒处理的新识别结果数。开镜统计按实体扳机开镜时间计算。暂无有效样本时显示「—」。' }} />}
           </div>
           <button className="quiet" onClick={logs}><FileText size={16} /><span>查看运行日志</span></button>
         </div>
-        <dl className="fps-grid" {...material("card")}>
+        {!translationOnly && <dl className="fps-grid" {...material("card")}>
           {metrics.map(({ label, value }) => (
             <div key={label}><dt>{label}</dt><dd>{value} <small>FPS</small></dd></div>
           ))}
-        </dl>
+        </dl>}
         {status.device && <div className="row field-row feedback-controller">
           <span>运行手柄</span><span className="small muted">{status.device}</span>
         </div>}
@@ -59,7 +60,7 @@ export function Feedback({ status, logs, run, children }) {
         {(status.initialized || status.fusion || status.device) && <div className="row field-row">
           <span>虚拟输出</span><span className="small muted">{status.virtual_connected ? '已连接' : '未连接'}</span>
         </div>}
-        {(status.initialized || status.fusion) && <div className="row field-row">
+        {((status.initialized && !translationOnly) || status.fusion) && <div className="row field-row">
           <label htmlFor="fusion-state">识别调试窗口</label>
           <input id="fusion-state" type="checkbox" className="switch" checked={!!status.fusion}
             onChange={(event) => {

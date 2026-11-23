@@ -43,7 +43,7 @@ python scripts/release/package_desktop_release.py output/desktop-local.zip --sha
 
 省略 `--shared-tensorrt-bin` 会将 TensorRT DLL 随包分发。两种包都使用现有的 Windows 桌面环境、Python/WebView2、显卡和设备驱动；「性能采集」还使用本机的 PresentMon。ZIP 含当前个人 Profile，适合本人试用。
 
-日常验收运行 `D:\env\python\python.exe python/tools/check_app.py`，共 99 项。针对工作区改动运行时加 `--changed`，可用 `--list` 预览选中的基础、算法和关联模块用例。修改 C++ 后加 `--build`。全量产品验收用 `--full`，共 167 项。GUI 检查使用独立 Windows 桌面。[选测规则和专项入口](docs/project/CONFIGURATION_AND_CHECKS.md#根据改动选测试)
+日常验收运行 `D:\env\python\python.exe python/tools/check_app.py`，共 101 项。针对工作区改动运行时加 `--changed`，可用 `--list` 预览选中的基础、算法和关联模块用例。修改 C++ 后加 `--build`。全量产品验收用 `--full`，共 169 项。GUI 检查使用独立 Windows 桌面。[选测规则和专项入口](docs/project/CONFIGURATION_AND_CHECKS.md#根据改动选测试)
 
 已有 ONNX 可使用 SDK 原生工具构建新 engine：
 

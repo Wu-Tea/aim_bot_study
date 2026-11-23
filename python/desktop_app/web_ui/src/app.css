@@ -18,6 +18,7 @@
 .save-state { display: flex; align-items: center; gap: 8px; font-size: var(--font-small); color: var(--muted); white-space: nowrap; }
 .dirty { color: var(--warning); }
 .top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.top-actions #launch-mode { width: 10.5em; }
 .run-state { display: flex; align-items: center; gap: 8px; font-size: var(--font-small); color: var(--muted); white-space: nowrap; margin-right: 12px; }
 .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--success); flex-shrink: 0; }
 .dot.off { background: var(--disabled); }

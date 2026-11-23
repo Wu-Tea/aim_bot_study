@@ -10,7 +10,7 @@ namespace runtime_app {
 // publishes only a scalar event. Neither opens audio devices nor waits for them.
 class DseHaptics {
 public:
-    DseHaptics();
+    explicit DseHaptics(bool start_worker = true);
     ~DseHaptics();
     DseHaptics(const DseHaptics&) = delete;
     DseHaptics& operator=(const DseHaptics&) = delete;

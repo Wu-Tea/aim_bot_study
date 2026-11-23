@@ -36,7 +36,8 @@ def schema():
         meta = field_presentation(path)
         # Keep legacy "both" readable/persistable, but offer only single buttons in the GUI.
         choices = ('RT', 'RB') if path == 'gamepad.auto_fire.manual_fire_input' else limits
-        if path == 'gamepad.follow_response_curve': group = '响应曲线'
+        if path == 'runtime.vision.enabled': group = '启动模式'
+        elif path == 'gamepad.follow_response_curve': group = '响应曲线'
         elif path.startswith('runtime.vision.'):
             group = '目标与识别' if path.endswith(('friendly_filter_enabled', 'enemy_cue_enabled', 'enemy_marker_color', 'friendly_marker_color', 'target_height_ratio', 'target_wide_low_height_ratio', 'cue_pickup_offset_y_px')) else '捕获与模型'
         elif path.startswith('runtime.input.'): group = '输入设备'
@@ -179,7 +180,7 @@ class WorkspaceService:
         status = self.manager.status()
         record = status.get('record')
         status['rates'] = None
-        if record:
+        if record and record.get('vision_enabled', True):
             try:
                 status['rates'] = self.manager.frame_rates(record)
             except (OSError, ValueError) as error:
@@ -274,10 +275,11 @@ class WorkspaceService:
                     self.manager.validate(path, [doc['game']])
                 return self._view(doc, p['revision'])
             if command == 'start':
-                model = lookup(doc['config'],'runtime.vision.model_path','')
-                if not model: raise ValueError('请先在「行为设置 → 画面感知」绑定识别模型。')
-                changes = self._model_changes(doc['config'], self.manager.inspect_model(model))
-                if changes: return {'needs_model_sync': changes}
+                if lookup(doc['config'], 'runtime.vision.enabled', True):
+                    model = lookup(doc['config'],'runtime.vision.model_path','')
+                    if not model: raise ValueError('请先在「行为设置 → 画面感知」绑定识别模型。')
+                    changes = self._model_changes(doc['config'], self.manager.inspect_model(model))
+                    if changes: return {'needs_model_sync': changes}
                 active = self.manager.active()
                 identity = [active.get('process_id'), str(active.get('process_created'))] if active else None
                 if active and p.get('confirmed_runtime') != identity:

@@ -1196,6 +1196,33 @@ void register_vision_service_tests(native_test::Registry& registry) {
         relay.stop();
         REQUIRE(accepted > 0 && rejected >= 3 && writes.load() > 240);
     });
+    registry.add_case("BaseRuntimeFreshness", "standalone_gamepad_translation", [] {
+        controller_native::GamepadRuntimeConfig config;
+        config.follow_response_curve = true;
+        config.aim_response_curve.algorithm = controller_native::AimResponseCurveAlgorithm::CustomLut;
+        config.aim_response_curve.custom_count = 3;
+        config.aim_response_curve.custom_stick = {0.f, .5f, 1.f};
+        config.aim_response_curve.custom_response = {0.f, .25f, 1.f};
+        controller_native::PhysicalGamepadState input;
+        input.connected = input.rb = true;
+        input.right_x = .5f;
+        input.left_x = -.6f;
+        input.left_trigger = 1.f;
+        controller_native::GamepadOutputState output;
+        unsigned writes = 0;
+        runtime_app::ManualRelay relay([&] { return input; }, [&](const auto& value) {
+            ++writes;
+            output = value;
+            return controller_native::VirtualGamepadUpdateResult{};
+        }, 1000, config);
+        relay.translate_once(1);
+        REQUIRE(writes == 1 && output.right_x == .25f && output.left_x == -.6f);
+        REQUIRE(output.left_trigger == 1.f && output.rb && !output.right_trigger);
+        input.connected = false;
+        relay.translate_once(2);
+        REQUIRE(writes == 2 && output.right_x == 0.f && output.left_x == 0.f);
+        REQUIRE(!output.rb && !output.left_trigger);
+    });
     registry.add_context_case("BaseRuntimeFreshness", "manual_relay_randomized_short_long_input_streams", [](const native_test::TestContext& context) {
         std::ofstream report(context.artifact_path("manual-relay-randomized.csv"));
         REQUIRE(report.good());

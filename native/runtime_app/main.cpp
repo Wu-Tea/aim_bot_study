@@ -160,6 +160,7 @@ void dump_effective_config(const controller_native::RuntimeConfig& config, std::
     line("runtime.provenance.build_commit", config.build_commit);
     line("runtime.provenance.control_architecture_version", config.control_architecture_version);
     line("runtime.provenance.control_event_schema_version", config.control_event_schema_version);
+    line("runtime.vision.enabled", config.vision.enabled);
     line("runtime.vision.capture_width", config.vision.capture_width);
     line("runtime.vision.capture_height", config.vision.capture_height);
     line("runtime.vision.tensor_width", config.vision.tensor_width);
@@ -274,6 +275,11 @@ void dump_effective_config(const controller_native::RuntimeConfig& config, std::
 void print_startup_summary(
     const CliOptions& options,
     const controller_native::RuntimeConfig& config) {
+    if (!config.vision.enabled) {
+        std::cout << "[NativeRuntime] mode=gamepad_translation game=" << config.game
+                  << " vision=off controller_hz=" << config.scheduler.controller_tick_hz << '\n';
+        return;
+    }
     std::cout
         << "[NativeRuntime] config=" << options.config_path.string()
         << " game=" << config.game

@@ -19,6 +19,7 @@ string(JSON COD_CONTROL_ARCHITECTURE_VERSION GET "${_architecture_json}" version
 add_executable(cod_native_runtime
     runtime_app/main.cpp
     runtime_app/runtime_loop.cpp
+    runtime_app/physical_input_selection.cpp
     runtime_app/dse_haptics.cpp
     runtime_app/runtime_loop_diagnostics.cpp
     runtime_app/runtime_reload_policy.cpp

@@ -15,6 +15,7 @@ namespace controller_native {
 #undef NATIVE_EDITABLE_FLOAT
 
 struct VisionRuntimeConfig {
+    bool enabled = true;
     int capture_width = 640;
     int capture_height = 512;
     int tensor_width = 480;

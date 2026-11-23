@@ -46,6 +46,7 @@ private:
             output_started, output_finished;
         std::uint64_t physical_read_ns;
     };
+    void run_assisted();
     void run_once(const ManualRelay::Sample& input_sample);
     void record_vision_diagnostics(bool aiming);
     void record_tick_diagnostics(
@@ -58,6 +59,7 @@ private:
     void submit_vision_result(const vision_native::VisionResult& result,
                               std::uint64_t controller_consume_ns,
                               std::uint64_t published_at_ns);
+    void open_physical_gamepad();
     controller_native::PhysicalGamepadState read_physical_gamepad();
     bool should_stop_requested() const;
 

@@ -1,6 +1,7 @@
 #include "runtime_reload_policy.h"
 #include "vision_engine_service_poller.h"
 #include "runtime_loop.h"
+#include "physical_input_selection.h"
 #include "relay_delivery_feedback.h"
 #include "selection_execution_feedback.h"
 #include "live_pipeline_trace.h"
@@ -43,7 +44,7 @@ RuntimeTelemetryOptions telemetry_options_from(
     const controller_native::RuntimeConfig& config,
     const std::filesystem::path& session_directory) {
     RuntimeTelemetryOptions options;
-    options.enabled = config.telemetry.enabled;
+    options.enabled = config.vision.enabled && config.telemetry.enabled;
     options.preserve_on_lock_contention = std::getenv("AIMLAB_DIAGNOSTIC_SESSION_DIR") != nullptr;
     options.directory = session_directory.empty()
         ? std::filesystem::path(config.telemetry.directory)
@@ -57,7 +58,7 @@ RuntimeTelemetryOptions telemetry_options_from(
 
 LogSessionOptions log_session_options_from(const controller_native::RuntimeConfig& config) {
     LogSessionOptions options;
-    options.enabled = config.telemetry.enabled;
+    options.enabled = config.vision.enabled && config.telemetry.enabled;
     options.root = config.telemetry.directory;
     options.git_commit = config.build_commit;
     options.control_architecture_version = config.control_architecture_version;
@@ -153,115 +154,11 @@ bool gamepad_perf_log_enabled(bool perf_log) {
     return perf_log && environment_flag_enabled("GAMEPAD_PERF_LOG");
 }
 
-void log_xinput_slot_table(const std::vector<controller_native::XInputUserSlot>& slots);
-void log_sdl_joystick_table(const std::vector<controller_native::SdlJoystickDevice>& devices);
-
-std::unique_ptr<controller_native::SdlGamepadReader> open_sdl_input_reader(
-    const controller_native::GamepadRuntimeConfig& config);
-
-unsigned int select_xinput_user_index(
-    const controller_native::GamepadRuntimeConfig& config,
-    bool enabled) {
-    if (!enabled) {
-        return 0;
-    }
-
-    const std::vector<controller_native::XInputUserSlot> slots =
-        controller_native::scan_xinput_user_slots();
-    if (input_log_enabled()) {
-        log_xinput_slot_table(slots);
-    }
-
-    if (!config.xinput_auto_detect) {
-        const unsigned int fixed_index = std::min<unsigned int>(config.xinput_user_index, 3u);
-        if (input_log_enabled()) {
-            std::cout << "[NativeRuntime] XInput fixed selection index=" << fixed_index << '\n';
-        }
-        return fixed_index;
-    }
-
-    const unsigned int fallback_index = std::min<unsigned int>(config.xinput_user_index, 3u);
-    for (const controller_native::XInputUserSlot& slot : slots) {
-        if (slot.connected) {
-            if (input_log_enabled()) {
-                std::cout << "[NativeRuntime] XInput auto selection index=" << slot.user_index
-                          << " (lowest connected)\n";
-            }
-            return slot.user_index;
-        }
-    }
-
-    if (input_log_enabled()) {
-        std::cout << "[NativeRuntime] XInput auto selection found no connected slots; fallback index="
-                  << fallback_index << '\n';
-    }
-    return fallback_index;
-}
-
-std::unique_ptr<controller_native::SdlGamepadReader> open_sdl_input_reader(
-    const controller_native::GamepadRuntimeConfig& config) {
-    const std::vector<controller_native::SdlJoystickDevice> devices =
-        controller_native::scan_sdl_joystick_devices();
-    if (input_log_enabled()) {
-        log_sdl_joystick_table(devices);
-    }
-    if (!config.input_device_id.empty()) {
-        const int selected = controller_native::select_sdl_reconnect_device(
-            devices, {}, 4, 0, config.input_device_id);
-        if (selected >= 0) {
-            auto reader = std::make_unique<controller_native::SdlGamepadReader>(selected, config.input_device_id);
-            if (reader->available()) return reader;
-        }
-        throw std::runtime_error("selected input device is unavailable or ambiguous: " + config.input_device_name);
-    }
-    for (const controller_native::SdlJoystickDevice& device : devices) {
-        if (!device.opened) {
-            continue;
-        }
-        auto reader = std::make_unique<controller_native::SdlGamepadReader>(device.device_index);
-        if (reader->available()) {
-            if (input_log_enabled()) {
-                std::cout << "[NativeRuntime] selected SDL joystick index="
-                          << reader->device_index() << " name=\"" << reader->device_name() << "\"\n";
-            }
-            return reader;
-        }
-    }
-    if (input_log_enabled()) {
-        std::cout << "[NativeRuntime] no SDL joystick input selected; falling back to XInput\n";
-    }
-    return nullptr;
-}
-
-void log_sdl_joystick_table(const std::vector<controller_native::SdlJoystickDevice>& devices) {
-    std::cout << "[NativeRuntime] SDL joystick scan:\n";
-    if (devices.empty()) {
-        std::cout << "[NativeRuntime]   no devices\n";
-        return;
-    }
-    std::cout << "[NativeRuntime]   index | state | axes | buttons | hats | name\n";
-    for (const controller_native::SdlJoystickDevice& device : devices) {
-        std::cout << "[NativeRuntime]   " << device.device_index << "     | "
-                  << (device.opened ? "open" : "closed") << "  | "
-                  << device.axes << "    | " << device.buttons << "       | "
-                  << device.hats << "    | " << device.name << '\n';
-    }
-}
-
-void log_xinput_slot_table(const std::vector<controller_native::XInputUserSlot>& slots) {
-    std::cout << "[NativeRuntime] XInput slot scan:\n";
-    std::cout << "[NativeRuntime]   index | state\n";
-    for (const controller_native::XInputUserSlot& slot : slots) {
-        std::cout << "[NativeRuntime]   " << slot.user_index << "     | "
-                  << (slot.connected ? "connected" : "empty") << '\n';
-    }
-}
-
 }  // namespace
 
 int probe_physical_input(const controller_native::GamepadRuntimeConfig& config) {
-    auto sdl = open_sdl_input_reader(config);
-    controller_native::XInputReader xinput(select_xinput_user_index(config, sdl == nullptr));
+    auto sdl = open_sdl_input_reader(config, input_log_enabled());
+    controller_native::XInputReader xinput(select_xinput_user_index(config, sdl == nullptr, input_log_enabled()));
     std::cout << "[InputProbe] backend=" << (sdl ? "SDL" : "XInput")
               << " name=" << (sdl ? sdl->device_name() : "XInput") << '\n';
     int connected_samples = 0;
@@ -297,7 +194,7 @@ RuntimeLoop::RuntimeLoop(
     : config_(live_control_config(std::move(config))),
       perf_logger_(gamepad_perf_log_enabled(perf_log)),
       perf_summary_logger_(PerfSummaryOptions{
-          config_.performance.enabled,
+          config_.vision.enabled && config_.performance.enabled,
           config_.performance.interval_ms,
           std::filesystem::path(config_.performance.directory),
           config_.performance.stdout_enabled,
@@ -318,6 +215,7 @@ RuntimeLoop::RuntimeLoop(
       downward_diagnostics_(DownwardPullDiagnostics::from_environment()),
       perf_log_(perf_log),
       gamepad_perf_log_(gamepad_perf_log_enabled(perf_log)),
+      dse_haptics_(config_.vision.enabled),
       input_reader_(0),
       controller_(config_.gamepad),
       output_composer_(config_.gamepad.output_transfer, config_.gamepad.ai_aim.adapter_direct_mouse_manual
@@ -332,7 +230,7 @@ RuntimeLoop::RuntimeLoop(
               config_.gamepad.enemy_mark.lt_cooldown_ms)),
       vision_delivery_gate_(config_.gamepad.tracker.max_observation_age_ms) {
     telemetry_.start();
-    live_trace_ = LivePipelineTrace::from_environment();
+    if (config_.vision.enabled) live_trace_ = LivePipelineTrace::from_environment();
     max_ticks_ = max_ticks;
     // Preserve physical forwarding even while model/CUDA initialization is
     // slow. These callbacks touch only already-constructed input/output owners.
@@ -341,29 +239,23 @@ RuntimeLoop::RuntimeLoop(
     dse_haptics_.configure(config_.gamepad.detection_haptics.enabled,
                            config_.gamepad.detection_haptics.strength);
     manual_relay_ = std::make_unique<ManualRelay>(
-        [this, initialized = false]() mutable {
+        [this, initialized = !config_.vision.enabled]() mutable {
             if (!initialized) {
-                // Open, poll/reconnect, and close SDL on its sole I/O owner.
-                sdl_input_reader_ = open_sdl_input_reader(config_.gamepad);
-                input_reader_ = controller_native::XInputReader(
-                    select_xinput_user_index(config_.gamepad, sdl_input_reader_ == nullptr));
-                selected_xinput_user_index_ = input_reader_.user_index();
-                if (input_log_enabled() && sdl_input_reader_) {
-                    AsyncConsoleLine{} << "[NativeRuntime] physical input backend=SDL joystick"
-                        << " index=" << sdl_input_reader_->device_index()
-                        << " name=\"" << sdl_input_reader_->device_name() << "\"\n";
-                } else if (input_log_enabled()) {
-                    AsyncConsoleLine{} << "[NativeRuntime] XInput input index=" << selected_xinput_user_index_ << '\n';
-                }
+                open_physical_gamepad();
                 initialized = true;
             }
             return read_physical_gamepad();
         },
         [this, output_enabled](const controller_native::GamepadOutputState& output) {
             return output_enabled ? virtual_gamepad_->update(output)
-                : controller_native::VirtualGamepadUpdateResult{};
+                                  : controller_native::VirtualGamepadUpdateResult{};
         }, config_.scheduler.controller_tick_hz, config_.gamepad,
         [this] { sdl_input_reader_.reset(); }, live_trace_ != nullptr);
+    if (!config_.vision.enabled) {
+        // This thread owns SDL for the entire standalone run.
+        open_physical_gamepad();
+        return;
+    }
     manual_relay_->start();
     auto vision_engine = std::make_unique<vision_native::VisionEngine>(
         config_.vision.capture_width,
@@ -442,18 +334,23 @@ int RuntimeLoop::run() {
     (void)set_current_thread_priority(RuntimeThreadPriority::AboveNormal);
 
     const int tick_hz = std::max(1, config_.scheduler.controller_tick_hz);
-    std::cout << "[NativeRuntime] controller_scheduler=relay_input_event"
-              << " manual_relay_hz=" << tick_hz << '\n';
     std::exception_ptr failure;
     try {
-        std::uint64_t last_input_sequence = 0;
-        while (!should_stop_requested()) {
-            const auto input_sample = manual_relay_->wait_next(last_input_sequence);
-            last_input_sequence = input_sample.sequence;
-            run_once(input_sample);
-            if (max_ticks_ > 0 && tick_count_ >= max_ticks_) {
-                break;
+        if (!config_.vision.enabled) {
+            (void)set_current_thread_priority(RuntimeThreadPriority::Highest);
+            const auto period = std::chrono::nanoseconds(1'000'000'000ll / tick_hz);
+            AbsoluteDeadlineState schedule(std::chrono::steady_clock::now() - period, period);
+            InterruptibleDeadlineWait timer;
+            while (!should_stop_requested()) {
+                manual_relay_->translate_once(++tick_count_);
+                // All settings affecting manual translation are restart-scoped.
+                if (control_bridge_ && control_bridge_->take_prepared()) control_bridge_->complete();
+                if (max_ticks_ && tick_count_ >= max_ticks_) break;
+                schedule.advance_after_tick(std::chrono::steady_clock::now());
+                timer.wait_until(schedule.next_deadline());
             }
+        } else {
+            run_assisted();
         }
     } catch (...) {
         failure = std::current_exception();
@@ -476,7 +373,7 @@ int RuntimeLoop::run() {
     }
     frame_rates_.finish(steady_time_point_ns(std::chrono::steady_clock::now()));
     if (control_bridge_) control_bridge_->finish_frame_rates(frame_rates_.snapshot());
-    vision_service_->stop();
+    if (vision_service_) vision_service_->stop();
     perf_summary_logger_.stop();
     telemetry_collectors_.shutdown(steady_time_point_ns(std::chrono::steady_clock::now()));
     telemetry_.stop();
@@ -495,6 +392,18 @@ int RuntimeLoop::run() {
 
 void RuntimeLoop::request_stop() {
     stop_requested_.store(true);
+}
+
+void RuntimeLoop::run_assisted() {
+    std::cout << "[NativeRuntime] controller_scheduler=relay_input_event"
+              << " manual_relay_hz=" << config_.scheduler.controller_tick_hz << '\n';
+    std::uint64_t last_input_sequence = 0;
+    while (!should_stop_requested()) {
+        const auto sample = manual_relay_->wait_next(last_input_sequence);
+        last_input_sequence = sample.sequence;
+        run_once(sample);
+        if (max_ticks_ && tick_count_ >= max_ticks_) break;
+    }
 }
 
 void RuntimeLoop::apply_pending_config() {
@@ -820,12 +729,26 @@ void RuntimeLoop::run_once(const ManualRelay::Sample& input_sample) {
     }
 }
 
+void RuntimeLoop::open_physical_gamepad() {
+    sdl_input_reader_ = open_sdl_input_reader(config_.gamepad, input_log_enabled());
+    input_reader_ = controller_native::XInputReader(
+        select_xinput_user_index(config_.gamepad, sdl_input_reader_ == nullptr, input_log_enabled()));
+    selected_xinput_user_index_ = input_reader_.user_index();
+    if (input_log_enabled() && sdl_input_reader_) {
+        std::cout << "[NativeRuntime] physical input backend=SDL joystick"
+                  << " index=" << sdl_input_reader_->device_index()
+                  << " name=\"" << sdl_input_reader_->device_name() << "\"\n";
+    } else if (input_log_enabled()) {
+        std::cout << "[NativeRuntime] XInput input index=" << selected_xinput_user_index_ << '\n';
+    }
+}
+
 controller_native::PhysicalGamepadState RuntimeLoop::read_physical_gamepad() {
     if (sdl_input_reader_ != nullptr) {
         controller_native::PhysicalGamepadState state = sdl_input_reader_->read();
         if (state.connected) {
             if (!haptic_input_connected_) {
-                dse_haptics_.bind_device(sdl_input_reader_->device_path());
+                if (config_.vision.enabled) dse_haptics_.bind_device(sdl_input_reader_->device_path());
                 haptic_input_connected_ = true;
             }
             sdl_reconnect_throttle_.record_success();

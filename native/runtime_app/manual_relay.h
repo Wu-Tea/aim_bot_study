@@ -1,7 +1,7 @@
 #pragma once
 
 #include "controller_native/control_frame.h"
-#include "controller_native/manual_stick_translation.h"
+#include "controller_native/manual_output.h"
 #include "controller_native/output_composer.h"
 #include "runtime_timing.h"
 
@@ -74,6 +74,14 @@ public:
           period_(std::chrono::nanoseconds(1'000'000'000ll / std::max(1, hz))),
           close_(std::move(close)), trace_timing_(trace_timing) {}
     ~ManualRelay() { stop(); }
+    // Standalone translation owns both endpoints on the calling thread.
+    // There is no algorithm worker or delivery journal in this mode.
+    void translate_once(std::uint64_t sequence) {
+        Sample sample;
+        sample.physical = read_();
+        sample.sequence = sequence;
+        write_manual(sample);
+    }
     void start() {
         worker_ = std::thread([this] { run(); });
         std::unique_lock<std::mutex> lock(mutex_);
@@ -130,19 +138,11 @@ private:
         std::uint64_t sample_sequence, id;
         double visual_deadline_seconds;
     };
+    controller_native::VirtualGamepadUpdateResult write_manual(const Sample& sample) {
+        return write_(controller_native::compose_manual_output(sample.physical, sample.sequence, config_, manual_composer_));
+    }
     void send_manual(const Sample& sample) {
-        const auto physical = sample.physical.connected
-            ? sample.physical : controller_native::PhysicalGamepadState{};
-        auto frame = controller_native::ControlFrame::begin(physical,
-            pipeline_contract::ControllerTickId::from(sample.sequence),
-            pipeline_contract::EventSequence::from(sample.sequence));
-        const auto manual = controller_native::translate_manual_stick(
-            {physical.right_x, physical.right_y}, config_);
-        frame.pre_recoil_command() = pipeline_contract::PreRecoilStickCommand::from_stick(
-            manual, frame.sample_sequence());
-        if (manual_composer_.compose(frame) != controller_native::OutputComposeStatus::Ok)
-            throw std::runtime_error("manual relay input is invalid");
-        record_delivery(write_(*manual_composer_.finalized_output()), true);
+        record_delivery(write_manual(sample), true);
         continuity_broken_ = true;
         discontinuity_sequence_.fetch_add(1, std::memory_order_release);
     }
