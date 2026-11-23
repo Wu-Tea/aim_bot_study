@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { spatialTransition } from "./scene-motion";
 
 const plotWidth = 660, plotHeight = 410;
 function fitPlot(rect) {
@@ -47,8 +48,7 @@ export function useCurveNavigation(screen, cache) {
     layer.style.display = "block";
     const clip = scroll.getBoundingClientRect();
     layer.style.clipPath = `inset(${clip.top}px ${innerWidth-clip.right}px ${innerHeight-clip.bottom}px ${clip.left}px)`;
-    const animation = path.animate([{ transform: next.from }, { transform: fitPlot(bounds) }],
-      { duration: 210, easing: "cubic-bezier(.22,.75,.25,1)" });
+    const animation = path.animate([{ transform: next.from }, { transform: fitPlot(bounds) }], spatialTransition);
     const panel = root.current;
     const startScroll = scroll.scrollTop;
     const onScroll = () => { if (scroll.scrollTop !== startScroll) cancel(); };

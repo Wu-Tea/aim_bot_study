@@ -52,6 +52,14 @@ def check(browser, preference):
             return [p.x,p.y];
         }""")
         assert abs(x-thumb["x"]-thumb["width"]/2)<1 and abs(y-thumb["y"]-thumb["height"]/2)<1
+        first, middle, last = page.evaluate("""() => {
+            const animation = moves[0];
+            return [1/3, 1/2, 2/3].map(fraction => {
+                animation.currentTime = animation.effect.getTiming().duration * fraction;
+                return animation.effect.getComputedTiming().progress;
+            });
+        }""")
+        assert 0 < first < .1 and first < middle < .4 and .75 < last < 1, (first, middle, last)
         page.evaluate("moves[0].currentTime=80; moves[0].play()")
     back.press("Enter")
     expect(entry).to_be_focused()
