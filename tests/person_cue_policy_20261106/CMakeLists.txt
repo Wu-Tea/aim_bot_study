@@ -26,9 +26,10 @@ foreach(VERSION IN ITEMS before after)
 endforeach()
 add_executable(controller_cases EXCLUDE_FROM_ALL controller_main.cpp
  "${ROOT}/native/controller_native/target_pipeline_integration_tests.cpp")
+set(RUNTIME_BUILD_DIR "${ROOT}/native/build" CACHE PATH "Native build used by controller_cases")
 target_include_directories(controller_cases PRIVATE "${ROOT}/native" "${ROOT}/native/vision_native/include"
- "${ROOT}/runs/person-cue-policy-20261106/runtime-build/generated")
+ "${RUNTIME_BUILD_DIR}/generated")
 target_compile_definitions(controller_cases PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_compile_options(controller_cases PRIVATE /utf-8)
 target_link_libraries(controller_cases PRIVATE
- "${ROOT}/runs/person-cue-policy-20261106/runtime-build/$<CONFIG>/controller_native_core.lib" windowsapp)
+ "${RUNTIME_BUILD_DIR}/$<CONFIG>/controller_native_core.lib" windowsapp)

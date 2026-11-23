@@ -1,4 +1,4 @@
-"""Validate desktop settings against a candidate runtime without replacing dev."""
+"""Validate desktop settings against the current runtime or an explicit candidate."""
 import argparse
 from pathlib import Path
 import sys
@@ -10,8 +10,8 @@ sys.path[:0] = [str(ROOT / 'python'), str(ROOT / 'python/tests')]
 from desktop_app.runtime import RuntimeManager
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--runtime', type=Path, default=ROOT / 'runs/person-cue-policy-20261106/runtime-build/Release/cod_native_runtime.exe')
-parser.add_argument('--output', type=Path, default=ROOT / 'runs/person-cue-policy-20261106/desktop-tests.txt')
+parser.add_argument('--runtime', type=Path, default=ROOT / 'native/build/Release/cod_native_runtime.exe')
+parser.add_argument('--output', type=Path, default=ROOT / 'runs/person-cue-policy-20261106/desktop-tests-current.txt')
 args = parser.parse_args()
 candidate = args.runtime.resolve(strict=True)
 original_init = RuntimeManager.__init__

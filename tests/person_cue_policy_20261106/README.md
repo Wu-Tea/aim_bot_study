@@ -42,7 +42,7 @@ cue_pickup_offset_y_px = 40
 
 ## 复现与验证
 
-所有产物放在 `runs/person-cue-policy-20261106/`，候选程序单独构建，不覆盖 `native/build/Release/cod_native_runtime.exe`。
+回放使用 `runs/person-cue-policy-20261106/` 中的原基线。桌面检查和 `controller_cases` 默认使用 `native/build` 的当前构建。测试独立候选时，桌面检查可传入 `--runtime`，控制链可在 CMake 配置时设置 `-DRUNTIME_BUILD_DIR`。
 
 ```powershell
 python tests/person_cue_policy_20261106/prepare_baseline.py
