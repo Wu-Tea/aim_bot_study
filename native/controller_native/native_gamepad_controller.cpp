@@ -380,6 +380,7 @@ pipeline_contract::VisionObservationBatch NativeGamepadController::observation_b
     batch.capture_fresh = snapshot.frame_updated || snapshot.state.fresh_observation;
     batch.selector_identity_protocol = snapshot.selector_identity_protocol;
     batch.selector_target_generation = snapshot.selector_target_generation;
+    batch.selector_range_transfer = snapshot.selector_range_transfer;
     batch.selector_target_changed = snapshot.selector_target_changed;
     batch.selector_enemy_cue_current = snapshot.enemy_cue_current;
     batch.motion_cue_id = snapshot.motion_cue_id;

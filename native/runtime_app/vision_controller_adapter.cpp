@@ -97,6 +97,7 @@ controller_native::ControllerVisionSnapshot adapt_vision_result(
     snapshot.motion_cue_px = {result.motion_cue_x,result.motion_cue_y};
     snapshot.selector_identity_protocol = result.selector_identity_protocol;
     snapshot.selector_target_generation = result.selector_target_generation;
+    snapshot.selector_range_transfer = result.selector_range_transfer;
     snapshot.selector_target_changed = result.selector_target_changed;
     snapshot.enemy_cue_current = result.enemy_cue_current;
     snapshot.enemy_identity_confirmed = result.enemy_identity_confirmed;

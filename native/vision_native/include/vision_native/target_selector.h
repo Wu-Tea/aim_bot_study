@@ -76,6 +76,7 @@ public:
     struct TargetState {
         Candidate candidate;
         float score = 0.0f;
+        bool range_transfer = false;
         bool intent_applied = false;
         const char* intent_decision = "none";
         float intent_score = 0.0f;
@@ -219,7 +220,7 @@ private:
         const std::vector<Candidate>& candidates,
         const std::optional<std::pair<float, float>>& last_target_center,
         const pipeline_contract::UserAimIntent* intent,
-        const DetectionBatch& batch) const;
+        const DetectionBatch& batch);
     void attach_selection_candidates(VisionResult& result, std::vector<Detection> detections) const;
 
     std::optional<TargetState> resolve_active_target_transition(
@@ -246,6 +247,10 @@ private:
         bool single_credible_candidate,
         std::uint64_t observation_ns);
 
+    std::optional<TargetState> pointed_candidate_;
+    std::uint64_t pointed_capture_ns_ = 0;
+    std::uint64_t range_generation_ = 0;
+    bool gesture_spent_ = false;
     float frame_width_ = 0.0f;
     float frame_height_ = 0.0f;
     float screen_center_x_ = 0.0f;

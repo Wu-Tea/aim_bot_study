@@ -196,6 +196,7 @@ void test_selector_identity_survives_engine_result_copy_and_adapter() {
 
     vision_native::VisionResult targeting;
     targeting.selector_identity_protocol = true;
+    targeting.selector_range_transfer = true;
     targeting.has_selected_detection = true;
     targeting.selected_detection_index = 1;
     targeting.enemy_cue_current = true;
@@ -230,6 +231,12 @@ void test_selector_identity_survives_engine_result_copy_and_adapter() {
     require_true(
         snapshot.selector_identity_protocol,
         "VisionEngine result copy should preserve selector-owned identity protocol");
+    require_true(snapshot.selector_range_transfer,
+        "VisionEngine and adapter must carry the confirmed range transfer to Control");
+    targeting.selector_range_transfer = false;
+    vision_native::copy_selector_identity_fields(result, targeting);
+    require_true(!runtime_app::adapt_vision_result(result).selector_range_transfer,
+        "a later ordinary selection must clear the range transfer");
     require_true(
         snapshot.selected_observation_id == ((19ull << 32ull) | 2ull),
         "adapter should derive the selected observation from the copied detection index");

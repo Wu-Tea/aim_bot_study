@@ -65,6 +65,7 @@ struct VisionObservationBatch {
     // selector-owned generation. Zero means unavailable.
     std::uint64_t selector_target_generation = 0;
     bool selector_target_changed = false;
+    bool selector_range_transfer = false;
     bool selector_enemy_cue_current = false;
     bool selector_enemy_identity_confirmed = false;
     bool selector_enemy_cue_checked = false;

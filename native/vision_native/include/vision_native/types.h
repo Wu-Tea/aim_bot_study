@@ -150,6 +150,7 @@ struct VisionResult {
     bool selector_identity_protocol = false;
     std::uint64_t selector_target_generation = 0;
     bool selector_target_changed = false;
+    bool selector_range_transfer = false;
     uint64_t frame_id = 0;
     uint64_t capture_acquire_begin_ns = 0;
     uint64_t capture_acquire_complete_ns = 0;

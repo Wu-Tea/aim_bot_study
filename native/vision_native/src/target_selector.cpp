@@ -737,6 +737,9 @@ void VisionTargetSelector::reset() {
 }
 
 void VisionTargetSelector::clear_tracking_state() {
+    pointed_candidate_.reset();
+    range_generation_ = 0;
+    gesture_spent_ = false;
     last_identity_evidence_ns_=0;
     association_ns_=0;
     association_velocity_valid_=false;
@@ -1533,7 +1536,7 @@ std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::commit_ta
     bool allow_single_frame_pickup) {
     const bool begins_new_generation = !selection_.has_identity() ||
         !targets_match(*selection_.active(), target);
-    if (begins_new_generation &&
+    if (begins_new_generation && !target.range_transfer &&
         !candidate_within_pickup_envelope(target.candidate)) {
         diagnostics_.outcome="outside_pickup_envelope";
         clear_pending();
@@ -1577,6 +1580,10 @@ std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::commit_ta
     stored_target.intent_decision = "none";
     stored_target.intent_score = 0.0f;
     selection_.commit(stored_target, begins_confirmed_generation);
+    if (begins_confirmed_generation) {
+        range_generation_ = target.range_transfer ? selection_.generation() : 0;
+        if (is_replacement && committed->intent_applied) gesture_spent_ = true;
+    }
     selection_.matched();
     last_target_center_ = {
         selection_.active()->candidate.target_x,
@@ -1630,8 +1637,18 @@ VisionTargetSelector::select_candidate_targets(
     const std::vector<Candidate>& candidates,
     const std::optional<std::pair<float, float>>& last_target_center,
     const pipeline_contract::UserAimIntent* intent,
-    const DetectionBatch& batch) const {
+    const DetectionBatch& batch) {
     const auto context=decision_context(intent);
+    const double capture_seconds = static_cast<double>(batch.captured_at_ns) * 1e-9;
+    const double intent_age = intent ? capture_seconds - intent->timestamp.value : -1.;
+    const bool explicit_exit = intent &&
+        intent->purpose == pipeline_contract::UserAimIntentPurpose::HandoverTarget;
+    const bool can_point = selection_.has_identity() && !gesture_spent_ && intent &&
+        intent->independent_axes && intent->valid && intent->aiming && intent->has_direction &&
+        intent_age >= 0. && intent_age <= .040 && (explicit_exit || intent->strength >= .3f);
+    if (!intent || !intent->aiming || !intent->valid) gesture_spent_ = false;
+    const Candidate* pointed = nullptr;
+    unsigned hits = 0;
     TargetDecisionPolicy policy(context);
     const std::pair<float,float> predicted_center{
         association_center_.first+context.association_motion_px.x,
@@ -1640,6 +1657,23 @@ VisionTargetSelector::select_candidate_targets(
         TargetCandidateEvidence evidence;
         evidence.active_match=active_target_matches_candidate(candidate);
         evidence.within_pickup=candidate_within_pickup_envelope(candidate);
+        if (can_point && !evidence.active_match && candidate.has_source_detection &&
+            candidate.has_body_geometry && source_equals(candidate.source, "observed") &&
+            candidate.conf >= pipeline_contract::PersonTargetPolicy::single_frame_confidence) {
+            // The forward ray must intersect the visible body rectangle. Count in-range
+            // alternatives too: a nearer body on the same ray makes a distant choice ambiguous.
+            const auto& box = candidate.body_box;
+            const auto& direction = intent->direction;
+            const float x = (box.left + box.right) * .5f - screen_center_x_;
+            const float y = (box.top + box.bottom) * .5f - screen_center_y_;
+            const float support = (std::fabs(direction.y) * (box.right - box.left) +
+                std::fabs(direction.x) * (box.bottom - box.top)) * .5f;
+            if (x * direction.x + y * direction.y > 0 &&
+                std::fabs(x * direction.y - y * direction.x) <= support) {
+                ++hits;
+                if (!evidence.within_pickup) pointed = &candidate;
+            }
+        }
         if(!evidence.active_match && !evidence.within_pickup) {
             if(candidate.source_detection_index<diagnostics_.count)
                 diagnostics_.boxes[candidate.source_detection_index].gate="outside_pickup_envelope";
@@ -1672,6 +1706,25 @@ VisionTargetSelector::select_candidate_targets(
     const auto target=[this](const std::optional<ScoredCandidate>& scored)->std::optional<TargetState> {
         return scored ? std::optional<TargetState>(target_from_scored_candidate(*scored)) : std::nullopt;
     };
+    if (hits == 1 && pointed && decision.active && decision.active->candidate.has_source_detection &&
+        (explicit_exit ||
+         TargetDecisionPolicy::outward_transfer(decision.active->candidate, screen_center_x_, screen_center_y_, intent)) &&
+        decision.reason != TargetDecisionReason::ManualTransfer &&
+        decision.reason != TargetDecisionReason::AmbiguousAssociation) {
+        auto next = target_from_scored_candidate(score_candidate(*pointed,last_target_center,intent));
+        const bool confirmed = pointed_candidate_ && batch.captured_at_ns > pointed_capture_ns_ &&
+            batch.captured_at_ns - pointed_capture_ns_ <= 40'000'000ull &&
+            boxes_match(pointed_candidate_->candidate.body_box, next.candidate.body_box);
+        pointed_capture_ns_ = batch.captured_at_ns;
+        pointed_candidate_ = next;
+        if (confirmed && next.intent_applied) {
+            diagnostics_.ranking_reason = "directed_range_transfer";
+            next.range_transfer = true;
+            return {next,target(decision.active),false};
+        }
+    } else {
+        pointed_candidate_.reset();
+    }
     return {target(decision.chosen),target(decision.active),decision.single_eligible_candidate};
 }
 
@@ -2131,6 +2184,12 @@ VisionResult VisionTargetSelector::select_impl(
         association_ns_=0;
         association_velocity_valid_=false;
     }
+    if (!intent || !intent->aiming || !result.has_selected_detection ||
+        !source_equals(result.target_source, "observed") || !selection_.active() ||
+        candidate_within_pickup_envelope(selection_.active()->candidate)) range_generation_ = 0;
+    if (!result.has_selected_detection) pointed_candidate_.reset();
+    result.selector_range_transfer = range_generation_ != 0 &&
+        range_generation_ == result.selector_target_generation;
     diagnostics_.generation_after=selection_.generation();
     if(result.has_target && result.has_selected_detection) {
         const auto weights=weigh_person_cue({true,source_equals(result.target_source,"observed"),

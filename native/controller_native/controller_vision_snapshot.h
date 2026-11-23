@@ -20,6 +20,7 @@ struct ControllerVisionSnapshot {
     std::uint64_t selected_observation_id = 0;
     std::uint64_t selector_target_generation = 0;
     bool selector_target_changed = false;
+    bool selector_range_transfer = false;
     bool enemy_cue_current = false;
     bool enemy_identity_confirmed = false;
     std::uint64_t frame_id = 0;

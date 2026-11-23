@@ -332,6 +332,13 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
             (observations.preferred_source_id != 0 || observations.selector_cue_acquisition)) ||
          ads_ended_by_target_loss);
 
+    if (selector_replacement && observations.selector_range_transfer &&
+        pipeline_contract::owns_ads_task(intent.activation)) {
+        range_transfer_generation_ = observations.selector_target_generation;
+    }
+    if (!pipeline_contract::owns_ads_task(intent.activation) ||
+        (accepted_fresh_capture && (!observations.selector_range_transfer || !selector_generation_evidence ||
+         observations.selector_target_generation != range_transfer_generation_))) range_transfer_generation_ = 0;
     if (candidate == nullptr) {
         if (!pipeline_contract::owns_ads_task(intent.activation)) {
             ads_lifecycle_reducer_.set_decision_reason(
@@ -788,6 +795,7 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
     plan.manual_boundary_x = desired.manual_boundary_x;
     plan.manual_boundary_y = desired.manual_boundary_y;
     plan.manual_exit_requested = desired.manual_exit_requested;
+    if (plan.manual_exit_requested && !selector_replacement) range_transfer_generation_ = 0;
     if (plan.observation_gap) {
         const auto offset = feedback.continuation_offset_px;
         plan.gap_prediction_valid = gap_prediction_valid;
@@ -927,7 +935,9 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
         : bodylock_continuation_radius;
     const bool bodylock_outside_activation_range =
         plan.mode == pipeline_contract::ControlMode::BodyLockFollow &&
-        error_length > bodylock_continuation_radius;
+        error_length > bodylock_continuation_radius &&
+        !(range_transfer_generation_ != 0 && range_transfer_generation_ == selector_target_generation_ &&
+          !plan.observation_gap && lifecycle == pipeline_contract::TargetLifecycle::Observed);
     if (bodylock_outside_activation_range &&
         plan.ads_decision_reason == pipeline_contract::AdsDecisionReason::None) {
         plan.ads_decision_reason =
@@ -1048,6 +1058,7 @@ void TargetCoordinator::reset() noexcept {
     cue_continuation_active_ = false;
     observation_gap_active_ = false;
     selector_target_generation_ = 0;
+    range_transfer_generation_ = 0;
     frame_width_px_ = 480.0f;
     frame_height_px_ = 416.0f;
 }

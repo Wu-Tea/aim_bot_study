@@ -137,6 +137,7 @@ private:
     bool cue_continuation_active_ = false;
     bool observation_gap_active_ = false;
     std::uint64_t selector_target_generation_ = 0;
+    std::uint64_t range_transfer_generation_ = 0;
     float frame_width_px_ = 480.0f;
     float frame_height_px_ = 416.0f;
 };
