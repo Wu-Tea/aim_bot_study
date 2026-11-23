@@ -65,11 +65,13 @@ class WebServiceTests(unittest.TestCase):
         draft=deepcopy(self.profile)
         draft['values']['runtime.vision.model_path']='test.engine'
         self.call('start',draft)
-        with patch.object(self.runtime,'control_status',side_effect=ValueError('配置通道版本不匹配')):
+        with (patch.object(self.runtime,'control_status',side_effect=ValueError('配置通道版本不匹配')),
+              patch.object(self.runtime,'frame_rates',side_effect=OSError('帧率不可读'))):
             status=self.call('status')
             self.assertEqual(status['phase'],'running')
             self.assertIsNone(status['control'])
             self.assertEqual(status['control_error'],'配置通道版本不匹配')
+            self.assertEqual(status['rates_error'],'帧率不可读')
             self.assertFalse(self.service.dispatch('learning_export')['ok'])
 
     def test_only_physical_camera_priors_are_exposed_and_legacy_slow_values_are_inert(self):

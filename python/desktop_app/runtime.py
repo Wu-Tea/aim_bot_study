@@ -15,8 +15,7 @@ import tomllib
 import uuid
 import time
 
-from .settings import UiPreferences, effective, lookup
-from . import hidhide
+from .settings import effective, lookup
 from .fields import COMMON_FIELDS, GAME_FIELDS, field_value, validate_fields
 from .long_capture import attach_capture
 
@@ -132,6 +131,8 @@ class RuntimeManager:
         self.state_path = self.root / 'runs/runtime/background/native_runtime_state.json'
         self.lock = threading.Lock()
         self.child = None
+        self.launch_record = None
+        self._next_process_scan = 0
         self.stopping_pid = None
         self._model_inspection = None
         self._model_inspection_lock = threading.Lock()
@@ -210,7 +211,7 @@ class RuntimeManager:
             values[path] = value
         return values
 
-    def active(self):
+    def active(self, *, scan_now=False):
         paths = [self.state_path] + [self.state_path.parent / game / self.state_path.name for game in ('apex', 'bo3')]
         for path in paths:
             try:
@@ -226,6 +227,28 @@ class RuntimeManager:
                 return record
             except (OSError, ValueError, KeyError, TypeError):
                 continue
+        if self.launch_record:
+            record = self.launch_record
+            if process_identity(record['process_id']) == dict(
+                    path=os.path.normcase(str(self.executable)), created=record['process_created']):
+                return record.copy()
+            self.launch_record = None
+        if scan_now or time.monotonic() >= self._next_process_scan:
+            self._next_process_scan = time.monotonic() + 1
+            for pid in matching_processes(self.executable):
+                # Probes, device enumeration and the controller share an exe.
+                # Only the resident controller publishes this PID-specific event.
+                handle = kernel.OpenEventW(0x100000, False, f'Local\\cod_native_runtime_stop_{pid}')
+                if not handle:
+                    continue
+                try:
+                    identity = process_identity(pid)
+                    if identity and identity['path'] == os.path.normcase(str(self.executable)):
+                        self.launch_record = dict(process_id=pid, process_created=identity['created'],
+                            game='未知配置', recovered=True)
+                        return self.launch_record.copy()
+                finally:
+                    kernel.CloseHandle(handle)
         return None
 
     def inspect_model(self, path):
@@ -268,11 +291,9 @@ class RuntimeManager:
 
     def start(self, game, document, config_path=None, profile_id=None):
         with self.lock, launch_lock(self.root):
-            active = self.active()
+            active = self.active(scan_now=True)
             if active:
                 raise ValueError(f'当前正在运行 {active["game"]}，请先停止或使用切换并重启。')
-            if matching_processes(self.executable):
-                raise ValueError('已有其他入口启动了控制程序，请从原入口停止后再启动。')
             validate_fields(document, [game])
             settings = effective(document, game)
             model_path = lookup(settings, 'runtime.vision.model_path', '')
@@ -296,21 +317,10 @@ class RuntimeManager:
             config_path = Path(config_path or self.root / 'config.toml').resolve()
             capture_folder = attach_capture(self.root, session, config_path, env)
             arguments = [str(self.executable), '--config', str(config_path), '--game', game]
-            protect = UiPreferences(self.root).read().get('prevent_double_input', True) and lookup(
-                settings, 'runtime.output.enabled', True)
-            selected = lookup(settings, 'runtime.input.device_id', '')
-            env.pop('GAMEPAD_PROTECTED_INPUT_ID', None)
-            env.pop('GAMEPAD_PROTECTION_READY', None)
             with stdout.open('wb') as out, stderr.open('wb') as err:
-                with hidhide.prepare(self.executable, selected, protect, env, err) as (protection, bind):
-                    if protection['id']:
-                        env['GAMEPAD_PROTECTED_INPUT_ID'] = protection['id']
-                        env['GAMEPAD_PROTECTION_READY'] = protection['event']
-                    self.child = subprocess.Popen(arguments, cwd=self.root, env=env, stdout=out, stderr=err,
-                                                  creationflags=CREATE_NO_WINDOW)
-                    identity = process_identity(self.child.pid)
-                    if bind:
-                        bind(self.child.pid, identity)
+                self.child = subprocess.Popen(arguments, cwd=self.root, env=env, stdout=out, stderr=err,
+                                              creationflags=CREATE_NO_WINDOW)
+                identity = process_identity(self.child.pid)
             if not identity:
                 self.child.wait(timeout=1)
                 raise ValueError(tail(stderr) or '程序启动后立即退出，请查看日志。')
@@ -318,24 +328,30 @@ class RuntimeManager:
             record = {'process_id': self.child.pid, 'process_created': identity['created'], 'game': game,
                       'model_path': model_path,
                       'curve_binding': runtime_curve_binding(document, game),
-                      'input_protection': protection['message'],
                       'executable_path': str(self.executable), 'config_path': str(config_path), 'profile_id': profile_id,
                       'stdout_path': str(stdout), 'stderr_path': str(stderr),
                       'fusion_session': env['FUSION_SESSION'], 'fusion_channel_enabled': True,
                       'started_at_utc': datetime.now(timezone.utc).isoformat()}
-            self.state_path.parent.mkdir(parents=True, exist_ok=True)
+            self.launch_record = record.copy()
             if capture_folder:
                 record['capture_directory'] = str(capture_folder)
-                (capture_folder / 'runtime.json').write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding='utf-8')
-            temporary = self.state_path.with_suffix('.tmp')
-            temporary.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding='utf-8')
-            temporary.replace(self.state_path)
+            try:
+                self.state_path.parent.mkdir(parents=True, exist_ok=True)
+                temporary = self.state_path.with_suffix('.tmp')
+                payload = json.dumps(record, ensure_ascii=False, indent=2)
+                temporary.write_text(payload, encoding='utf-8')
+                temporary.replace(self.state_path)
+                if capture_folder:
+                    (capture_folder / 'runtime.json').write_text(payload, encoding='utf-8')
+            except OSError as error:
+                record['state_warning'] = f'程序已启动，运行记录写入失败：{error}'
+            self.launch_record = record.copy()
             self.stopping_pid = None
             return record
 
     def stop(self):
         with self.lock:
-            record = self.active()
+            record = self.active(scan_now=True)
             if not record:
                 return
             name = f'Local\\cod_native_runtime_stop_{record["process_id"]}'
@@ -465,11 +481,10 @@ class RuntimeManager:
             if self.child:
                 self.child.poll()
             return {'phase': 'stopped', 'record': None}
+        if active.get('recovered'):
+            phase = 'stopping' if self.stopping_pid == active['process_id'] else 'recovered'
+            return {'phase': phase, 'record': active}
         output, error = tail(active['stdout_path']), tail(active['stderr_path'])
-        if active.get('input_protection'):
-            message = tail(Path(active['stdout_path']).with_name('input-protection.txt')).strip()
-            if message:
-                active['input_protection'] = message
         startup = startup_output(active['stdout_path'])
         initialized = 'initialized; entering controller loop' in startup
         device = ''

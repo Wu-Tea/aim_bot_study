@@ -12,7 +12,7 @@ Windows 上的 C++ 原生视觉辅助控制项目。手柄、鼠标、Vision、F
 
 GUI 使用现有 `D:\env\python\pythonw.exe`、pywebview 和 Microsoft Edge WebView2。首次准备依赖或更新前端资源时运行 `scripts/setup_desktop.ps1`。构建好的 runtime 位于 `native/build/Release/cod_native_runtime.exe`。关闭 GUI 保留运行中的 runtime。
 
-「运行反馈 → 防止双输入」默认开启，所有手柄配置共用这个开关。已安装 HidHide 时，助手会自动放行当前版本的手柄程序，等实体输入和虚拟 DS4 输出就绪后隐藏所选实体手柄。运行实例退出时会撤销本次新增的规则。如果接了多只实体手柄，请在「输入手柄」里选定要用的那只。
+在「运行反馈 → 输入手柄」选择或刷新实体手柄。助手通过虚拟 DS4 向游戏输出；使用 HidHide 时，请在其配置工具中管理设备和允许列表。
 
 USB DSE 的人物方向震动位于“参数调校 → 目标与识别 → 人物震动提醒”。默认关闭，力度默认 24%，可调 0～100%；保存并应用后生效。
 
@@ -43,7 +43,7 @@ python scripts/release/package_desktop_release.py output/desktop-local.zip --sha
 
 省略 `--shared-tensorrt-bin` 会将 TensorRT DLL 随包分发。两种包都使用现有的 Windows 桌面环境、Python/WebView2、显卡和设备驱动；「性能采集」还使用本机的 PresentMon。ZIP 含当前个人 Profile，适合本人试用。
 
-日常验收运行 `D:\env\python\python.exe python/tools/check_app.py`，共 99 项。针对工作区改动运行时加 `--changed`，可用 `--list` 预览选中的基础、算法和关联模块用例。修改 C++ 后加 `--build`。全量产品验收用 `--full`，共 168 项。GUI 检查使用独立 Windows 桌面。[选测规则和专项入口](docs/project/CONFIGURATION_AND_CHECKS.md#根据改动选测试)
+日常验收运行 `D:\env\python\python.exe python/tools/check_app.py`，共 99 项。针对工作区改动运行时加 `--changed`，可用 `--list` 预览选中的基础、算法和关联模块用例。修改 C++ 后加 `--build`。全量产品验收用 `--full`，共 167 项。GUI 检查使用独立 Windows 桌面。[选测规则和专项入口](docs/project/CONFIGURATION_AND_CHECKS.md#根据改动选测试)
 
 已有 ONNX 可使用 SDK 原生工具构建新 engine：
 

@@ -47,6 +47,4 @@ ctest --test-dir native/build -C Release --output-on-failure
 手柄启动入口仍是根目录 `启动助手.vbs` 和 `scripts/launch/`。本机配置、
 模型、日志和数据集仍以项目根目录作为资源根。
 
-桌面助手在「运行反馈 → 防止双输入」默认使用本机已安装的 HidHide。启动期间临时放行本包的
-`native/build/Release/cod_native_runtime.exe`，确认选中的实体手柄和虚拟 DS4 首次交付后开启隐藏。
-原生进程退出后恢复本次新增的规则。直接启动原生可执行文件时，仍使用系统当前的设备访问配置。
+使用 HidHide 时，请手动放行当前路径的 `native/build/Release/cod_native_runtime.exe`，并保持虚拟 DS4 对游戏可见。

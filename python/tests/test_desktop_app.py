@@ -2,6 +2,7 @@ import json
 import gc
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -109,6 +110,29 @@ class DesktopConfigTests(unittest.TestCase):
             with patch.object(manager, 'active', return_value=None), patch.object(manager, 'set_fusion') as fusion:
                 manager.stop()
             fusion.assert_not_called()
+            # A real resident process with no launch record must still be
+            # stoppable. Other invocations of the same exe are ordinary probes.
+            manager.executable = Path(sys.executable).resolve()
+            script = """
+import ctypes, os
+from ctypes import wintypes as w
+k = ctypes.windll.kernel32
+k.CreateEventW.restype = w.HANDLE
+k.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
+name = 'Local' + chr(92) + 'cod_native_runtime_stop_' + str(os.getpid())
+h = k.CreateEventW(None, True, False, name)
+print(bool(h), flush=True)
+raise SystemExit(k.WaitForSingleObject(h, 10000) != 0)
+"""
+            with subprocess.Popen([sys.executable, '-c', script], stdout=subprocess.PIPE,
+                                  text=True, creationflags=subprocess.CREATE_NO_WINDOW) as child:
+                self.assertEqual(child.stdout.readline().strip(), 'True')
+                status = manager.status()
+                self.assertEqual(status['phase'], 'recovered')
+                self.assertEqual(status['record']['process_id'], child.pid)
+                manager.stop()
+                self.assertEqual(child.wait(timeout=3), 0)
+            self.assertIsNone(manager.active(scan_now=True))
 
     def test_pending_reload_is_not_acknowledgement_of_a_new_request(self):
         from desktop_app.control import ControlChannel

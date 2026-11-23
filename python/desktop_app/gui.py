@@ -24,6 +24,11 @@ def main():
             return
         manager = RuntimeManager(project)
         if args.action == 'start':
+            from .legacy_hidhide_cleanup import cleanup_if_needed
+            warning = cleanup_if_needed()
+            if warning:
+                import sys
+                print(warning, file=sys.stderr)
             active = manager.active()
             print(json.dumps(active if active and active['game'] == args.game else manager.start(args.game, store.read()[1])))
         elif args.action == 'stop':

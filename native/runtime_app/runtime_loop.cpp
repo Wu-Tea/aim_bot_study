@@ -205,14 +205,11 @@ std::unique_ptr<controller_native::SdlGamepadReader> open_sdl_input_reader(
     if (input_log_enabled()) {
         log_sdl_joystick_table(devices);
     }
-    const char* protected_id = std::getenv("GAMEPAD_PROTECTED_INPUT_ID");
-    const std::string required_id = config.input_device_id.empty() && protected_id
-        ? protected_id : config.input_device_id;
-    if (!required_id.empty()) {
+    if (!config.input_device_id.empty()) {
         const int selected = controller_native::select_sdl_reconnect_device(
-            devices, {}, 4, 0, required_id);
+            devices, {}, 4, 0, config.input_device_id);
         if (selected >= 0) {
-            auto reader = std::make_unique<controller_native::SdlGamepadReader>(selected, required_id);
+            auto reader = std::make_unique<controller_native::SdlGamepadReader>(selected, config.input_device_id);
             if (reader->available()) return reader;
         }
         throw std::runtime_error("selected input device is unavailable or ambiguous: " + config.input_device_name);
@@ -362,18 +359,9 @@ RuntimeLoop::RuntimeLoop(
             }
             return read_physical_gamepad();
         },
-        [this, output_enabled, ready_event = std::string(std::getenv("GAMEPAD_PROTECTION_READY")
-             ? std::getenv("GAMEPAD_PROTECTION_READY") : "")](const controller_native::GamepadOutputState& output) mutable {
-            auto result = output_enabled ? virtual_gamepad_->update(output)
-                                         : controller_native::VirtualGamepadUpdateResult{};
-            if (!ready_event.empty() && haptic_input_connected_ && result.delivered) {
-                if (HANDLE event = OpenEventA(EVENT_MODIFY_STATE, FALSE, ready_event.c_str())) {
-                    SetEvent(event);
-                    CloseHandle(event);
-                }
-                ready_event.clear();
-            }
-            return result;
+        [this, output_enabled](const controller_native::GamepadOutputState& output) {
+            return output_enabled ? virtual_gamepad_->update(output)
+                : controller_native::VirtualGamepadUpdateResult{};
         }, config_.scheduler.controller_tick_hz, config_.gamepad,
         [this] { sdl_input_reader_.reset(); }, live_trace_ != nullptr);
     manual_relay_->start();

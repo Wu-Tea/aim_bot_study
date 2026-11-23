@@ -232,11 +232,11 @@ function App() {
           );
           setConnection("");
           if (!data.profiles.length) setPage("profiles");
-          if (data.errors.length)
+          if (data.errors.length || data.upgrade_warning)
             setNotice({
               error: true,
-              text:
-                "部分配置未能读取，原文件已保留：\n" + data.errors.join("\n"),
+              text: [data.upgrade_warning, data.errors.length && ("部分配置未能读取，原文件已保留：\n" + data.errors.join("\n"))]
+                .filter(Boolean).join("\n"),
             });
         })
         .catch((e) => {
@@ -800,23 +800,6 @@ function App() {
             </IconButton>
           </div>
         </div>
-        <div className="row field-row">
-          <div className="field-label">
-            <label htmlFor="prevent-double-input">防止双输入</label>
-            <FieldHelp field={{label: '防止双输入', help: '启动时用本机 HidHide 隐藏当前实体手柄，退出后恢复。停止助手后可更改。'}} />
-          </div>
-          <input id="prevent-double-input" type="checkbox" className="switch"
-            checked={boot.prevent_double_input ?? true} disabled={!!active}
-            onChange={event => {
-              const enabled = event.target.checked;
-              safely('正在保存手柄设置…', async () => {
-                const value = await rpc('set_input_protection', {enabled});
-                setBoot(previous => ({...previous, prevent_double_input: value}));
-                return value ? '启动时将启用防双输入。' : '已关闭防双输入。';
-              });
-            }} />
-        </div>
-        {active?.input_protection && <p className="small muted" role="status">{active.input_protection}</p>}
         {controllerIndex && <Field field={controllerIndex} value={values[controllerIndex.path]}
           onChange={value => setValue(controllerIndex.path, value)} />}
       </div>
@@ -972,6 +955,7 @@ function App() {
             <span className="copyable">配置列表读取失败：{catalogState.error}</span>
             <button onClick={() => setCatalogState("loading")}>重新读取配置列表</button>
           </div>}
+          {active?.state_warning && <p role="status">{active.state_warning}</p>}
           {statusError && <div className="notice error" role="alert">
             <span className="copyable">运行状态读取失败，正在重连：{statusError}</span>
           </div>}

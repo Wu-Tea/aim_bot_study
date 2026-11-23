@@ -151,6 +151,8 @@ def launch(root, *, hidden=False, service=None, ready=None):
         if workspace is None:
             from .web_service import WorkspaceService
             workspace = WorkspaceService(root)
+            from .legacy_hidhide_cleanup import cleanup_if_needed
+            workspace.upgrade_warning = cleanup_if_needed()
         workspace.dialogs = dialogs
         return workspace
     def closing():
