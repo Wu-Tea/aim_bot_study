@@ -70,6 +70,32 @@ void test_perfect_tracking_recovers_total_target_command_and_y_sign() {
                  "stationary screen geometry must retain the total camera command");
 }
 
+void test_ads_camera_deceleration_and_target_reversal() {
+    // A stationary target is still displaced by the preceding positive X
+    // command on the first exposure after deceleration. Y reverses for real.
+    for (const float direction : {-1.f, 1.f}) {
+        controller_native::BodylockTargetMotionObserver observer;
+        double t = 2.;
+        for (int i = 0; i < 15; ++i) {
+            t += .008;
+            const float command = direction * (i < 6 ? .4f : .1f);
+            const float camera = i == 6 ? direction * .4f : command;
+            auto sample = observation(11, t, {-500.f * camera, i < 6 ? 40.f : -160.f},
+                                      {command, 0.f});
+            sample.interval_seconds = .008f;
+            sample.account_for_frame_phase = true;
+            require_true(observer.update(sample), "ADS capture must remain eligible");
+            const auto estimate = observer.estimate(11, t);
+            if (i >= 5)
+                require_true(estimate.valid && near(estimate.target_motion_stick.x, 0.f),
+                             "previous exposure must not create opposite target velocity");
+            if (i == 14)
+                require_true(estimate.target_motion_stick.y > .15f,
+                             "orthogonal target reversal must retain its observed direction");
+        }
+    }
+}
+
 void test_speed_step_reaches_total_demand_without_error_accumulation() {
     controller_native::BodylockTargetMotionObserver observer;
     double capture = 3.0;
@@ -230,6 +256,7 @@ void register_bodylock_target_motion_observer_tests(native_test::Registry& regis
         }
     });
     registry.add_case("BaseBodyLock", "camera_work_removed_from_stationary_target", test_camera_work_is_removed_from_stationary_target);
+    registry.add_case("BaseBodyLock", "ads_deceleration_and_target_reversal", test_ads_camera_deceleration_and_target_reversal);
     registry.add_case("BaseBodyLock", "perfect_tracking_recovers_total_command", test_perfect_tracking_recovers_total_target_command_and_y_sign);
     registry.add_case("BaseBodyLock", "speed_step_reaches_total_without_error_debt", test_speed_step_reaches_total_demand_without_error_accumulation);
     registry.add_case("BaseBodyLock", "deceleration_discharges_faster_than_rise", test_deceleration_discharges_faster_than_rise);

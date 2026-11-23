@@ -2057,7 +2057,9 @@ VisionResult VisionTargetSelector::select_with_frame(
         update_selected_motion_anchor(
             annotated.detections[result.selected_detection_index], frame);
         apply_motion_body_reference(result,annotated.detections[result.selected_detection_index]);
-    } else if (!result.has_target) {
+    } else if (has_motion_template_ || motion_body_reference_) {
+        // A marker-only frame can move the selected point without observing
+        // the body patch. A subsequent weak box must start a new patch pair.
         reset_motion_anchor();
     }
     result.preprocess_mode = batch.preprocess_mode;
@@ -2072,8 +2074,7 @@ VisionResult VisionTargetSelector::select_with_frame(
     DetectionBatch annotated = annotate_colors(batch, frame);
     VisionResult result = select_impl(annotated, &frame, &intent);
     if (result.selector_target_changed) {
-        // See the frame-only overload: only a confirmed selector generation
-        // change may retire the prior person's appearance anchor.
+        // A replacement starts its own appearance reference.
         reset_motion_anchor();
     }
     if (result.has_selected_detection &&
@@ -2088,7 +2089,7 @@ VisionResult VisionTargetSelector::select_with_frame(
         update_selected_motion_anchor(
             annotated.detections[result.selected_detection_index], frame);
         apply_motion_body_reference(result,annotated.detections[result.selected_detection_index]);
-    } else if (!result.has_target) {
+    } else if (has_motion_template_ || motion_body_reference_) {
         reset_motion_anchor();
     }
     result.user_aim_intent = intent;

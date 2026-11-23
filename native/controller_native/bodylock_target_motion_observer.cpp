@@ -54,6 +54,27 @@ bool BodylockTargetMotionObserver::update(
         observation.average_delivered_stick.y -
             observation.observed_screen_rate_px_per_sec.y / response,
     };
+    if (observation.account_for_frame_phase && measurement_count_ != 0 &&
+        std::fabs(observation.capture_seconds - observation.interval_seconds -
+                  last_capture_seconds_) < 1e-5) {
+        // The game may still be rendering the previous camera command as a
+        // same-direction turn slows. Only subtract drift that this difference
+        // can explain. A real stick reversal starts a different camera turn.
+        const auto after_deceleration = [](float measured, float previous, float current, float published) {
+            // An opposing sample must be able to discharge already published
+            // tracking immediately. The observer's ordinary slew owns reversal.
+            if (measured * published < 0.f || previous * current < 0.f || measured * previous >= 0.f ||
+                std::fabs(current) >= std::fabs(previous)) return measured;
+            const float alternate = measured + previous - current;
+            return std::clamp(0.f, std::min(measured, alternate), std::max(measured, alternate));
+        };
+        measured_motion_stick.x = after_deceleration(measured_motion_stick.x,
+            last_aligned_delivered_stick_.x * transport, observation.average_delivered_stick.x,
+            filtered_motion_stick_.x);
+        measured_motion_stick.y = after_deceleration(measured_motion_stick.y,
+            last_aligned_delivered_stick_.y * transport, observation.average_delivered_stick.y,
+            filtered_motion_stick_.y);
+    }
     // Keep raw displacement evidence until opposite increments have cancelled.
     // Saturating derivatives here creates direction bias at unequal cadence.
     measurements_[measurement_write_index_] = measured_motion_stick;

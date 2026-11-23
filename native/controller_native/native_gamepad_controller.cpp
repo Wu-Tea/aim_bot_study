@@ -953,7 +953,8 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
                     measured_rate,
                     tracking, plan.response_scale, plan.reliability, plan.direct_person_observation,
                     motion_cue_id!=0 || plan.current_cue_observation,
-                    canonical_gamepad ? plan.ads_target_size_px.y : 0.f});
+                    canonical_gamepad ? plan.ads_target_size_px.y : 0.f,
+                    canonical_gamepad && response_ads});
             }
         }
         if (advance_motion_anchor) {

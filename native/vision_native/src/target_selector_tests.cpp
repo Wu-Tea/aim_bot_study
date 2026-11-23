@@ -907,6 +907,36 @@ void test_magenta_cue_hold_is_aim_only() {
                  "magenta cue hold must never grant fire authority");
 }
 
+void test_cue_only_breaks_body_patch_correspondence() {
+    for (bool with_intent : {false, true}) {
+        vision_native::VisionTargetSelector selector(640, 512);
+        auto batch = single_target_batch(320.f, 256.f, .92f);
+        auto frame = full_bgra_frame();
+        draw_motion_pattern(frame, 320, 242);
+        paint_sparse_bgra(frame, color_region_for(batch.detections.front()), 255, 0, 255);
+        const auto select = [&](const vision_native::DetectionBatch& input) {
+            return with_intent ? selector.select_with_frame(input, frame.view, {}) :
+                                 selector.select_with_frame(input, frame.view);
+        };
+        select(batch);
+        const auto locked = select(batch);
+        require_true(locked.has_selected_detection &&
+                     locked.detections[locked.selected_detection_index].motion_anchor_score > .45f,
+                     "fixture must establish a body patch before occlusion");
+        auto empty = batch;
+        empty.detections.clear();
+        const auto cue = select(empty);
+        require_true(cue.has_target && !cue.has_selected_detection,
+                     "fixture must continue on marker pixels alone");
+        const auto returned = select(batch);
+        require_true(returned.has_selected_detection &&
+                     returned.selector_target_generation == locked.selector_target_generation,
+                     "returning person must retain the same identity");
+        require_near(returned.detections[returned.selected_detection_index].motion_anchor_score,
+                     .35f, .001f, "first body pixels after cue-only hold must start a new correspondence");
+    }
+}
+
 void test_single_marked_enemy_pickup_does_not_wait_for_a_second_frame() {
     vision_native::VisionTargetSelector selector(640, 512);
     const auto enemy = detection_for_target(320.0f, 256.0f, 0.72f);
@@ -2086,6 +2116,7 @@ void register_target_selector_tests(native_test::Registry& registry) {
     registry.add_case("BaseVisionSelection", "multiple_marked_enemies_require_confirmation", test_multiple_marked_enemies_still_require_confirmation);
     registry.add_case("BaseVisionSelection", "magenta_pixels_without_person_have_no_authority", test_magenta_pixels_without_person_never_create_authority);
     registry.add_case("BaseVisionSelection", "magenta_cue_hold_is_aim_only", test_magenta_cue_hold_is_aim_only);
+    registry.add_case("BaseVisionSelection", "cue_only_breaks_body_patch_correspondence", test_cue_only_breaks_body_patch_correspondence);
     registry.add_case("BaseVisionSelection", "magenta_cue_tracks_visible_marker", test_magenta_cue_continuation_tracks_visible_marker_for_bounded_ads_hold);
     registry.add_case("BaseVisionSelection", "magenta_cue_uses_current_fast_marker", test_magenta_cue_continuation_uses_current_marker_after_fast_motion);
     registry.add_case("BaseVisionSelection", "magenta_cue_selects_nearest_component", test_magenta_cue_continuation_selects_nearest_component_not_color_average);

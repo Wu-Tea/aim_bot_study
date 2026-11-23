@@ -39,6 +39,8 @@ struct BodylockTargetMotionObservation {
     // Observed person height is the projective scale, independent of pose width.
     // Zero keeps the legacy producer's unscaled motion policy.
     float target_height_px = 0.0f;
+    // Rendered camera work can straddle adjacent captures during ADS.
+    bool account_for_frame_phase = false;
 };
 
 struct BodylockTargetMotionEstimate {
