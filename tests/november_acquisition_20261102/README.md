@@ -33,4 +33,4 @@ python tests/november_acquisition_20261102/inspect_adjacent.py
 
 性能 CSV 的 `ms` 仅为 CPU 选择器耗时，不包括采集、GPU 推理、回读或控制链；测试成功不代表实战验收。此次没有改变模型、检测频率、控制器、Profile 或手动权限。垂直跟随 E70 尚未证明控制根因，不能用这些视觉修复宣称其已解决。
 
-完整候选程序在 `runs/incident-20261102/fix/runtime-build/Release/` 单独构建，基于当前 dev。录像日志声明的 `1631041` 实验版本只用于历史调查，没有恢复；原 `native/build/Release/cod_native_runtime.exe` 未覆盖。
+延迟 cue 接续、友军过滤、远处获取和身体参考修复已随 `9196807`、`4813ee0` 合入 dev。检查当前运行时使用 `native/build/Release/cod_native_runtime.exe`。上面的离线回放仍用冻结基线和当前选择器做前后对照。录像日志声明的 `1631041` 实验版本只用于历史调查。

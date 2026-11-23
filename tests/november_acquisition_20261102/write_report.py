@@ -27,7 +27,7 @@ table=''.join(f"<tr><td>{r['case']}</td><td>{r['frames']}</td><td>{r['before']['
 before=performance['before']['median_round_mean_ms'];after=performance['after']['median_round_mean_ms']
 body=f'''<!doctype html><meta charset="utf-8"><title>11 月 2 日视觉修复结果</title>
 <style>body{{font:16px/1.7 system-ui;max-width:1000px;margin:40px auto;padding:0 24px;color:#243143}}h1,h2{{line-height:1.3}}table{{border-collapse:collapse;width:100%}}td,th{{text-align:left;padding:9px;border-bottom:1px solid #ddd}}.note{{background:#f2f5f9;padding:16px}}a{{color:#165ab7}}</style>
-<h1>视觉修复已通过离线验证，候选程序尚未部署</h1>
+<h1>11 月 2 日视觉修复的离线验证记录</h1>
 <p>基于当前 dev <code>{html.escape(result['baseline'])}</code>。没有切分支、恢复 1631041 实验控制器或覆盖原实战 EXE。日志中的历史构建号只用于调查；本次前后对照统一使用当前 dev 基线。</p>
 <h2>改动与证据</h2><ul>
 <li>先见人、后见 cue：近期可靠人物提供局部关联，当前 cue 才能接续输出；临时身体参考被重新出现的真实人框替换。无当前 cue、歧义、过期或重置均不能续出目标，cue 接续没有开火权限。</li>
@@ -40,6 +40,6 @@ body=f'''<!doctype html><meta charset="utf-8"><title>11 月 2 日视觉修复结
 <p>无构建/测试并行的三轮回放，交替输入顺序；去掉各窗口前 10 帧预热。全窗口加权平均耗时的三轮中位数：{before:.4f} → {after:.4f} ms（增加 {after-before:.4f} ms/帧）。成本主要来自局部友军形状检查和延迟 cue 搜索。没有增加全帧搜索或改变检测频率。</p>
 <p class="note">这些时间仅测 CPU 选择器，不包括 GPU 推理、采集、回读或控制链，不能据此声称实战 FPS。120 fps 压缩录像与约 200 fps 原采集不一致；校准容差约 ±25 ms。E76 的首次获取在离线像素回放中早于原日志，所以不以目标帧数证明原始全部缺口消失；该故障另有相同记录坐标的数值复现。</p>
 <h2>尚未解决</h2><p>垂直跟随 E70 的日志含腰射倍率、手动仲裁、压枪叠加，尚未分离真实视角响应、游戏反冲和目标运动。没有足够证据确定控制修改，不能把本次视觉修复称为垂直响应修复。未修改控制器、Profile、力上限或手动权限。</p>
-<p>候选程序：<a href="runtime-build/Release/cod_native_runtime.exe">单独构建的 EXE</a>。原 <code>native/build/Release/cod_native_runtime.exe</code> 保持原样，修改尚未进入实战程序。</p>
+<p>这批修复已随 <code>9196807</code>、<code>4813ee0</code> 合入 dev。当前运行时位于 <code>native/build/Release/cod_native_runtime.exe</code>；上面的数字来自当时的离线对照。</p>
 <p><a href="result.json">结构化结果</a> · <a href="base-full.txt">基础测试</a> · <a href="functional-full.txt">功能测试</a> · <a href="../loss-search/review.html">用户标记案例</a> · <a href="../analysis/findings.html">此前根因调查</a></p>'''
 (OUT/'report.html').write_text(body,encoding='utf-8');print(json.dumps(result,ensure_ascii=False,indent=2))
