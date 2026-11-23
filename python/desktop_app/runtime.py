@@ -410,11 +410,11 @@ class RuntimeManager:
             return None
         if enabled:
             if not self.active():
-                raise ValueError('请先启动手柄应用，再打开 Fusion。')
+                raise ValueError('请先启动手柄应用，再打开识别调试窗口。')
             deadline = time.monotonic() + 25
             while not self.status().get('initialized'):
                 if not self.active() or time.monotonic() >= deadline:
-                    raise ValueError('原生程序尚未准备好，Fusion 未启动。')
+                    raise ValueError('原生程序尚未准备好，识别调试窗口未启动。')
                 time.sleep(.05)
             # Start-Process descendants can inherit pipe handles on Windows.
             # Waiting for pipe EOF would wait for the canvas lifetime, even
@@ -429,10 +429,10 @@ class RuntimeManager:
                     creationflags=CREATE_NO_WINDOW, timeout=50)
             if result.returncode:
                 log = tail(self.root / 'runs/fusion_canvas/background/launcher.log')
-                raise ValueError('Fusion 启动失败：\n' + (log.splitlines()[-1] if log else tail(logs / 'gui-launch.stderr.log')))
+                raise ValueError('识别调试窗口启动失败：\n' + (log.splitlines()[-1] if log else tail(logs / 'gui-launch.stderr.log')))
             record = self.fusion_state()
             if not record:
-                raise ValueError('Fusion 未发布有效运行状态。')
+                raise ValueError('未能读取识别调试窗口状态。')
             identity = process_identity(record['process_id'])
             record['process_created'] = identity['created']
             path = self.root / 'runs/fusion_canvas/background/fusion_canvas_state.json'
@@ -455,13 +455,13 @@ class RuntimeManager:
         user32.EnumWindows.argtypes = [callback_type, w.LPARAM]
         user32.EnumWindows(callback, 0)
         if not windows:
-            raise ValueError('Fusion 窗口尚未就绪，无法正常关闭。')
+            raise ValueError('识别调试窗口尚未就绪，无法正常关闭。')
         for window in windows:
             user32.PostMessageW(window, 0x0010, 0, 0)
         deadline = time.monotonic() + 5
         while self.fusion_state():
             if time.monotonic() >= deadline:
-                raise ValueError('Fusion 尚未退出，请查看显示日志。')
+                raise ValueError('识别调试窗口尚未退出，请查看显示日志。')
             time.sleep(.05)
         return None
 

@@ -92,7 +92,7 @@ export function CurveWorkspace({ view, draft, seeds, fields, setValue, onApply, 
     const recalculate = id && result && (id === baseId || id === targetId);
     if (recalculate) setResult(null);
     setLibrary(data); setEdit(null); setOriginal(null);
-    setMessage(recalculate ? '曲线已保存。请重新计算融合曲线。' : '已保存到曲线库');
+    setMessage(recalculate ? '曲线已保存。请重新计算转译曲线。' : '已保存到曲线库');
   });
   const archiveCurve = () => run('正在归档曲线…', async () => {
     const data = await rpc('curve_library_archive', { id: edit.id });
@@ -151,16 +151,16 @@ export function CurveWorkspace({ view, draft, seeds, fields, setValue, onApply, 
     {navigation.graphic}
     {view === 'library' && message && <p role="status" className="curve-status">{message}</p>}
     {loadError && <div className="inline-error">{loadError}<button onClick={() => setLoadAttempt((n) => n + 1)}>重新读取曲线库</button></div>}
-    {view === 'library' && discard && <div className="curve-library-toolbar" role="alert"><span>放弃这次{discard === 'edit' ? '曲线编辑' : '融合制作'}？未保存的修改将丢失。</span><button onClick={discardChanges}>确认放弃</button><button onClick={() => setDiscard(null)}>保留修改</button></div>}
+    {view === 'library' && discard && <div className="curve-library-toolbar" role="alert"><span>放弃这次{discard === 'edit' ? '曲线编辑' : '曲线换算'}？未保存的修改将丢失。</span><button onClick={discardChanges}>确认放弃</button><button onClick={() => setDiscard(null)}>保留修改</button></div>}
     {view === 'transfer' ? <CurveSettings key={draft.id} draft={draft} seeds={seeds}
       library={library.entries} ready={ready} fields={fields} setValue={setValue}
       onStage={onApply}/> : preparing ? <>
-      <div className="curve-library-toolbar"><button onClick={() => setPreparing(false)}><ArrowLeft size={16} />返回曲线库</button><h2>制作融合曲线</h2>{compositionPending && <button onClick={() => setDiscard('composition')}>放弃制作</button>}</div>
+      <div className="curve-library-toolbar"><button onClick={() => setPreparing(false)}><ArrowLeft size={16} />返回曲线库</button><h2>制作转译曲线</h2>{compositionPending && <button onClick={() => setDiscard('composition')}>放弃制作</button>}</div>
       <section className="curve-compose-surface" {...material("card")}><div className="curve-selection">
-        <label className="stack">基准曲线 A<Select aria-label="基准曲线 A" value={baseId} onChange={(e) => changeSelection(setBaseId, e.target.value)}>
+        <label className="stack">当前游戏响应曲线<Select aria-label="当前游戏响应曲线" value={baseId} onChange={(e) => changeSelection(setBaseId, e.target.value)}>
           <option value="">选择当前游戏响应曲线</option>{entries.map((e) => <option key={e.id} value={e.id}>{curveLabel(e)}{e.temporary ? '（临时导入）' : ''}</option>)}
         </Select></label>
-        <label className="stack">目标曲线 B<Select aria-label="目标曲线 B" value={targetId} onChange={(e) => changeSelection(setTargetId, e.target.value)}>
+        <label className="stack">目标响应曲线<Select aria-label="目标响应曲线" value={targetId} onChange={(e) => changeSelection(setTargetId, e.target.value)}>
           <option value="">选择目标响应曲线</option>
           {entries.map((e) => <option key={e.id} value={e.id}>{curveLabel(e)}</option>)}
         </Select></label>
@@ -188,7 +188,7 @@ export function CurveWorkspace({ view, draft, seeds, fields, setValue, onApply, 
       {(!edit || !editorOpen) && <>
       {edit && <div className="curve-library-toolbar"><button data-resume="" onClick={e => resumeEditor(e.currentTarget)}>
         <CurveThumbnail curve={editValid ? edit : original}/>继续编辑</button><span>{edit.name} · 未保存</span><button onClick={() => setDiscard('edit')}>放弃修改</button></div>}
-      <div className="curve-library-toolbar"><button data-new="" className="primary" disabled={editPending} onClick={e => openEditor(identity,e.currentTarget)}>新建曲线</button><button className="quiet" disabled={editPending} onClick={() => { setPreparing(true); setMessage(''); }}>{baseId || targetId ? '继续制作融合曲线' : '制作融合曲线'}</button><button data-import="" className="quiet" disabled={editPending} onClick={importCurve}>导入曲线…</button></div>
+      <div className="curve-library-toolbar"><button data-new="" className="primary" disabled={editPending} onClick={e => openEditor(identity,e.currentTarget)}>新建曲线</button><button className="quiet" disabled={editPending} onClick={() => { setPreparing(true); setMessage(''); }}>{baseId || targetId ? '继续制作转译曲线' : '制作转译曲线'}</button><button data-import="" className="quiet" disabled={editPending} onClick={importCurve}>导入曲线…</button></div>
       {library.errors.map((e) => <p className="inline-error" key={e}>{e}</p>)}
       <div className="tablewrap" {...material("card")}><table className="profiletable"><thead><tr><th>曲线名称</th><th>来源</th><th>起点 / 终点死区</th></tr></thead><tbody>
         {library.entries.map((e) => <tr key={e.id}>

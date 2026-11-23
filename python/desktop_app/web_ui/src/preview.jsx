@@ -132,7 +132,7 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,a
   </div>;
   const setDistance=next=>move(distance?offset.map(value=>value/distance*next):[next,0]);
   const positions=()=><div className="preview-positions">
-    {[[0,'到点'],[.15,'近距'],[.5,'中距'],[1,'边界']].map(([fraction,label])=><button key={label} disabled={disabled||!g}
+    {[[0,'准星中心'],[.15,'半径 15%'],[.5,'半径 50%'],[1,'范围边缘']].map(([fraction,label])=><button key={label} disabled={disabled||!g}
       title={`距准星 ${(radius*fraction).toFixed(1)} px`}
       aria-pressed={!!g && Math.abs(distance-radius*fraction)<0.05}
       onClick={()=>setDistance(radius*fraction)}>{label}</button>)}
@@ -143,7 +143,7 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,a
     <dl>
       <div><dt>距准星</dt><dd>{distance.toFixed(1)} <small>px</small></dd></div>
       <div><dt>抓取半径</dt><dd>{g?radius.toFixed(1):'—'} <small>px</small></dd></div>
-      {['横向预计力度','纵向预计力度'].map((label,i)=><div key={label}><dt>{label}</dt><dd data-response-axis={i}>
+      {['预计横向推杆量','预计纵向推杆量'].map((label,i)=><div key={label}><dt>{label}</dt><dd data-response-axis={i}>
         {pending||!appliedStick?'—':(appliedStick[i]*100).toFixed(1)+'%'}</dd></div>)}
     </dl>
   </section>;
@@ -152,28 +152,28 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,a
     center={expanded?center:undefined} disabled={disabled} observation={expanded} detail={expanded&&focus}
     points={expanded&&showPoints?points:null} setPoints={setPoints}/>;
   const decisions=()=><details className="decision-panel" aria-label="当前规则判断">
-    <summary>判断依据</summary>
+    <summary>抓取条件</summary>
     <ol className="decision-list">
       <li><div><strong>采集画面</strong><span>{w} × {h} px</span></div></li>
-      <li><div><strong>模拟身体框</strong><span>{g?`${g.body_width.toFixed(1)} × ${g.body_height.toFixed(1)} px`:'—'}</span></div></li>
+      <li><div><strong>模拟人物边框</strong><span>{g?`${g.body_width.toFixed(1)} × ${g.body_height.toFixed(1)} px`:'—'}</span></div></li>
       <li data-pass={!!admitted}><div><strong>目标尺寸</strong><span>{pending?'计算中':admitted?'符合条件':'不符合条件'}</span></div></li>
       <li data-pass={inside}><div><strong>距离 / 半径</strong><span>{Math.hypot(...offset).toFixed(1)} {inside?'≤':'>'} {radius.toFixed(1)} px</span></div></li>
-      <li><div><strong>瞄点相对身体框左上角</strong><span>{g?`(${g.aim[0].toFixed(1)}, ${g.aim[1].toFixed(1)}) px`:'—'}</span></div></li>
+      <li><div><strong>瞄点相对人物边框左上角</strong><span>{g?`(${g.aim[0].toFixed(1)}, ${g.aim[1].toFixed(1)}) px`:'—'}</span></div></li>
     </ol>
-    <p className="decision-scope">试算只使用当前限幅与响应时间。身体框与瞄点由场景参数生成。</p>
+    <p className="decision-scope">试算只使用当前输出上限和响应时间。人物边框与瞄点由场景参数生成。</p>
   </details>;
   const details = (inDialog = false) => (
     <fieldset className="observation-controls" disabled={disabled}>
       <div className="scenario-observation-layout">
         <section className="algorithm-stage" {...material("card")} aria-label="预览场景">
           <div className="observation-toolbar">
-              <Select aria-label="观察阶段" value={mode} onChange={e => setMode(e.target.value)}>
+              <Select aria-label="抓取阶段" value={mode} onChange={e => setMode(e.target.value)}>
                 <option value="acquire">定位抓取</option>
                 <option value="follow">跟枪抓取</option>
               </Select>
             <div className="observation-actions">
               <Select aria-label="预览视图" value={focus?'detail':'overview'} onChange={e=>setFocus(e.target.value==='detail')}>
-                <option value="overview">范围全景</option><option value="detail">目标细节</option>
+                <option value="overview">完整范围</option><option value="detail">放大目标</option>
               </Select>
               {!inDialog&&<Dialog.Trigger asChild>
                 <button className="icon-button quiet" aria-label="打开观察窗口" title="放大观察同一场景" disabled={disabled||!g}><Maximize2 size={16}/></button>
@@ -211,7 +211,7 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,a
                 limit={(i?h:w)/2} onChange={v=>move(i?[offset[0],v]:[v,offset[1]])}/>)}
             </div>
             <details className="reference-settings">
-              <summary>选点探索</summary>
+              <summary>手动参考点</summary>
               <label className="pose-toggle"><input type="checkbox" checked={showPoints} onChange={e => setShowPoints(e.target.checked)} />显示并调整参考点</label>
               {showPoints && <>
                 <p className="note">拖动金色参考点，或用方向键微调。参考点为手工标注。</p>
@@ -230,8 +230,8 @@ export const Preview = memo(function Preview({valuesJson,disabled,mode,setMode,a
   if(!detailed)return <aside className="scenario-preview" {...material("card")}>
     <h2>{rangeName}范围</h2>
     {plot(false)}
-    {error ? <p className="inline-error" role="alert">{error}</p> : <div className="compact-force" aria-label="预计摇杆力度">
-      <span>预计力度</span>
+    {error ? <p className="inline-error" role="alert">{error}</p> : <div className="compact-force" aria-label="预计摇杆输出">
+      <span>预计摇杆输出</span>
       {["横向","纵向"].map((axis,i)=><span key={axis}>{axis} <strong data-response-axis={i}>
         {appliedStick ? (appliedStick[i]*100).toFixed(1)+"%" : "—"}
       </strong></span>)}

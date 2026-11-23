@@ -33,7 +33,7 @@ def main():
         page.get_by_role('button',name='查看详情').click()
         height = page.get_by_role('slider', name='目标高度', exact=False)
         for mode in ('acquire', 'follow'):
-            page.get_by_label('观察阶段').select_option(mode)
+            page.get_by_label('抓取阶段').select_option(mode)
             for posture in ('standing','crouching','wide'):
                 page.locator(f'.scene-poses input[value="{posture}"]').check()
                 for size in (1,22,90):
@@ -63,7 +63,7 @@ def main():
                     assert result['uniformScale'],result
                     cases.append(dict(mode=mode,pose=posture,height=size))
         checks.append('18 pose/height/stage cases preserve native aim, body dimensions, region and radii')
-        page.get_by_role('button',name='编辑持续跟随参数').click()
+        page.get_by_role('button',name='编辑跟枪抓取参数').click()
         behavior_tab(page, '目标规则')
         page.get_by_role('button',name='查看详情',exact=True).click()
         for posture in ('standing','crouching','wide'):

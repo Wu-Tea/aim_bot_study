@@ -44,7 +44,7 @@ def main():
             page.get_by_label('行为分类').get_by_role('button',name=tab,exact=True).click();audit()
             tuning_paths += page.locator('.tuning-form :is(input, select)[id^="f-"]').evaluate_all(
                 'controls => controls.map(control => control.id.slice(2))')
-        tuning_groups = {'首次瞄准','持续跟随','辅助输入','手动介入','目标与识别','人物震动提醒','开火与压枪','捕获与模型'}
+        tuning_groups = {'定位抓取','跟枪抓取','辅助输入','手动介入','目标与识别','人物震动提醒','开火与压枪','捕获与模型'}
         expected_paths = sorted(f['path'] for f in fields if f['group'] in tuning_groups and not f['readonly']
                                 and f['path'] != 'runtime.vision.model_path')
         assert sorted(tuning_paths) == expected_paths, (tuning_paths, expected_paths)

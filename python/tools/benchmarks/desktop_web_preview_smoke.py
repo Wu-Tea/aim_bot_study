@@ -45,7 +45,7 @@ def main():
         checks.append('Both color inputs synchronize with HEX; invalid draft is preserved and recoverable')
         behavior_tab(page, '目标规则')
         page.get_by_role('button',name='查看详情',exact=True).click()
-        page.get_by_label('观察阶段').select_option('follow')
+        page.get_by_label('抓取阶段').select_option('follow')
         svg = page.locator('.algorithm-workspace .observation-surface > svg')
         target = svg.locator('[data-target]')
         def point(loc):
@@ -107,7 +107,7 @@ def main():
         expect(observation).to_have_attribute('viewBox','-320 -256 640 512')
         page.wait_for_timeout(250)
         assert calls.count('geometry')==count, 'Opening the expanded view must not duplicate geometry work'
-        dialog.get_by_role('button',name='中距',exact=True).click()
+        dialog.get_by_role('button',name='半径 50%',exact=True).click()
         for stage in ['acquire','follow']:
             expect(observation.locator(f'[data-range="{stage}"]')).to_have_attribute('r',radii[stage])
         for width,height in [(1360,900),(1024,768),(840,640),(824,600)]:
@@ -124,10 +124,10 @@ def main():
             page.screenshot(path=str(OUT/f'observation-{width}.png'))
         checks.append('Observation uses capture coordinates, equal X/Y scale and centered crosshair at four viewport sizes')
         page.set_viewport_size({'width':1360,'height':900})
-        dialog.get_by_role('button',name='到点',exact=True).click()
+        dialog.get_by_role('button',name='准星中心',exact=True).click()
         assert point(observation.locator('[data-target]'))==[0,0]
-        dialog.get_by_role('combobox',name='观察阶段').select_option('acquire')
-        dialog.get_by_role('button',name='近距',exact=True).click()
+        dialog.get_by_role('combobox',name='抓取阶段').select_option('acquire')
+        dialog.get_by_role('button',name='半径 15%',exact=True).click()
         assert point(observation.locator('[data-target]'))[0]>0
         page.keyboard.press('Escape')
         expect(dialog).to_have_count(0)

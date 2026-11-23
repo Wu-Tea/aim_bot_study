@@ -1022,7 +1022,7 @@ function App() {
                       </div>
                     )}
                     {page === "scenario" && draft && <button className="quiet" disabled={!!busy} onClick={editStageResponse}>
-                      编辑{previewMode === "acquire" ? "首次瞄准" : "持续跟随"}参数
+                      编辑{previewMode === "acquire" ? "定位抓取" : "跟枪抓取"}参数
                     </button>}
                   </div>
                   <fieldset

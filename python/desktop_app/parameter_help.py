@@ -1,11 +1,11 @@
 """Desktop explanations. $value uses the same draft formatter as its input."""
 
 HELP_TEXT = {
-    'gamepad.ads.output_limit_x': '首次瞄准的左右辅助最多使用 AI 曲线满响应的 $value。设为 0% 只关闭左右辅助。',
-    'gamepad.ads.output_limit_y': '首次瞄准的上下辅助最多使用 AI 曲线满响应的 $value。设为 0% 只关闭上下辅助。',
+    'gamepad.ads.output_limit_x': '定位抓取的左右辅助最多使用 AI 曲线满响应的 $value。设为 0% 只关闭左右辅助。',
+    'gamepad.ads.output_limit_y': '定位抓取的上下辅助最多使用 AI 曲线满响应的 $value。设为 0% 只关闭上下辅助。',
     'gamepad.ads.response_time_ms': '按 $value 规划首次纠偏。调短会拉得更快，实际到达时间还受输出上限和游戏响应影响。',
-    'gamepad.bodylock.output_limit_x': '持续跟随的左右辅助最多使用 AI 曲线满响应的 $value。设为 0% 只关闭左右辅助。',
-    'gamepad.bodylock.output_limit_y': '持续跟随的上下辅助最多使用 AI 曲线满响应的 $value。设为 0% 只关闭上下辅助。',
+    'gamepad.bodylock.output_limit_x': '跟枪抓取的左右辅助最多使用 AI 曲线满响应的 $value。设为 0% 只关闭左右辅助。',
+    'gamepad.bodylock.output_limit_y': '跟枪抓取的上下辅助最多使用 AI 曲线满响应的 $value。设为 0% 只关闭上下辅助。',
     'gamepad.bodylock.response_time_x_ms': '左右跟随以 $value 为基础。调短会加快纠偏，画面反馈较慢时会自动放缓。',
     'gamepad.bodylock.response_time_y_ms': '上下跟随以 $value 为基础。调短会加快纠偏，画面反馈较慢时会自动放缓。',
     'gamepad.follow_response_curve': '开启后用所选曲线转换手动摇杆输入。关闭时传递原始输入。AI 始终使用独立曲线。',

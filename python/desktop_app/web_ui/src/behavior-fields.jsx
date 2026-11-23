@@ -16,13 +16,13 @@ const sections = {
     title: "画面感知",
     panels: [
       { title: "画面采集", fields: vision("capture_width", "capture_height", "capture_fps", "idle_capture_fps") },
-      { title: "颜色线索", fields: vision("enemy_cue_enabled", "enemy_marker_color", "friendly_marker_color") },
+      { title: "敌我标记颜色", fields: vision("enemy_cue_enabled", "enemy_marker_color", "friendly_marker_color") },
     ],
   },
   target: {
     title: "目标规则",
     panels: [
-      { title: "介入范围", fields: [...ads("pickup_base_radius_px"), ...track("activation_range_px")],
+      { title: "抓取范围", fields: [...ads("pickup_base_radius_px"), ...track("activation_range_px")],
         extra: { title: "L2 触发阈值", fields: ads("activation_trigger", "scope_ready_trigger") } },
       { title: "目标与瞄点", fields: vision("friendly_filter_enabled", "target_height_ratio",
         "target_wide_low_height_ratio", "cue_pickup_offset_y_px") },
@@ -31,11 +31,11 @@ const sections = {
   control: {
     title: "控制响应",
     panels: [
-      { title: "首次瞄准", fields: ads("output_limit_x", "output_limit_y", "response_time_ms") },
-      { title: "持续跟随", fields: track("output_limit_x", "output_limit_y", "response_time_x_ms", "response_time_y_ms") },
-      { title: "手动协作", fields: paths("gamepad.ai_aim", "manual_intent_begin", "manual_intent_full") },
+      { title: "定位抓取", fields: ads("output_limit_x", "output_limit_y", "response_time_ms") },
+      { title: "跟枪抓取", fields: track("output_limit_x", "output_limit_y", "response_time_x_ms", "response_time_y_ms") },
+      { title: "手动摇杆优先级", fields: paths("gamepad.ai_aim", "manual_intent_begin", "manual_intent_full") },
       { title: "辅助响应", fields: assist("hipfire_ratio", "input_deadzone"),
-        extra: { title: "低速与收尾", fields: assist("minimum_position_stick", "arrival_radius_px") } },
+        extra: { title: "低速跟随与减速距离", fields: assist("minimum_position_stick", "arrival_radius_px") } },
       { title: "压枪补偿", fields: paths("gamepad.recoil", "enabled", "output_amount", "hipfire_multiplier") },
     ],
   },

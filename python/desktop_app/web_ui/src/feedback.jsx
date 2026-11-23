@@ -60,11 +60,11 @@ export function Feedback({ status, logs, run, children }) {
           <span>虚拟输出</span><span className="small muted">{status.virtual_connected ? '已连接' : '未连接'}</span>
         </div>}
         {(status.initialized || status.fusion) && <div className="row field-row">
-          <label htmlFor="fusion-state">Fusion</label>
+          <label htmlFor="fusion-state">识别调试窗口</label>
           <input id="fusion-state" type="checkbox" className="switch" checked={!!status.fusion}
             onChange={(event) => {
               const enabled = event.target.checked;
-              run('正在切换 Fusion…', () => rpc('fusion', { enabled }));
+              run('正在切换识别调试窗口…', () => rpc('fusion', { enabled }));
             }}/>
         </div>}
         {status.control_error && <p className="inline-error" role="alert">无法读取配置状态。{status.control_error}</p>}

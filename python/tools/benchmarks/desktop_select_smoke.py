@@ -56,7 +56,7 @@ with sync_playwright() as p:
     dialog=page.get_by_role('dialog',name='范围观察')
     expect(dialog).to_have_attribute('data-material','overlay')
     assert dialog.evaluate("e=>getComputedStyle(e).backdropFilter")=='none'
-    stage=dialog.get_by_label('观察阶段',exact=True);stage.click()
+    stage=dialog.get_by_label('抓取阶段',exact=True);stage.click()
     cdp=page.context.new_cdp_session(page)
     def set_transparency(value):
         cdp.send('Emulation.setEmulatedMedia', {'features': [{'name':'prefers-reduced-transparency','value':value}]})

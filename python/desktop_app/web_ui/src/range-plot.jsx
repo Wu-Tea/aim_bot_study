@@ -85,10 +85,10 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
       {observation && g && inView && <span className="preview-target-label" style={{
         left: `clamp(0px, calc(${50 + (offset[0]-center[0]) / width * 100}% + 10px), calc(100% - 36px))`,
         top: `clamp(0px, calc(${50 + (offset[1]-center[1]) / height * 100}% - 20px), calc(100% - 18px))`,
-      }}>目标点</span>}
+      }}>瞄点</span>}
       {observation && !detail && <span className="observation-center-label">准星</span>}
       {detail && !crosshairInView && <span className="observation-outside">局部放大 · 准星在画面外</span>}
-      {observation && !inView && <span className="observation-outside">目标点在采集范围外</span>}
+      {observation && !inView && <span className="observation-outside">瞄点在采集范围外</span>}
     </div>
   );
 }

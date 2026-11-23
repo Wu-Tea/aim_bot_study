@@ -56,7 +56,7 @@ def main():
         button('控制响应').click()
         expect(button('控制响应')).to_have_attribute('aria-pressed', 'true')
         entry = page.evaluate('contentAnimations.at(-1)')
-        assert 'tuning-layout' in entry['target'] and entry['heading'] == '首次瞄准', entry
+        assert 'tuning-layout' in entry['target'] and entry['heading'] == '定位抓取', entry
         assert .5 < entry['opacity'][0] < entry['opacity'][-1] == 1, entry
         assert page.locator('.nav > button, .sectionnav > button').evaluate_all(
             'buttons=>buttons.every(button=>getComputedStyle(button).transitionDuration==="0s")'
@@ -126,9 +126,9 @@ def main():
         value.fill(old);button('返回运行反馈').click();heading('运行反馈')
         checks.append('Validation detour has a return to the page that requested saving')
 
-        nav('曲线库');button('制作融合曲线').click()
-        page.get_by_label('基准曲线 A',exact=True).select_option('builtin:cod_linear_legacy.json')
-        page.get_by_label('目标曲线 B',exact=True).select_option('builtin:cod_dynamic_legacy.json')
+        nav('曲线库');button('制作转译曲线').click()
+        page.get_by_label('当前游戏响应曲线',exact=True).select_option('builtin:cod_linear_legacy.json')
+        page.get_by_label('目标响应曲线',exact=True).select_option('builtin:cod_dynamic_legacy.json')
         button('计算转译曲线').click()
         expect(page.locator('#translationCurve')).to_be_visible()
         path = page.locator('#translationCurve').get_attribute('d')
@@ -136,12 +136,12 @@ def main():
         page.get_by_label('验证输入',exact=False).fill('35')
         button('返回曲线库').click();expect(page.get_by_role('table')).to_be_visible()
         nav('行为设置');nav('曲线库')
-        button('继续制作融合曲线').click()
+        button('继续制作转译曲线').click()
         expect(page.get_by_label('计算结果名称',exact=True)).to_have_value('未保存的融合草稿')
         expect(page.get_by_label('验证输入',exact=False)).to_have_value('35')
         assert page.locator('#translationCurve').get_attribute('d') == path
         button('返回曲线库').click();expect(page.get_by_role('table')).to_be_visible()
-        button('继续制作融合曲线').click()
+        button('继续制作转译曲线').click()
         expect(page.locator('#translationCurve')).to_be_visible()
         page.screenshot(path=str(OUT/'composition-return.png'))
         checks.append('The curve library preserves fusion inputs, result, name and probe across pages')

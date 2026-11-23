@@ -58,7 +58,7 @@ def main():
             nav('场景试算');shot('scenario',size)
             nav('配置曲线');shot('curves-0',size)
             nav('曲线库');shot('curves-1',size)
-            page.get_by_role('button',name='制作融合曲线',exact=True).click();shot('curve-compose',size)
+            page.get_by_role('button',name='制作转译曲线',exact=True).click();shot('curve-compose',size)
             page.get_by_role('button',name='返回曲线库',exact=True).click()
             nav('配置管理');shot('profiles',size)
             page.get_by_role('button',name='新建配置',exact=True).click();shot('dialog-create',size);page.keyboard.press('Escape')
@@ -78,7 +78,7 @@ def main():
             page.get_by_role('button',name='打开观察窗口',exact=True).click();shot('dialog-observation',size);page.keyboard.press('Escape')
             nav('行为设置')
             behavior_tab(page, '控制响应')
-            page.locator('.tuning-panel').filter(has=page.get_by_role('heading',name='首次瞄准',exact=True)).get_by_role('button',name='说明：横向输出上限',exact=True).click();shot('popover-help',size);page.keyboard.press('Escape')
+            page.locator('.tuning-panel').filter(has=page.get_by_role('heading',name='定位抓取',exact=True)).get_by_role('button',name='说明：横向输出上限',exact=True).click();shot('popover-help',size);page.keyboard.press('Escape')
         result={'states':rows,'page_errors':errors}
         (out/'measurements.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
         if args.verify:

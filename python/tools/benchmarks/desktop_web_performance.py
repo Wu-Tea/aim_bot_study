@@ -121,7 +121,7 @@ def main():
                         }''',frames)
                         expect(fps).to_have_text([f'{frames:.1f} FPS', '40.0 FPS', '0.0 FPS'])
                         expect(page.locator('.run-state')).to_have_text('等待手柄')
-                        expect(page.get_by_role('checkbox',name='Fusion',exact=True)).to_be_checked()
+                        expect(page.get_by_role('checkbox',name='识别调试窗口',exact=True)).to_be_checked()
                     page.evaluate('probe.override={capture:{enabled:true,message:"采集状态刷新验证"}}')
                     expect(page.locator('.runtime-fps')).to_contain_text('90.0')
                     expect(page.locator('.device-diagnostics summary')).to_contain_text('采集状态刷新验证')

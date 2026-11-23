@@ -77,7 +77,7 @@ def acquisition_example(policy,size,force_x,force_y,error_x,error_y,nominal_hori
     rule=policy['ads']
     nominal=rule['nominal_horizon'] if nominal_horizon is None else nominal_horizon
     if not all(math.isfinite(v) for v in (size,force_x,force_y,error_x,error_y,nominal)) or min(force_x,force_y)<0 or nominal<=0:
-        raise ValueError('首次瞄准示意参数无效。')
+        raise ValueError('定位抓取示意参数无效。')
     nominal=f32(max(.06,min(.35,f32(nominal))))
     close=f32(max(.04,min(nominal,f32(rule['close_horizon']))))
     begin,full=map(f32,(rule['close_begin'],rule['close_full']))
