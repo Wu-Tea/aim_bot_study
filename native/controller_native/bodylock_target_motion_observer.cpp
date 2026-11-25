@@ -87,7 +87,8 @@ bool BodylockTargetMotionObserver::update(
         measured_motion_stick.x = observation.scene_relative_x_px_per_sec / response;
         phase_adjustment_x = 0.f;
     }
-    measurements_[measurement_write_index_] = {measured_motion_stick, phase_adjustment_x};
+    measured_motion_stick.x += phase_adjustment_x;
+    measurements_[measurement_write_index_] = {measured_motion_stick, 0.f};
     intervals_[measurement_write_index_] = observation.interval_seconds;
     measurement_write_index_ =
         (measurement_write_index_ + 1) % measurements_.size();
