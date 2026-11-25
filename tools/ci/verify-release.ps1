@@ -20,6 +20,10 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & $cm --build native/build --config Release --target cod_native_runtime cod_native_base_tests cod_native_functional_tests -- /m:1
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 Copy-Item -LiteralPath $env:AIM_CI_OPENCV_DLL -Destination native/build/Release/
+# The fixture registers its virtual pad with the shipped SDL instance. A second
+# loaded copy at the SDK input path has a separate device list.
+$env:SDL2_DLL = (Resolve-Path native/build/Release/SDL2.dll).Path
+$env:VIGEM_CLIENT_DLL = (Resolve-Path native/build/Release/ViGEmClient.dll).Path
 Push-Location python/desktop_app/web_ui
 try {
     npm.cmd ci --no-audit --no-fund
