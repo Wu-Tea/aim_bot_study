@@ -330,6 +330,9 @@ ResponseModelAimOutput solve_response_model_aim(
         output.unclamped_stick.x * vector_scale,
         output.unclamped_stick.y * vector_scale,
     };
+    if (request.range_position_response && std::abs(request.error_px.x) < 16.f) {
+        output.stick.x *= .95f;
+    }
     if (response_budget) {
         output.stick = normalized_aim_response_curve(output.stick, request.response_curve, true);
         output.unclamped_stick = normalized_aim_response_curve(
