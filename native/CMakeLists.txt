@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.26)
 
-project(cod_native LANGUAGES CXX CUDA)
+option(NATIVE_BEHAVIOR_CHECKS_ONLY "Build deterministic CPU behavior checks without the GPU SDKs" OFF)
+if(NATIVE_BEHAVIOR_CHECKS_ONLY)
+    project(cod_native LANGUAGES CXX)
+else()
+    project(cod_native LANGUAGES CXX CUDA)
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,6 +14,11 @@ set(CMAKE_CUDA_STANDARD 17)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 include(cmake/EditableParameters.cmake)
 include(cmake/CurveLibrary.cmake)
+
+if(NATIVE_BEHAVIOR_CHECKS_ONLY)
+    include(cmake/BehaviorChecks.cmake)
+    return()
+endif()
 
 if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
     set(CMAKE_CUDA_ARCHITECTURES 89)

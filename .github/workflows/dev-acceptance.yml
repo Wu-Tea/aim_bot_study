@@ -1,0 +1,36 @@
+name: Dev acceptance
+on:
+  pull_request:
+    branches: [dev]
+  merge_group:
+permissions:
+  contents: read
+concurrency:
+  group: dev-acceptance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  behavior:
+    name: Dev behavior
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Build production control and selection for CPU replay
+        run: |
+          cmake -S native -B runs/ci-build -A x64 -DNATIVE_BEHAVIOR_CHECKS_ONLY=ON
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build runs/ci-build --config Release --target dev_behavior_checks --parallel 4
+      - name: Verify candidate and base behavior contracts
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: ./tools/ci/run-behavior.ps1 -Runner ./runs/ci-build/Release/dev_behavior_checks.exe -Base $env:BASE_SHA
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dev-behavior-${{ github.run_attempt }}
+          path: runs/dev-behavior
+          if-no-files-found: ignore
+          retention-days: 7
