@@ -25,6 +25,7 @@ void register_target_coordinator_tests(native_test::Registry&);
 void register_ads_acquisition_controller_tests(native_test::Registry&);
 void register_bodylock_follow_controller_tests(native_test::Registry&);
 void register_bodylock_target_motion_observer_tests(native_test::Registry&);
+void register_ads_zoom_replay_tests(native_test::Registry&);
 void register_bodylock_recoil_feedback_incident_tests(native_test::Registry&);
 void register_bodylock_motion_anchor_incident_tests(native_test::Registry&);
 void register_zero_target_hold_incident(native_test::Registry&);
@@ -81,6 +82,7 @@ int main(int argc, char** argv) {
     register_ads_acquisition_controller_tests(registry);
     register_bodylock_follow_controller_tests(registry);
     register_bodylock_target_motion_observer_tests(registry);
+    register_ads_zoom_replay_tests(registry);
     register_bodylock_recoil_feedback_incident_tests(registry);
     register_bodylock_motion_anchor_incident_tests(registry);
     register_zero_target_hold_incident(registry);

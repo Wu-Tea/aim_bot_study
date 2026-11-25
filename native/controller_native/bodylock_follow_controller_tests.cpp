@@ -10,6 +10,7 @@
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
+#include <string>
 #include <random>
 #include <vector>
 
@@ -580,9 +581,13 @@ void register_bodylock_follow_controller_tests(native_test::Registry& registry) 
         require_true(near(small.y,-below.y),"explicit ADS time is direction independent");
     });
     registry.add_context_case("BaseBodyLock","range_response_delayed_plant_sweep", [](const native_test::TestContext& context) {
+        // This fixture advances the simulated camera one millisecond per tick.
+        constexpr int hold_ms = 40;
+        constexpr int tail_ms = 250;
+        // dev 5f745663: largest settled tail over both seeds was 0.273623 px.
+        constexpr double excess_limit_px = .274 + 1.;
         std::ofstream report(context.artifact_path("range-response-plant.csv"));
-        report << "seed,case,ticks,time_ms,cap,delay_ms,noise_px,initial_px,final_px,peak_overshoot_px,first_within_8_ms,radius_px,minimum_stick,first_within_2_ms\n";
-        bool all_long_arrived=true;
+        report << "seed,case,ticks,time_ms,cap,delay_ms,noise_px,initial_px,final_px,peak_overshoot_px,first_within_8_ms,radius_px,minimum_stick,first_within_2_ms,settled_within_2_ms,tail_excess_250ms_px\n";
         for(unsigned seed : {100621u,915731u}) {
             std::mt19937 rng(seed);std::uniform_real_distribution<float> unit(0,1);
             for(int scenario=0;scenario<80;++scenario) {
@@ -591,6 +596,8 @@ void register_bodylock_follow_controller_tests(native_test::Registry& registry) 
                 const float time=.02f+unit(rng)*.33f,cap=.2f+unit(rng)*.8f,noise=unit(rng)*.4f;
                 float error=20+unit(rng)*180,overshoot=0;const float initial=error;
                 std::vector<float> history(delay+1,0);int arrival=-1,point_arrival=-1;
+                int last_outside = -1;
+                double tail_travel = 0, tail_displacement = 0;
                 controller_native::ResponseModelAimRequest request;
                 request.response_curve.algorithm=controller_native::AimResponseCurveAlgorithm::Linear;
                 request.range_position_response=true;request.position_range_px=250.f;request.minimum_position_stick=.10f+.05f*(scenario%3);request.arrival_radius_px=2;request.arrival_horizon_seconds=time;request.max_force={cap,cap};
@@ -601,16 +608,32 @@ void register_bodylock_follow_controller_tests(native_test::Registry& registry) 
                     require_true(aim.x*request.error_px.x>=0,
                         "continuous position approach cannot push away from the observed point");
                     const int slot=tick%history.size();const float delivered=history[slot];history[slot]=aim.x;
-                    error-=delivered*500*.001f;overshoot=std::max(overshoot,-error);
+                    const float camera_step_px = delivered*500*.001f;
+                    error-=camera_step_px;overshoot=std::max(overshoot,-error);
+                    if (std::abs(error) > 2.f) last_outside = tick;
+                    if (tick >= ticks - tail_ms) {
+                        tail_travel += std::abs(camera_step_px);
+                        tail_displacement += camera_step_px;
+                    }
                     if(arrival<0 && std::abs(error)<=8)arrival=tick;
                     if(point_arrival<0 && std::abs(error)<=2)point_arrival=tick;
                 }
+                const int stable_start = last_outside + 1;
+                const int settled = ticks - stable_start >= hold_ms ? stable_start : -1;
+                const double excess = tail_travel - std::abs(tail_displacement);
                 report << seed << ',' << scenario << ',' << ticks << ',' << time*1000 << ',' << cap << ',' << delay << ','
-                    << noise << ',' << initial << ',' << error << ',' << overshoot << ',' << arrival << ',' << request.position_range_px << ',' << request.minimum_position_stick << ',' << point_arrival << '\n';
-                if(ticks>2000) all_long_arrived = all_long_arrived && point_arrival>=0;
+                    << noise << ',' << initial << ',' << error << ',' << overshoot << ',' << arrival << ',' << request.position_range_px << ',' << request.minimum_position_stick << ',' << point_arrival << ','
+                    << settled << ',' << excess << '\n';
+                if ((ticks > 2000 && settled < 0) ||
+                    (settled >= 0 && settled <= ticks - tail_ms && excess > excess_limit_px)) {
+                    throw std::runtime_error("stationary plant seed=" + std::to_string(seed) +
+                        " case=" + std::to_string(scenario) + " first_within_2_ms=" +
+                        std::to_string(point_arrival) + " settled_within_2_ms=" +
+                        std::to_string(settled) + " tail_excess_250ms_px=" + std::to_string(excess) +
+                        " (settled tail limit " + std::to_string(excess_limit_px) + " px)");
+                }
             }
         }
-        require_true(all_long_arrived,"long runs must reach the target; short-run deadlines remain reported explicitly");
     });
 
     registry.add_context_case("BaseBodyLock", "independent_limits_and_response_randomized", [](const native_test::TestContext& context) {

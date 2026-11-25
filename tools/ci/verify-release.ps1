@@ -42,5 +42,11 @@ foreach ($row in ($previous | ConvertFrom-Csv -Delimiter "`t")) {
     if ($current -cnotcontains $id) { throw "Base product contract missing: $id" }
 }
 & ./tools/ci/run-behavior.ps1 -Runner ./native/build/Release/cod_native_base_tests.exe -Base $Base
+& $cm -S tests/bo7_l2_timeline_20261125 -B runs/bank-build -A x64
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+& $cm --build runs/bank-build --config Release
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+python tests/behavior_bank/run.py --suite simulation --bo7-build runs/bank-build/Release --out runs/behavior-bank/simulation
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
 python python/tools/check_app.py --full
 exit $LASTEXITCODE

@@ -710,7 +710,7 @@ void moving_missing_execution_chain(const native_test::TestContext& context) {
 void transfer_plant(const native_test::TestContext& context) {
     std::filesystem::create_directories(context.artifact_directory);
     std::ofstream csv(context.artifact_path("transfer-plant.csv"));
-    csv<<"seed,duration,hz,scenario,directional_selection,first_b_ms,pre_release_b_ticks,early_ai_ticks,early_effect_ticks,first_effect_ms,source_error_mean,source_error_max,controller_us,selector_us\n";
+    csv<<"seed,duration,hz,scenario,directional_selection,first_b_ms,pre_release_b_ticks,early_ai_ticks,early_effect_ticks,first_effect_ms,source_error_mean,source_error_max,controller_us,selector_us,actuator_delay_ms,first_gesture_camera_ms\n";
     // Last two seeds are independent validation inputs, not tuning fixtures.
     for(unsigned seed : {11112026u,985721u,240619u,771031u,90327u,440901u})
     for(int duration : {1300,8000}) for(int hz : {90,144,240}) for(int scenario=0;scenario<7;++scenario)
@@ -736,6 +736,8 @@ void transfer_plant(const native_test::TestContext& context) {
         double next_capture=100,sum=0,maxerror=0,controller_ns=0,selector_ns=0;
         int samples=0,first_b=-1,early=0,owned_ticks=0,early_ai=0,early_effect=0,first_effect=-1;
         std::uint64_t frame=0,b_generation=0;
+        std::uint64_t first_b_generation=0;
+        int first_gesture_camera_ms=-1;
         pipeline_contract::AimExecutionFeedback execution;
         for(int tick=0;tick<duration;++tick) {
             now=100+tick*.001;const int slot=tick%1625;
@@ -781,7 +783,10 @@ void transfer_plant(const native_test::TestContext& context) {
                 pending.push_back({tick+latency,runtime_app::adapt_vision_result(vision)});
                 if(vision.has_target && std::fabs((vision.target_x+camera-320)-(origin+separation*sign))<2) {
                     b_generation=vision.selector_target_generation;
-                    if(first_b<0)first_b=tick;
+                    if(first_b<0) {
+                        first_b=tick;
+                        first_b_generation=b_generation;
+                    }
                     if(slot>=300&&slot<1000)++early;
                 }
             }
@@ -802,6 +807,11 @@ void transfer_plant(const native_test::TestContext& context) {
                 if(std::fabs(output.right_x-physical.right_x)>1e-4f) {
                     ++early_effect;
                     if(first_effect<0)first_effect=tick;
+                    // The linear actuator applies this exact command after a fixed FIFO delay.
+                    // Attribute it to the first B identity and gesture, even in long replays.
+                    if(first_gesture_camera_ms<0 && tick<1000 &&
+                       first_b>=300 && first_b<=tick && b_generation==first_b_generation)
+                        first_gesture_camera_ms=tick+actuator_delay;
                 }
             }
             if(plan.target_id && !plan.observation_gap)
@@ -817,9 +827,9 @@ void transfer_plant(const native_test::TestContext& context) {
         check(owned_ticks>100,"plant failed to exercise target ownership");
         if(directional)check(first_b>=300&&first_b<1000&&early>0&&early_ai>0,
             "eligible B was not assisted before the user finished the transfer");
-        if(directional && (scenario<2 || scenario>=4))check(early_effect>0 && first_effect<1000,
-            "ordinary release must receive actual output assistance before manual neutral");
-        csv<<seed<<','<<duration<<','<<hz<<','<<scenario<<','<<directional<<','<<first_b<<','<<early<<','<<early_ai<<','<<early_effect<<','<<first_effect<<','<<sum/std::max(1,samples)<<','<<maxerror<<','<<controller_ns/duration/1000<<','<<selector_ns/frame/1000<<'\n';
+        if(directional && (scenario<2 || scenario>=4))check(first_gesture_camera_ms>=0,
+            "ordinary release must deliver a camera command for the first B before manual neutral");
+        csv<<seed<<','<<duration<<','<<hz<<','<<scenario<<','<<directional<<','<<first_b<<','<<early<<','<<early_ai<<','<<early_effect<<','<<first_effect<<','<<sum/std::max(1,samples)<<','<<maxerror<<','<<controller_ns/duration/1000<<','<<selector_ns/frame/1000<<','<<actuator_delay<<','<<first_gesture_camera_ms<<'\n';
     }
 }
 }

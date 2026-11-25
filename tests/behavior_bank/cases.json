@@ -1,0 +1,21 @@
+[
+  {"id":"CAM-01","suite":"simulation","motion":"horizontal","question":"屏幕横移一样，由背景与人物同移、人物独自移动引起时，控制器的起步和折返延迟分别是多少？","criterion":"逐方向、帧间隔和起步阶段测从首次有效观测到同向请求及最终杆量偏离对照的时间；未响应单列。"},
+  {"id":"CAM-02","suite":"simulation","motion":"vertical","question":"模拟滑铲起身时的竖直位移和回摆，与人物自身产生相同位移相比，Control 能区分多少？","criterion":"固定屏幕轨迹与输出历史，配对测上下两个方向和返回阶段。输入协议只提供水平背景变换，垂直二者不可辨；实际滑铲以独立录像起身标注为准。"},
+  {"id":"CAM-03","suite":"machine","motion_labels":true,"question":"实录中本人滑铲起身，与视角稳定时目标自身移动相比，从哪一段开始出现额外延迟？","criterion":"同一会话人工核对两段屏幕方向、位移和速度相近的动作，分别连结首个可见偏移、首个有效选中观测、结果就绪、有效交付和首次可见回收；缺标记时保留空值。"},
+  {"id":"ACQ-01","suite":"simulation","motion":"acquisition","question":"同一起点，目标静止、横移或远离时，首次进圈时间和再次出圈次数怎样变化？","criterion":"同一模拟相机、5 px 半径、575 ms 窗口，保留全部未进圈样本，逐方向和帧间隔报告。"},
+  {"id":"TIME-01","suite":"portable","native":"BaseBodyLock.gap_discharge_uses_capture_deadline_not_tick_count","question":"同一观测经历不同数量的 Control tick 后，短缺帧的处理是否仍以采集时间为准？","criterion":"不同调用频率下验证采集截止时间，用 ADS-01 的真实反向作配对检查。"},
+  {"id":"TIME-02","suite":"portable","native":"BaseBodyLock.same_generation_cue_is_only_continuity_path","question":"同一标记帧再次送入时，是否避免把它当成新的运动观测？","criterion":"同帧重复、无新帧、身份变化分开检查，保持原坐标与观测来源；配对运行 ADS-01 的真实反向。"},
+  {"id":"PAD-01","suite":"portable","native":"BaseRuntimeFreshness.fallback_matches_manual_curve","question":"临时退回手动时是否仍然使用正常手动的同一条曲线？","criterion":"核对同一杆量与按钮在选定曲线下两条输出路径的一致性。"},
+  {"id":"PAD-02","suite":"portable","native":"BaseRuntimeFreshness.standalone_gamepad_translation","question":"纯转译能否独立处理手柄输入并交付到输出端？","criterion":"复用纯转译入口和模拟设备的既有功能验收。"},
+  {"id":"PERF-01","suite":"machine","capture":true,"question":"同一采集的慢帧落在取帧、复制提交、Flush、ReleaseFrame 还是后续处理？","criterion":"按单个 pipeline.csv 的新帧给出各段和取帧至结果就绪的 P95/P99、峰值与帧号。"},
+  {"id":"ADS-01","suite":"portable","question":"开镜缩放时静止目标能稳住，同时真实反向能及时跟上吗？","criterion":"静止侧最大额外横移和运动侧持续反向时间各自过线，覆盖两种帧间隔与左右镜像。","native":"BaseAds.zoom_stationary_and_target_reversal"},
+  {"id":"HOLD-01","suite":"portable","question":"到位之后会不会围着静止目标持续来回推？","criterion":"分开检查首次进圈、持续留圈、末段额外路程；在两组种子和长短回放中保留力上限。","native":"BaseBodyLock.range_response_delayed_plant_sweep"},
+  {"id":"HAND-01","suite":"portable","question":"持续朝原目标推杆与主动反向推离能否正确区分？","criterion":"朝目标持杆不误退出，推离后按既有时间和方向交还。","native":"BaseBodyLock.exit_travel_depends_on_direction_per_axis"},
+  {"id":"ID-01","suite":"portable","question":"目标缺帧又换人时，会不会继续使用旧坐标或压住反向？","criterion":"缺帧不伪造观测，换人后采用新身份并保留主动输入。","native":"BaseEndToEnd.moving_missing_execution_chain"},
+  {"id":"ID-02","suite":"portable","question":"两个相邻身体同样符合延续条件时，是否避免把候选列表顺序当作身份？","criterion":"歧义帧放弃当前观测，下一帧恢复唯一原身份；单人真反向与短缺帧仍可延续。","native":"BaseVisionSelection.person_motion_reversal_gap_and_ambiguity"},
+  {"id":"HAND-02","suite":"portable","question":"玩家明确朝另一个人推离时，身份保持会不会把他锁在原目标？","criterion":"十六个推杆方向均能选择新目标并更新代次。","native":"BaseVisionSelection.transfer_all_directions"},
+  {"id":"BO7-L2-01","suite":"recorded","question":"第一次开镜额外的向右追赶量在候选中还剩多少？","criterion":"报告同一事件 83.64 ms 的追赶请求、最终杆量和历史参照；固定录像无法验证候选镜头实际转了多远。"},
+  {"id":"BO7-L2-02","suite":"recorded","question":"第二次开镜第二次越心时，是否能确定候选请求方向？","criterion":"比较同一输入在屏幕帧前移、原位、后移以及关闭背景估计时的输出。配帧足以翻转符号就报告证据不足。"},
+  {"id":"BO7-L2-03","suite":"recorded","question":"第三次开镜从 L2 到首次记录到有权辅助请求花了多久？","criterion":"以现场物理输入时间为零点并报告采样限制。缺少首个可选目标的标注，不给候选启动速度打分。"},
+  {"id":"BO7-L2-04","suite":"recorded","question":"没有主动换人指示，01 号墙板旁的同一个人横移时，选择器能否持续选择他？","criterion":"固定录像、候选框与中性换人意图，13461 至 13464 帧按人工复核选中 0、0、1、0，保持同一非零身份代次。","labels":{"13461":0,"13462":0,"13463":1,"13464":0}}
+]
