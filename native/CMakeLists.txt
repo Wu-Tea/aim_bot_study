@@ -15,6 +15,16 @@ set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 include(cmake/EditableParameters.cmake)
 include(cmake/CurveLibrary.cmake)
 
+function(cod_native_defaults target)
+    target_include_directories(${target} PRIVATE
+        ${PROJECT_BINARY_DIR}/generated
+        ${PROJECT_SOURCE_DIR}/vision_native/include
+        ${PROJECT_SOURCE_DIR}
+        ${PROJECT_SOURCE_DIR}/controller_native)
+    target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_compile_options(${target} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+endfunction()
+
 if(NATIVE_BEHAVIOR_CHECKS_ONLY)
     include(cmake/BehaviorChecks.cmake)
     return()
@@ -86,15 +96,6 @@ endforeach()
 
 enable_testing()
 
-function(cod_native_defaults target)
-    target_include_directories(${target} PRIVATE
-        ${PROJECT_BINARY_DIR}/generated
-        ${PROJECT_SOURCE_DIR}/vision_native/include
-        ${PROJECT_SOURCE_DIR}
-        ${PROJECT_SOURCE_DIR}/controller_native)
-    target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-    target_compile_options(${target} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
-endfunction()
 
 # Explicit hardware gate: requires a CUDA-capable D3D11 adapter, never ViGEm
 # or a live game. Not part of portable/CPU-only CTest runs.

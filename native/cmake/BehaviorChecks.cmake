@@ -1,7 +1,4 @@
 # Use the same controller library and selector implementation as the runtime.
-function(cod_native_defaults target)
-    target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR})
-endfunction()
 include(controller_native/controller_targets.cmake)
 add_executable(dev_behavior_checks
     test_support/dev_behavior_main.cpp
