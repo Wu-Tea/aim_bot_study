@@ -2,6 +2,8 @@
 include(controller_native/controller_targets.cmake)
 add_executable(dev_behavior_checks
     test_support/dev_behavior_main.cpp
+    controller_native/ads_zoom_replay_tests.cpp
+    controller_native/target_state_reducers_tests.cpp
     controller_native/bodylock_target_motion_observer_tests.cpp
     controller_native/aim_dynamics_shaper_tests.cpp
     controller_native/manual_stick_translation_tests.cpp

@@ -3,6 +3,7 @@
 # Native product tests are grouped by ownership into two physical runners.
 # Each source contributes named cases through the shared test registry below.
 add_executable(cod_native_base_tests
+    controller_native/ads_zoom_replay_tests.cpp
     controller_native/state_machine_replay_tests.cpp
     controller_native/state_machine_contract_tests.cpp
     controller_native/manual_stick_translation_tests.cpp
