@@ -1,0 +1,67 @@
+name: Dev acceptance
+on:
+  pull_request:
+    branches: [dev]
+  merge_group:
+permissions:
+  contents: read
+concurrency:
+  group: dev-acceptance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  behavior:
+    name: Dev behavior
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Build production control and selection for CPU replay
+        run: |
+          cmake -S native -B runs/ci-build -A x64 -DNATIVE_BEHAVIOR_CHECKS_ONLY=ON
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build runs/ci-build --config Release --target dev_behavior_checks --parallel 4
+      - name: Verify candidate and base behavior contracts
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: ./tools/ci/run-behavior.ps1 -Runner ./runs/ci-build/Release/dev_behavior_checks.exe -Base $env:BASE_SHA
+      - name: Exercise comparison failure cases
+        run: python -m unittest discover -s tools/ci -p test_compare_behavior.py
+      - name: Compare matching control and vision inputs on the same machine
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          $changes = git diff --name-only $env:BASE_SHA HEAD
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!($changes -match '^(native/(controller_native|vision_native|tracking_native|pipeline_contract|runtime_app)/|resources/curves/|config\.native)')) { exit 0 }
+          git worktree add --detach runs/ci-base $env:BASE_SHA
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake -S runs/ci-base/native -B runs/base-build -A x64 -DNATIVE_BEHAVIOR_CHECKS_ONLY=ON
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build runs/base-build --config Release --target dev_behavior_checks --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/ci/compare_behavior.py runs/base-build/Release/dev_behavior_checks.exe runs/ci-build/Release/dev_behavior_checks.exe runs/dev-behavior/paired
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dev-behavior-${{ github.run_attempt }}
+          path: runs/dev-behavior
+          if-no-files-found: ignore
+          retention-days: 7
+  product:
+    name: Full SDK release
+    needs: behavior
+    if: vars.DEV_SDK_RUNNER == 'enabled' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Windows, X64, dev-release]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify clean Release and all product boundaries
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: ./tools/ci/verify-release.ps1 -Base $env:BASE_SHA
