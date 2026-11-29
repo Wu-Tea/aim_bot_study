@@ -139,6 +139,28 @@ class IndependentStorageTests(unittest.TestCase):
         for path in ('gamepad.ads.output_limit_x','gamepad.bodylock.output_limit_x',
                      'gamepad.bodylock.response_time_x_ms','gamepad.assist.hipfire_ratio','gamepad.recoil.output_amount'):
             self.assertAlmostEqual(values[path],lookup(converted,path),places=5)
+    def test_stage_arrival_settings_match_native_after_profile_roundtrip(self):
+        manager = RuntimeManager(PROJECT)
+        paths = [f'gamepad.{stage}.{key}' for stage in ('ads', 'bodylock')
+                 for key in ('minimum_position_stick', 'arrival_radius_px')]
+        cases = [
+            ({}, (.3, 8, 0, 16)),
+            ({'assist': {'minimum_position_stick': .2, 'arrival_radius_px': 9}}, (.2, 9, .2, 9)),
+            ({'assist': {'minimum_position_stick': .2, 'arrival_radius_px': 9},
+              'ads': {'arrival_radius_px': 4}, 'bodylock': {'minimum_position_stick': 0}}, (.2, 4, 0, 9)),
+            ({'ai_aim': {'ads_completion_radius_px': 6}}, (.3, 6, 0, 6)),
+        ]
+        for gamepad, expected in cases:
+            with self.subTest(gamepad=gamepad):
+                source = {'runtime': {'game': 'custom'}, 'gamepad': gamepad}
+                profile = self.repo.create('阶段参数', source=source)
+                reopened, _ = self.repo.read(self.repo.path(profile['id']))
+                for document in (source, projection(reopened)):
+                    native = manager.inspect_defaults('custom', toml_text(document))
+                    for path, value in zip(paths, expected):
+                        self.assertAlmostEqual(lookup(reopened['config'], path), value)
+                        self.assertAlmostEqual(native[path], value)
+
     def test_legacy_feedback_import_preserves_effective_distance_and_source(self):
         for path in ('gamepad.bodylock.tolerance_px','gamepad.ai_aim.body_lock_box_tolerance_px'):
             from desktop_app.workspace import put,configured_value

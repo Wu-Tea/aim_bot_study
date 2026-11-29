@@ -76,7 +76,7 @@ void simulations(unsigned seed,const std::string& directory) {
         const float floor=kind==0?.5f:std::array<float,3>{.2f,.5f,.7f}[scenario%3];
         auto cfg=fixture::base_config(40,190);
         cfg.ai_aim.normalized_assist_parameters=true;
-        cfg.ai_aim.minimum_position_stick=floor;cfg.ai_aim.arrival_radius_px=2;
+        cfg.ai_aim.ads_minimum_position_stick=floor;cfg.ai_aim.bodylock_minimum_position_stick=floor;cfg.ai_aim.ads_arrival_radius_px=2;cfg.ai_aim.bodylock_arrival_radius_px=2;
         cfg.ai_aim.ads_response_time_ms=60;
         cfg.ai_aim.bodylock_response_time_x_ms=cfg.ai_aim.bodylock_response_time_y_ms=10;
         cfg.ai_aim.ads_output_limit_x=cfg.ai_aim.ads_output_limit_y=1;

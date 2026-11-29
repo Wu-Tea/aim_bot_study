@@ -31,11 +31,12 @@ const sections = {
   control: {
     title: "控制响应",
     panels: [
-      { title: "定位抓取", fields: ads("output_limit_x", "output_limit_y", "response_time_ms") },
-      { title: "跟枪抓取", fields: track("output_limit_x", "output_limit_y", "response_time_x_ms", "response_time_y_ms") },
+      { title: "定位抓取", fields: ads("output_limit_x", "output_limit_y",
+        "minimum_position_stick", "arrival_radius_px", "response_time_ms") },
+      { title: "跟枪抓取", fields: track("output_limit_x", "output_limit_y",
+        "minimum_position_stick", "arrival_radius_px", "response_time_x_ms", "response_time_y_ms") },
       { title: "手动摇杆优先级", fields: paths("gamepad.ai_aim", "manual_intent_begin", "manual_intent_full") },
-      { title: "辅助响应", fields: assist("hipfire_ratio", "input_deadzone"),
-        extra: { title: "低速跟随与减速距离", fields: assist("minimum_position_stick", "arrival_radius_px") } },
+      { title: "辅助响应", fields: assist("hipfire_ratio", "input_deadzone") },
       { title: "压枪补偿", fields: paths("gamepad.recoil", "enabled", "output_amount", "hipfire_multiplier") },
     ],
   },

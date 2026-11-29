@@ -631,8 +631,10 @@ void test_selector_generation_replacement_preserves_single_snap_token() {
 void test_replacement_after_consumed_snap_stays_bodylock() {
     controller_native::TargetCoordinatorConfig config;
     config.settle_frames = 1;
+    config.settle_radius_px = 2.f;
     controller_native::TargetCoordinator coordinator(config);
-    const auto intent = ads_intent();
+    auto intent = ads_intent();
+    intent.independent_right_axes = true;
     coordinator.begin_ads_epoch(81, 8.1);
     const auto first = coordinator.update(
         selected_frame(710, 8.1, 240.0f, 208.0f, 71, 17),
@@ -654,6 +656,27 @@ void test_replacement_after_consumed_snap_stays_bodylock() {
                      !second.ads_acquisition_active &&
                      second.aim_authority > 0.0f,
                  "held-LT transfer must retain BodyLock without restarting ADS");
+    require_true(second.bodylock_transfer_elapsed_seconds == 0.f,
+                 "BodyLock must start the response horizon on the new identity");
+    controller_native::TargetControlFeedback passing;
+    passing.previous_delivered_stick.x = 1.f;
+    const auto crossing = coordinator.update(selected_frame(712, 8.12, 240.f, 208.f, 72, 18),
+                                              intent, 8.12, passing);
+    require_true(crossing.bodylock_transfer_elapsed_seconds > 0.f &&
+                 crossing.mode == pipeline_contract::ControlMode::BodyLockFollow &&
+                 crossing.target_acquisition_id == first.target_acquisition_id,
+                 "passing through center while the camera is still moving cannot complete follow");
+    auto settled = crossing;
+    for (unsigned n = 1; n <= 30; ++n) {
+        const double now = 8.12 + n * .01;
+        settled = coordinator.update(selected_frame(712 + n, now, 240.f, 208.f, 72, 18), intent, now);
+    }
+    require_true(settled.bodylock_transfer_elapsed_seconds < 0.f && settled.target_id == second.target_id,
+                 "fresh stable observations must restore ordinary near-point follow");
+    const auto drift = coordinator.update(selected_frame(743, 8.43, 236.f, 208.f, 72, 18), intent, 8.43);
+    require_true(drift.bodylock_transfer_elapsed_seconds < 0.f &&
+                 drift.target_acquisition_id == first.target_acquisition_id,
+                 "same-identity drift must keep the configured soft response");
 }
 
 void test_manual_correction_moves_d_only_inside_r() {

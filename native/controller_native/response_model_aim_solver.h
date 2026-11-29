@@ -48,6 +48,9 @@ struct ResponseModelAimRequest {
     // Canonical BodyLock uses bounded velocity feedback. ADS retains its
     // capture-specific position/lookahead policy.
     bool delay_aware_velocity_response = false;
+    // A not-yet-settled transfer can traverse the near region while camera
+    // commands are in flight. Use both ends of that travel for taper only.
+    bool taper_pending_camera_travel = false;
     float feedback_delay_seconds = 0.0f;
     float position_range_px = 0.0f;
     // Pursuit reference in normalized response units; the continuous point brake may

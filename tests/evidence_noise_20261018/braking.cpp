@@ -78,7 +78,7 @@ void simulations(unsigned seed,const std::string& directory) {
         auto cfg=fixture::base_config(40,190);
         cfg.ai_aim.normalized_assist_parameters=true;
         cfg.ai_aim.ai_input_deadzone=diagnostic_noise_fraction;
-        cfg.ai_aim.minimum_position_stick=floor;cfg.ai_aim.arrival_radius_px=2;
+        cfg.ai_aim.ads_minimum_position_stick=floor;cfg.ai_aim.bodylock_minimum_position_stick=floor;cfg.ai_aim.ads_arrival_radius_px=2;cfg.ai_aim.bodylock_arrival_radius_px=2;
         cfg.ai_aim.ads_response_time_ms=60;
         cfg.ai_aim.bodylock_response_time_x_ms=cfg.ai_aim.bodylock_response_time_y_ms=10;
         cfg.ai_aim.ads_output_limit_x=cfg.ai_aim.ads_output_limit_y=1;
@@ -221,7 +221,7 @@ void focused(unsigned seed,const std::string& directory) {
     for(int kind=0;kind<5;++kind)for(int nonlinear=0;nonlinear<2;++nonlinear)for(int duration:{2000,20000}) {
         auto cfg=fixture::base_config(40,190);
         cfg.ai_aim.normalized_assist_parameters=true;
-        cfg.ai_aim.ai_input_deadzone=diagnostic_noise_fraction;cfg.ai_aim.minimum_position_stick=.5f;cfg.ai_aim.arrival_radius_px=2;
+        cfg.ai_aim.ai_input_deadzone=diagnostic_noise_fraction;cfg.ai_aim.ads_minimum_position_stick=.5f;cfg.ai_aim.bodylock_minimum_position_stick=.5f;cfg.ai_aim.ads_arrival_radius_px=2;cfg.ai_aim.bodylock_arrival_radius_px=2;
         cfg.ai_aim.aim_response_learning_enabled=false;cfg.ai_aim.aim_response_effect_delay_ms=9;
         cfg.ai_aim.ads_free_initial_scale=cfg.ai_aim.ads_slow_initial_scale=2500;
         cfg.ai_aim.body_free_initial_scale=cfg.ai_aim.body_slow_initial_scale=2500;

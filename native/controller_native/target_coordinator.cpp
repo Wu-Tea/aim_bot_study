@@ -908,6 +908,23 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
     // Geometry and completion evidence are resolved before projecting ADS
     // state, so the plan publishes one post-transition lifecycle snapshot.
     ads_lifecycle_reducer_.project(&plan, now_seconds);
+    // Carry only the BodyLock position deadline of this identity and physical
+    // LT press. Crossing the center at speed is not evidence of steady follow.
+    if (intent.independent_right_axes && pipeline_contract::owns_ads_task(intent.activation) &&
+        plan.mode == pipeline_contract::ControlMode::BodyLockFollow && !plan.manual_exit_requested) {
+        if (!previous_target_same && plan.direct_person_observation) {
+            plan.bodylock_transfer_elapsed_seconds = 0.0f;
+        } else if (previous_target_same && latest_.physical_ads_epoch == plan.physical_ads_epoch &&
+                   latest_.bodylock_transfer_elapsed_seconds >= 0.0f) {
+            plan.bodylock_transfer_elapsed_seconds = latest_.bodylock_transfer_elapsed_seconds + dt;
+        }
+        if (plan.bodylock_transfer_elapsed_seconds >= 0.0f && plan.direct_person_observation &&
+            settled_frames_ >= config_.settle_frames &&
+            length(plan.predicted_terminal_error_px) <= completion_radius &&
+            length(subtract(plan.predicted_terminal_error_px, plan.error_px)) <= completion_radius) {
+            plan.bodylock_transfer_elapsed_seconds = -1.0f;
+        }
+    }
     plan.ads_plan_admitted = current_plan_admitted;
     plan.ads_demand = std::clamp(
         error_length / std::max(1.0f, config_.ads_activation_radius_px),
@@ -929,7 +946,8 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
     const float bodylock_continuation_radius = target_scaled_radius(
         config_.bodylock_activation_radius_px,
         observed_body_size);
-    plan.position_arrival_radius_px = config_.settle_radius_px;
+    plan.position_arrival_radius_px = plan.mode == pipeline_contract::ControlMode::AdsAcquire
+        ? config_.ads_arrival_radius_px : config_.bodylock_arrival_radius_px;
     plan.position_response_radius_px = plan.mode == pipeline_contract::ControlMode::AdsAcquire
         ? target_scaled_radius(config_.ads_pickup_base_radius_px, observed_body_size)
         : bodylock_continuation_radius;

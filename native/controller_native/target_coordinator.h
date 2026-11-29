@@ -16,6 +16,8 @@ struct TargetCoordinatorConfig {
     float missing_observation_grace_ms = 0.0f;
     float association_radius_px = 80.0f;
     float settle_radius_px = 8.0f;
+    float ads_arrival_radius_px = 8.0f;
+    float bodylock_arrival_radius_px = 8.0f;
     std::uint32_t settle_frames = 5;
     float ads_nominal_acquisition_ms = 135.0f;
     // A held LT cannot wait forever for the first selector-owned person.

@@ -382,8 +382,8 @@ void register_response_model_aim_solver_tests(native_test::Registry& registry) {
         auto cfg=incident_fixture::base_config(40,190);
         cfg.ai_aim.normalized_assist_parameters=true;
         cfg.ai_aim.ai_input_deadzone=.03f;
-        cfg.ai_aim.minimum_position_stick=.5f;
-        cfg.ai_aim.arrival_radius_px=2;
+        cfg.ai_aim.ads_minimum_position_stick=.5f;
+        cfg.ai_aim.ads_arrival_radius_px=2;
 
         cfg.ai_aim.ads_free_initial_scale=2500;
         double now=10;NativeGamepadController controller(cfg,&now);

@@ -47,7 +47,7 @@ class NativeGeometryParityTests(unittest.TestCase):
     def test_independent_parameter_preview_matches_native_output(self):
         from desktop_app.ads_geometry import follow_response_example
         policy=RuntimeManager(PROJECT_ROOT).ads_geometry_policy()
-        self.assertEqual(policy['parameter_semantics'],'range-response-v4')
+        self.assertEqual(policy['parameter_semantics'],'range-response-v5')
         self.assertEqual(len(policy['independent_examples']),864)
         for ref in policy['independent_examples']:
             with self.subTest(ref=ref):

@@ -29,7 +29,7 @@ int main(int argc,char** argv) {try {
   ac.fallback_response_px_per_stick_second=cfg.ai_aim.adapter_response_px_per_second;
   ac.arrival_speed=cfg.ai_aim.adapter_ads_speed;ac.authority_budget_scale=cfg.ai_aim.adapter_force_budget_scale;
   ac.max_force_x=cfg.ai_aim.ads_output_limit_x;ac.max_force_y=cfg.ai_aim.ads_output_limit_y;
-  ac.range_position_response=true;ac.minimum_position_stick=cfg.ai_aim.minimum_position_stick;
+  ac.range_position_response=true;ac.minimum_position_stick=cfg.ai_aim.ads_minimum_position_stick;
   ac.force_headroom=1;ac.arrival_horizon_seconds=cfg.ai_aim.ads_response_time_ms/1000.f;ac.response_curve=cfg.aim_response_curve;
   AdsAcquisitionController probe(ac);
   cfg.tracker.max_observation_age_ms=40;

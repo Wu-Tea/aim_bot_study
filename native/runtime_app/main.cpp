@@ -463,7 +463,7 @@ int main(int argc, char** argv) {
                     }
                 }
             }
-            std::cout << "],\"parameter_semantics\":\"range-response-v4\""
+            std::cout << "],\"parameter_semantics\":\"range-response-v5\""
                 << ",\"velocity_feedback_minimum_seconds\":" << controller_native::kVelocityFeedbackMinimumSeconds
                 << ",\"velocity_feedback_delay_margin\":" << controller_native::kVelocityFeedbackDelayMargin
                 << ",\"follow_effect_delay_seconds\":" << controller_native::BodylockFollowControllerConfig{}.response_effect_delay_seconds
