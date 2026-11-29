@@ -425,6 +425,17 @@ void register_bodylock_follow_controller_tests(native_test::Registry& registry) 
         request.error_px = {-4.f, 0.f};
         require_true(near(solve_response_model_aim(request).position_stick.x, -inner_speed, 1e-6f),
             "a real reversal must change position correction direction immediately");
+        request.taper_pending_camera_travel = true;
+        require_true(near(solve_response_model_aim(request).position_stick.x, -inner_speed, 1e-6f),
+            "without outstanding camera travel the near-point taper must be identical");
+        request.position_stopping_reserve_px = {20.f, 0.f};
+        require_true(near(solve_response_model_aim(request).position_stick.x, -boundary_speed, 1e-6f),
+            "drifting out of the follow range must keep the measured correction on the new target");
+        request.error_px = {};
+        require_true(solve_response_model_aim(request).position_stick.x == 0.f,
+            "outstanding manual motion alone cannot request a counter-command at center");
+        request.taper_pending_camera_travel = false;
+        request.position_stopping_reserve_px = {};
         request.arrival_radius_px = 2.f;
         request.authority = .0736f;
         request.error_px = {.1f, -.2f};

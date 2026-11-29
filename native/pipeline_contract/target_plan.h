@@ -202,6 +202,9 @@ struct TargetPlan {
     // BodyLock continuation, including observed-size scaling.
     float position_response_radius_px = 0.0f;
     float position_arrival_radius_px = 0.0f;
+    // A newly selected BodyLock target has one response horizon to catch up.
+    // Negative once settled, outside held ADS, or on explicit manual exit.
+    float bodylock_transfer_elapsed_seconds = -1.0f;
     Vec2f ads_raw_error_px{};
     Vec2f ads_target_size_px{};
     std::uint32_t ads_candidate_count = 0;
@@ -266,6 +269,7 @@ inline bool valid(const TargetPlan& plan) noexcept {
            plan.ads_activation_radius_px >= 0.0f &&
            std::isfinite(plan.position_response_radius_px) &&
            plan.position_response_radius_px >= 0.0f &&
+           std::isfinite(plan.bodylock_transfer_elapsed_seconds) &&
            std::isfinite(plan.position_arrival_radius_px) && plan.position_arrival_radius_px >= 0.0f &&
            finite(plan.ads_raw_error_px) &&
            finite(plan.ads_target_size_px) &&

@@ -155,7 +155,15 @@ ResponseModelAimOutput solve_response_model_aim(
         // pursuit assistance is zero. Join the outer response with unit gain
         // and zero gain slope at the boundary. Sustaining motion stays separate.
         const float radius = request.arrival_radius_px;
-        const float remaining = radius > distance ? 1.f - distance / radius : 0.f;
+        float taper_distance = distance;
+        if (request.taper_pending_camera_travel && distance < radius) {
+            const float x = request.max_force.x > 0.f ? request.error_px.x : 0.f;
+            const float y = request.max_force.y > 0.f ? request.error_px.y : 0.f;
+            const float pending_x = request.max_force.x > 0.f ? request.position_stopping_reserve_px.x : 0.f;
+            const float pending_y = request.max_force.y > 0.f ? request.position_stopping_reserve_px.y : 0.f;
+            taper_distance = std::max(std::hypot(x, y), std::hypot(x - pending_x, y - pending_y));
+        }
+        const float remaining = radius > taper_distance ? 1.f - taper_distance / radius : 0.f;
         const float requested_speed = std::max(nominal_speed * (1.f - remaining * remaining), pursuit_speed);
         const float speed = std::min(requested_speed, distance / feedback_time);
         if (nominal_speed > 0.f) {
