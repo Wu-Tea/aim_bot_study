@@ -151,7 +151,12 @@ ResponseModelAimOutput solve_response_model_aim(
             std::max(0.f, request.arrival_radius_px));
         const float pursuit_speed = reference_speed > 0.f
             ? reference_speed * std::tanh(distance / approach_distance) : 0.f;
-        const float requested_speed = std::max(nominal_speed, pursuit_speed);
+        // Taper nominal position feedback inside the arrival radius even when
+        // pursuit assistance is zero. Join the outer response with unit gain
+        // and zero gain slope at the boundary. Sustaining motion stays separate.
+        const float radius = request.arrival_radius_px;
+        const float remaining = radius > distance ? 1.f - distance / radius : 0.f;
+        const float requested_speed = std::max(nominal_speed * (1.f - remaining * remaining), pursuit_speed);
         const float speed = std::min(requested_speed, distance / feedback_time);
         if (nominal_speed > 0.f) {
             velocity.x *= speed / nominal_speed;

@@ -633,6 +633,24 @@ class WebServiceTests(unittest.TestCase):
         self.assertEqual(restored['curve'],saved['curve'])
         self.assertEqual(restored['revision'],saved['revision'])
 
+    def test_near_point_preview_uses_only_active_stage(self):
+        values = dict(self.profile['values'])
+        def preview(mode):
+            return self.call('geometry', dict(values=values, height=22, pose='standing',
+                                             offset=[4, 0], mode=mode))['stick']
+        values['gamepad.bodylock.minimum_position_stick'] = 0.
+        values['gamepad.bodylock.arrival_radius_px'] = 4.
+        ads, follow = preview('acquire'), preview('follow')
+        values['gamepad.bodylock.arrival_radius_px'] = 16.
+        self.assertEqual(preview('acquire'), ads)
+        self.assertGreater(preview('follow')[0], 0)
+        self.assertLess(preview('follow')[0], follow[0])
+        follow = preview('follow')
+        values['gamepad.ads.minimum_position_stick'] = 0.
+        values['gamepad.ads.arrival_radius_px'] = 64.
+        self.assertNotEqual(preview('acquire'), ads)
+        self.assertEqual(preview('follow'), follow)
+
     def test_preview_contract_is_sufficient_and_preserves_validation(self):
         values=self.profile['values']
         paths=self.call('bootstrap')['geometry_fields']

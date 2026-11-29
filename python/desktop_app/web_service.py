@@ -21,8 +21,8 @@ GEOMETRY_PATHS = (
     'runtime.vision.capture_width', 'runtime.vision.capture_height',
     'runtime.vision.target_height_ratio', 'runtime.vision.target_wide_low_height_ratio',
     'gamepad.ads.pickup_base_radius_px', 'gamepad.bodylock.activation_range_px',
-    'gamepad.assist.minimum_position_stick', 'gamepad.assist.arrival_radius_px',
-    'gamepad.assist.input_deadzone',
+    'gamepad.ads.minimum_position_stick', 'gamepad.ads.arrival_radius_px',
+    'gamepad.bodylock.minimum_position_stick', 'gamepad.bodylock.arrival_radius_px',
     'gamepad.ads.output_limit_x', 'gamepad.ads.output_limit_y', 'gamepad.ads.response_time_ms',
     'gamepad.bodylock.response_time_x_ms', 'gamepad.bodylock.response_time_y_ms',
     'gamepad.bodylock.output_limit_x', 'gamepad.bodylock.output_limit_y',
@@ -385,9 +385,9 @@ class WorkspaceService:
                 self.policy = self.manager.ads_geometry_policy()
 
     def _geometry(self, p):
-        from .ads_geometry import envelope, admission, acquisition_example, follow_response_example, filter_ai_input
+        from .ads_geometry import envelope, admission, acquisition_example, follow_response_example
         self.prepare_geometry()
-        if self.policy.get('parameter_semantics') != 'range-response-v4': raise ValueError('原生预览版本不匹配，请更新原生程序。')
+        if self.policy.get('parameter_semantics') != 'range-response-v5': raise ValueError('原生预览版本不匹配，请更新原生程序。')
         v=p['values']
         def n(path): return field_value(GEOMETRY_FIELDS[path],v[path])
         width,height=n('runtime.vision.capture_width'),n('runtime.vision.capture_height')
@@ -405,8 +405,9 @@ class WorkspaceService:
         args=(self.policy,bw,bh,height,n('runtime.vision.target_height_ratio'),n('runtime.vision.target_wide_low_height_ratio'))
         g=envelope(*args,n('gamepad.ads.pickup_base_radius_px'))
         g['follow_radius']=envelope(*args,n('gamepad.bodylock.activation_range_px'))['radius']
+        stage = 'gamepad.ads' if p['mode'] == 'acquire' else 'gamepad.bodylock'
         extra=dict(radius_px=g['radius'] if p['mode']=='acquire' else g['follow_radius'],
-            minimum_stick=n('gamepad.assist.minimum_position_stick'),arrival_radius_px=n('gamepad.assist.arrival_radius_px'))
+            minimum_stick=n(stage+'.minimum_position_stick'),arrival_radius_px=n(stage+'.arrival_radius_px'))
         if p['mode']=='acquire':
             limits=(n('gamepad.ads.output_limit_x'),n('gamepad.ads.output_limit_y'))
             horizon=n('gamepad.ads.response_time_ms')/1000
@@ -418,8 +419,9 @@ class WorkspaceService:
             limits=(n('gamepad.bodylock.output_limit_x'),n('gamepad.bodylock.output_limit_y'))
             def response(px):
                 return follow_response_example(self.policy,*times,*limits,px,y,**extra)
-        deadzone=n('gamepad.assist.input_deadzone')
-        def stick(px): return filter_ai_input(response(px)['stick'],deadzone)
+        # The stationary scenario already supplies a measured point. Observation
+        # noise handling in the runtime does not threshold the resulting stick.
+        def stick(px): return response(px)['stick']
         g.update(width=width,height=height,body_width=bw,body_height=bh,admission=admission(self.policy,bw,bh,width,height),
             stick=stick(x))
         if p.get('motion') is True:

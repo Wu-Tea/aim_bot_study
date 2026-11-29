@@ -63,6 +63,10 @@ struct GamepadAiAimConfig {
     float ai_input_deadzone = kAiInputDeadzone;
     float minimum_position_stick = kMinimumPositionStick;
     float arrival_radius_px = kArrivalRadiusPx;
+    float ads_minimum_position_stick = kAdsMinimumPositionStick;
+    float ads_arrival_radius_px = kAdsArrivalRadiusPx;
+    float bodylock_minimum_position_stick = kBodylockMinimumPositionStick;
+    float bodylock_arrival_radius_px = kBodylockArrivalRadiusPx;
     float target_max_age_ms = 96.0f;
     // Response-demand normalization only; Vision owns target admission.
     float ads_activation_radius_px = 135.0f;

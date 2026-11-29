@@ -109,6 +109,10 @@ TargetCoordinatorConfig coordinator_config(const GamepadRuntimeConfig& config) {
         !config.ai_aim.adapter_direct_mouse_manual ? 32.f : 0.f;
     result.settle_radius_px = config.ai_aim.normalized_assist_parameters && !config.ai_aim.adapter_direct_mouse_manual
         ? config.ai_aim.arrival_radius_px : std::max(1.0f, config.ai_aim.ads_completion_radius_px);
+    result.ads_arrival_radius_px = config.ai_aim.normalized_assist_parameters && !config.ai_aim.adapter_direct_mouse_manual
+        ? config.ai_aim.ads_arrival_radius_px : result.settle_radius_px;
+    result.bodylock_arrival_radius_px = config.ai_aim.normalized_assist_parameters && !config.ai_aim.adapter_direct_mouse_manual
+        ? config.ai_aim.bodylock_arrival_radius_px : result.settle_radius_px;
     result.settle_frames = static_cast<std::uint32_t>(
         std::max(1, config.ai_aim.ads_completion_fresh_frames));
     result.ads_nominal_acquisition_ms = std::max(
@@ -121,9 +125,9 @@ TargetCoordinatorConfig coordinator_config(const GamepadRuntimeConfig& config) {
     result.ads_pickup_base_radius_px = std::max(
         0.0f, config.ai_aim.ads_pickup_base_radius_px);
     result.bodylock_activation_radius_px = std::max(
-        result.settle_radius_px, config.ai_aim.body_lock_activation_box_px);
+        result.bodylock_arrival_radius_px, config.ai_aim.body_lock_activation_box_px);
     result.bodylock_exit_radius_px = std::max(
-        result.settle_radius_px * 2.0f,
+        result.bodylock_arrival_radius_px * 2.0f,
         config.ai_aim.body_lock_box_tolerance_px * 3.0f);
     result.desired_point_traversal_ms =
         config.ai_aim.desired_point_traversal_ms;
@@ -152,7 +156,7 @@ AdsAcquisitionControllerConfig ads_config(const GamepadRuntimeConfig& config) {
         0.350f);
     if (config.ai_aim.normalized_assist_parameters && !config.ai_aim.adapter_direct_mouse_manual) {
         result.range_position_response = true;
-        result.minimum_position_stick = config.ai_aim.minimum_position_stick;
+        result.minimum_position_stick = config.ai_aim.ads_minimum_position_stick;
         result.max_force_x = config.ai_aim.ads_output_limit_x;
         result.max_force_y = config.ai_aim.ads_output_limit_y;
         result.force_headroom = 1.0f;
@@ -173,7 +177,7 @@ BodylockFollowControllerConfig bodylock_config(const GamepadRuntimeConfig& confi
     result.feedback_range_y_px = result.feedback_range_x_px;
     if (config.ai_aim.normalized_assist_parameters && !config.ai_aim.adapter_direct_mouse_manual) {
         result.range_position_response = true;
-        result.minimum_position_stick = config.ai_aim.minimum_position_stick;
+        result.minimum_position_stick = config.ai_aim.bodylock_minimum_position_stick;
         result.max_force_x = config.ai_aim.bodylock_output_limit_x;
         result.max_force_y = config.ai_aim.bodylock_output_limit_y;
         result.response_time_x_seconds = config.ai_aim.bodylock_response_time_x_ms / 1000.0f;
@@ -1296,7 +1300,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     target_manual_correction_x = decision.manual_correction_x;
     target_manual_correction_y = decision.manual_correction_y;
     {
-        // Operation-pattern model (§4.5): classify what the user is doing this
+        // Operation-pattern model (搂4.5): classify what the user is doing this
         // tick. The classifier is context-conditioned: the same stick push is
         // a recoil pull while firing, a flick during onset toward a new target,
         // a lead when the crosshair rides ahead of a fast target, and simply

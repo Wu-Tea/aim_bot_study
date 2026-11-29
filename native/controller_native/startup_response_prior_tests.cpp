@@ -340,7 +340,8 @@ void reload_motion_history_replay(const native_test::TestContext& context) {
                     tune("gamepad.bodylock.response_time_y_ms", aim.bodylock_response_time_y_ms, alternate ? 65.f : 60.f);
                     tune("gamepad.assist.hipfire_ratio", aim.hipfire_ratio, alternate ? .6f : .5f);
                     tune("gamepad.assist.input_deadzone", aim.ai_input_deadzone, alternate ? .03f : .02f);
-                    tune("gamepad.assist.minimum_position_stick", aim.minimum_position_stick, alternate ? .03f : .02f);
+                    tune("gamepad.ads.minimum_position_stick", aim.ads_minimum_position_stick, alternate ? .03f : .02f);
+                    tune("gamepad.bodylock.minimum_position_stick", aim.bodylock_minimum_position_stick, alternate ? .03f : .02f);
                     tune("gamepad.recoil.output_amount", candidate.gamepad.recoil.output_amount, alternate ? .7f : .6f);
                 }
                 if (scenario == 2) {
@@ -702,8 +703,8 @@ void register_startup_response_prior_tests(native_test::Registry& registry) {
     });
     registry.add_case("BaseBodyLock","inside_box_is_not_point_arrival", [] {
         GamepadRuntimeConfig config;
-        config.ai_aim.normalized_assist_parameters=true;config.ai_aim.arrival_radius_px=2;
-        config.ai_aim.minimum_position_stick=.15f;config.ai_aim.ads_response_time_ms=350;
+        config.ai_aim.normalized_assist_parameters=true;config.ai_aim.ads_arrival_radius_px=2;
+        config.ai_aim.ads_minimum_position_stick=.15f;config.ai_aim.ads_response_time_ms=350;
         config.ai_aim.ads_completion_fresh_frames=1;
         config.recoil.enabled=false;config.aim_response_curve.algorithm=AimResponseCurveAlgorithm::Linear;
         double now=10;NativeGamepadController controller(config,&now);
@@ -729,6 +730,8 @@ void register_startup_response_prior_tests(native_test::Registry& registry) {
         GamepadRuntimeConfig config;
         config.ai_aim.normalized_assist_parameters=true;
         config.ai_aim.ads_pickup_base_radius_px=73;
+        config.ai_aim.ads_arrival_radius_px=7;
+        config.ai_aim.bodylock_arrival_radius_px=17;
         config.ai_aim.body_lock_activation_box_px=227;
         config.ai_aim.ads_completion_fresh_frames=1;
 
@@ -747,12 +750,13 @@ void register_startup_response_prior_tests(native_test::Registry& registry) {
             const bool ads=plan.mode==pipeline_contract::ControlMode::AdsAcquire;
             const float expected=pipeline_contract::target_scaled_pickup_radius(ads ? 73.f : 227.f,plan.normalized_size);
             require(std::abs(plan.position_response_radius_px-expected)<1e-4f,"stage radius must come from actual configured admission geometry");
+            require(plan.position_arrival_radius_px==(ads ? 7.f : 17.f),"arrival radius must switch with the active solver");
             saw_ads|=ads;saw_follow|=!ads;
             if(identity)require(identity==plan.target_id,"changing phase must preserve selected identity");
             identity=plan.target_id;
         }
         require(saw_ads && saw_follow,"fixture must cross actual ADS to BodyLock transition");
-        config.ai_aim.minimum_position_stick=.15f;config.ai_aim.bodylock_response_time_x_ms=1000;
+        config.ai_aim.bodylock_minimum_position_stick=.15f;config.ai_aim.bodylock_response_time_x_ms=1000;
         controller.apply_hot_config(config,true);
         controller.submit_vision_snapshot(incident_fixture::observed_snapshot(spec,11,now,3,0));
         controller.build_output(incident_fixture::ads_input());
@@ -766,8 +770,8 @@ void register_startup_response_prior_tests(native_test::Registry& registry) {
     registry.add_case("BaseBodyLock","evidence_noise_hot_reload_preserves_manual_and_recoil", [] {
         GamepadRuntimeConfig config;
         config.ai_aim.normalized_assist_parameters=true;
-        config.ai_aim.arrival_radius_px=1;
-        config.ai_aim.minimum_position_stick=0;
+        config.ai_aim.bodylock_arrival_radius_px=1;
+        config.ai_aim.bodylock_minimum_position_stick=0;
 
         config.ai_aim.ads_completion_fresh_frames=1;
         config.ai_aim.bodylock_response_time_x_ms=200;
@@ -807,8 +811,8 @@ void register_startup_response_prior_tests(native_test::Registry& registry) {
     registry.add_case("BaseBodyLock","independent_parameters_hot_apply_keeps_identity", [] {
         GamepadRuntimeConfig config;
         config.ai_aim.normalized_assist_parameters=true;
-        config.ai_aim.arrival_radius_px=1;
-        config.ai_aim.minimum_position_stick=0;
+        config.ai_aim.bodylock_arrival_radius_px=1;
+        config.ai_aim.bodylock_minimum_position_stick=0;
 
         config.ai_aim.ads_completion_fresh_frames=1;
         config.ai_aim.bodylock_output_limit_x=.8f;

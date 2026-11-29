@@ -929,7 +929,8 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
     const float bodylock_continuation_radius = target_scaled_radius(
         config_.bodylock_activation_radius_px,
         observed_body_size);
-    plan.position_arrival_radius_px = config_.settle_radius_px;
+    plan.position_arrival_radius_px = plan.mode == pipeline_contract::ControlMode::AdsAcquire
+        ? config_.ads_arrival_radius_px : config_.bodylock_arrival_radius_px;
     plan.position_response_radius_px = plan.mode == pipeline_contract::ControlMode::AdsAcquire
         ? target_scaled_radius(config_.ads_pickup_base_radius_px, observed_body_size)
         : bodylock_continuation_radius;

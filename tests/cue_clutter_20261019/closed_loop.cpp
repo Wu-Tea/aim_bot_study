@@ -14,7 +14,7 @@ namespace f=controller_native::incident_fixture;
 void require(bool ok,const char* s){if(!ok)throw std::runtime_error(s);}
 GamepadRuntimeConfig config(bool nonlinear,bool fire){
  auto c=f::base_config(40,190);c.ai_aim.normalized_assist_parameters=true;
- c.ai_aim.minimum_position_stick=.5f;c.ai_aim.arrival_radius_px=2;
+ c.ai_aim.ads_minimum_position_stick=.5f;c.ai_aim.bodylock_minimum_position_stick=.5f;c.ai_aim.ads_arrival_radius_px=2;c.ai_aim.bodylock_arrival_radius_px=2;
  c.ai_aim.ads_response_time_ms=60;c.ai_aim.bodylock_response_time_x_ms=c.ai_aim.bodylock_response_time_y_ms=10;
  c.ai_aim.ads_free_initial_scale=1400;c.ai_aim.ads_slow_initial_scale=900;
  c.ai_aim.body_free_initial_scale=2000;c.ai_aim.body_slow_initial_scale=1500;

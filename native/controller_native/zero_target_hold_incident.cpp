@@ -339,7 +339,7 @@ void register_zero_target_hold_incident(native_test::Registry& registry) {
                 config.ai_aim.normalized_assist_parameters = true;
                 config.ai_aim.manual_intent_begin = .15f;
                 config.ai_aim.manual_intent_full = .30f;
-                config.ai_aim.minimum_position_stick = .5f;
+                config.ai_aim.bodylock_minimum_position_stick = .5f;
                 config.ai_aim.bodylock_response_time_x_ms = config.ai_aim.bodylock_response_time_y_ms = 10;
                 config.ai_aim.bodylock_output_limit_x = config.ai_aim.bodylock_output_limit_y = 1;
                 config.ai_aim.body_lock_activation_box_px = 150;

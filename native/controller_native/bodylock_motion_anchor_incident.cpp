@@ -196,7 +196,7 @@ void register_bodylock_motion_anchor_incident_tests(native_test::Registry& regis
             const auto curve=variant%2 ? AimResponseCurveAlgorithm::CodDynamicLegacyLut : AimResponseCurveAlgorithm::Linear;
             auto config=incident_fixture::base_config(100,190);
             config.ai_aim.normalized_assist_parameters=true;
-            config.ai_aim.minimum_position_stick=.5f;
+            config.ai_aim.bodylock_minimum_position_stick=.5f;
             config.ai_aim.bodylock_output_limit_x=config.ai_aim.bodylock_output_limit_y=1.f;
             config.ai_aim.bodylock_response_time_x_ms=config.ai_aim.bodylock_response_time_y_ms=10;
             config.ai_aim.body_free_initial_scale=5000;

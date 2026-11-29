@@ -853,6 +853,16 @@ void validate_runtime_config(RuntimeConfig& config) {
     resolve("gamepad.assist.arrival_radius_px", aim.arrival_radius_px,
         config.effective_values.count("gamepad.ads.completion_radius_px") || config.effective_values.count("gamepad.ai_aim.ads_completion_radius_px")
             ? aim.ads_completion_radius_px : kArrivalRadiusPx);
+    if (config.effective_values.count("gamepad.assist.minimum_position_stick")) {
+        resolve("gamepad.ads.minimum_position_stick", aim.ads_minimum_position_stick, aim.minimum_position_stick);
+        resolve("gamepad.bodylock.minimum_position_stick", aim.bodylock_minimum_position_stick, aim.minimum_position_stick);
+    }
+    if (config.effective_values.count("gamepad.assist.arrival_radius_px") ||
+        config.effective_values.count("gamepad.ads.completion_radius_px") ||
+        config.effective_values.count("gamepad.ai_aim.ads_completion_radius_px")) {
+        resolve("gamepad.ads.arrival_radius_px", aim.ads_arrival_radius_px, aim.arrival_radius_px);
+        resolve("gamepad.bodylock.arrival_radius_px", aim.bodylock_arrival_radius_px, aim.arrival_radius_px);
+    }
     aim.normalized_assist_parameters = true;
     resolve("gamepad.assist.hipfire_ratio", aim.hipfire_ratio,
         std::clamp(aim.hipfire_multiplier, 0.f, 1.f));
@@ -1030,8 +1040,8 @@ void validate_runtime_config(RuntimeConfig& config) {
         invalid("gamepad.ads.vertical_strength_scale", "0..3");
     if (config.ads.completion_radius_px < 1.0f || config.ads.completion_radius_px > 64.0f)
         invalid("gamepad.ads.completion_radius_px", "1..64");
-    if (config.gamepad.ai_aim.body_lock_activation_box_px < config.gamepad.ai_aim.arrival_radius_px)
-        invalid("gamepad.bodylock.activation_range_px", ">= gamepad.assist.arrival_radius_px; no implicit floor");
+    if (config.gamepad.ai_aim.body_lock_activation_box_px < config.gamepad.ai_aim.bodylock_arrival_radius_px)
+        invalid("gamepad.bodylock.activation_range_px", ">= gamepad.bodylock.arrival_radius_px; no implicit floor");
     if (config.ads.completion_fresh_frames < 1 || config.ads.completion_fresh_frames > 20)
         invalid("gamepad.ads.completion_fresh_frames", "1..20");
     if (config.gamepad.ai_aim.ads_target_wait_ms < 50.0f ||
