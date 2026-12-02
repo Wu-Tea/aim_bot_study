@@ -438,6 +438,53 @@ void touch_regions_and_triangle_lifecycle() {
     }
 }
 
+void ordered_touch_sequence() {
+    const auto timed = parse_button_sequence("A@75,LB@10");
+    TouchSequencePlayer looping;
+    auto tick = [&](int ms, bool held) {
+        GamepadOutputState output;
+        looping.apply(timed, held, 50, TouchSequencePlayer::Clock::time_point{} +
+            std::chrono::milliseconds(ms), output, true);
+        return output;
+    };
+    require(tick(0,true).a && !tick(20,true).a && !tick(94,true).lb && tick(95,true).lb,
+            "first step uses its own post-release delay");
+    require(!tick(115,true).lb && !tick(124,true).a && tick(125,true).a,
+            "the last step alone determines the wait before the next round");
+    require(!tick(126,false).a && !tick(1000,false).lb && tick(1001,true).a,
+            "releasing a looping sequence cancels, a new contact starts at step one");
+    const auto steps = parse_button_sequence("LB,A,A,RT");
+    TouchSequencePlayer player;
+    const auto sample = [&](int ms, bool inside) {
+        GamepadOutputState output;
+        output.b = true;
+        player.apply(steps, inside, 50, TouchSequencePlayer::Clock::time_point{} +
+            std::chrono::milliseconds(ms), output);
+        require(output.b, "sequence must preserve physical buttons");
+        return output;
+    };
+    require(sample(0, true).lb && sample(19, false).lb, "one contact starts a complete sequence");
+    require(!sample(20, false).lb && !sample(69, false).a, "50 ms between release and next press");
+    require(sample(70, true).a && !sample(90, true).a, "a new contact during playback cannot enqueue another run");
+    require(!sample(139, true).a && sample(140, true).a, "consecutive identical buttons have a release gap");
+    require(!sample(350, true).a && sample(400, true).right_trigger == 1, "a delayed tick releases before advancing");
+    sample(419, false);
+    const auto last_release = sample(420, true);
+    require(last_release.right_trigger == 0 && !last_release.lb && !sample(600, true).lb,
+            "re-entry on the last release must not queue another run");
+    sample(610, false);
+    require(sample(611, true).lb, "a fresh contact rearms");
+    GamepadRuntimeConfig config;
+    config.touch_sequence.upper = steps;
+    config.touch_sequence.lower = steps;
+    double now = 1;
+    NativeGamepadController controller(config, &now);
+    auto physical = touching();
+    require(!controller.build_output(physical).rb, "custom upper binding replaces legacy fire");
+    physical.touchpad_fingers[0].y = .9f;
+    require(!controller.build_output(physical).y, "custom lower binding replaces legacy triangle");
+}
+
 void auxiliary_triangle_output_contract() {
     auto physical = touching();
     auto frame = ControlFrame::begin(physical,
@@ -468,6 +515,7 @@ void auxiliary_triangle_output_contract() {
 } // namespace
 
 void register_touchpad_fire_tests(native_test::Registry& registry) {
+    registry.add_case("BaseEndToEnd", "ordered_touch_sequence", ordered_touch_sequence);
     registry.add_case("BaseEndToEnd", "touch_fire_1200_rpm_and_aim_scope", touch_fire_1200_rpm_and_aim_scope);
     registry.add_case("BaseEndToEnd", "touch_aim_target_physical_scope_handover", touch_aim_target_and_physical_scope_handover);
     registry.add_case("BaseEndToEnd", "touch_macro_randomized_short_long_lifecycle", touch_macro_randomized_short_long_lifecycle);

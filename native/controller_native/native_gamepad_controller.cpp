@@ -603,7 +603,7 @@ const NativeControlTickPreparation& NativeGamepadController::begin_tick(
         &next_command_sequence_,
         config_.ai_aim.ads_scope_ready_trigger, config_.auto_fire.manual_fire_input,
         config_.ai_aim.ads_activation_trigger,
-        !config_.ai_aim.adapter_direct_mouse_manual && TouchpadFire::requested(physical));
+        !config_.ai_aim.adapter_direct_mouse_manual && config_.touch_sequence.upper.empty() && TouchpadFire::requested(physical));
     const AimScopeSnapshot scope = aim_scope_reducer_.reduce(
         input_edges,
         config_.auto_fire.manual_fire_activates_ai_aim, now);
@@ -680,13 +680,13 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     const float dt = sampled_dt_seconds_;
     has_sampled_input_ = false;
     const auto touch_fire = touchpad_fire_.update(
-        config_.ai_aim.adapter_direct_mouse_manual ? PhysicalGamepadState{} : physical,
+        config_.ai_aim.adapter_direct_mouse_manual || !config_.touch_sequence.upper.empty() ? PhysicalGamepadState{} : physical,
         now);
     // Touch fire disturbs camera-response observations even though this source
     // deliberately has no recoil compensation. Include pulse gaps as firing.
     if (touch_fire.requested) last_firing_activity_seconds_ = now;
     const bool touch_triangle = touchpad_triangle_.update(
-        config_.ai_aim.adapter_direct_mouse_manual ? PhysicalGamepadState{} : physical, now);
+        config_.ai_aim.adapter_direct_mouse_manual || !config_.touch_sequence.lower.empty() ? PhysicalGamepadState{} : physical, now);
 
     const auto controller_tick = pipeline_contract::ControllerTickId::from(
         last_tick_preparation_.tick_id);

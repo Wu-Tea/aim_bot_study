@@ -2,6 +2,7 @@
 
 #include "aim_response_curve_plugin.h"
 #include "game_stick_transfer.h"
+#include "touch_sequence.h"
 
 #include <filesystem>
 #include <map>
@@ -210,6 +211,7 @@ struct GamepadDetectionHapticsConfig {
 };
 
 struct GamepadRuntimeConfig {
+    TouchSequenceConfig touch_sequence;
     std::string auto_fire_output = "RB";
     bool rb_counts_as_aiming = false;
     bool xinput_auto_detect = true;

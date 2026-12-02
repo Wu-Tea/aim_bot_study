@@ -8,7 +8,7 @@ import tomllib
 import uuid
 
 from .workspace import FIELDS, ProfileRepository, projection, snapshot, toml_text, put, export_filename
-from .fields import field_presentation, field_value, CHOICE_LABELS
+from .fields import field_presentation, field_value, CHOICE_LABELS, SEQUENCE_KEYS
 from .parameter_catalog import configured_value
 from .settings import UiPreferences, lookup, ui_theme_preferences
 from .curves import CurveLibrary, curve_document, read_curve, seed_points, compose_curves, validate_source, decode_points
@@ -42,6 +42,7 @@ def schema():
             group = '目标与识别' if path.endswith(('friendly_filter_enabled', 'enemy_cue_enabled', 'enemy_marker_color', 'friendly_marker_color', 'target_height_ratio', 'target_wide_low_height_ratio', 'cue_pickup_offset_y_px')) else '捕获与模型'
         elif path.startswith('runtime.input.'): group = '输入设备'
         elif path.startswith('runtime.'): group = '诊断记录'
+        elif path.startswith('gamepad.touch_sequence.'): group = '触摸板按键序列'
         elif path.startswith('gamepad.enemy_mark.'): group = '目标与识别'
         elif path.startswith('gamepad.output_transfer.'): group = '响应曲线'
         elif path.endswith('_initial_scale'): group = '响应标定'
@@ -57,6 +58,8 @@ def schema():
             help=meta.get('help', ''), advanced=advanced, group=group,
             choices={value: CHOICE_LABELS.get(value, value) for value in choices} if kind is str and choices else None,
             hot_reload=meta.get('hot_reload'), readonly=path in ('runtime.vision.tensor_width','runtime.vision.tensor_height','runtime.input.device_name')))
+        if path in ('gamepad.touch_sequence.upper', 'gamepad.touch_sequence.lower'):
+            result[-1]['sequence_keys'] = SEQUENCE_KEYS
     order = ['gamepad.ads.output_limit_x','gamepad.ads.output_limit_y','gamepad.ads.response_time_ms',
              'gamepad.bodylock.output_limit_x','gamepad.bodylock.output_limit_y',
              'gamepad.bodylock.response_time_x_ms','gamepad.bodylock.response_time_y_ms']

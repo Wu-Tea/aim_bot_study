@@ -1034,6 +1034,19 @@ function App() {
                       编辑{previewMode === "acquire" ? "定位抓取" : "跟枪抓取"}参数
                     </button>}
                   </div>
+                  {page === "tuning" && draft && <div className="behavior-toolbar">
+                    <div className="sectionnav" role="group" aria-label="行为分类">
+                      {behaviorTabs.map(([id, label]) => (
+                        <button key={id} className={tab === id ? "active" : ""} disabled={!!busy}
+                          aria-pressed={tab === id} onClick={() => {
+                            if (id !== tab) {
+                              viewport.current?.scrollTo({ top: 0, behavior: "instant" });
+                              setTab(id);
+                            }
+                          }}>{label}</button>
+                      ))}
+                    </div>
+                  </div>}
                   <fieldset
                     ref={viewport}
                     className="workspace-fields"
@@ -1096,14 +1109,6 @@ function App() {
                       </div>
                     ) : null}
                     {draft && <div hidden={page !== "tuning" && page !== "scenario"}>
-                      {page === "tuning" && <div className="behavior-toolbar">
-                        <div className="sectionnav" role="group" aria-label="行为分类">
-                          {behaviorTabs.map(([id, label]) => (
-                            <button key={id} className={tab === id ? "active" : ""}
-                              aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
-                          ))}
-                        </div>
-                      </div>}
                       <div ref={tuningLayout} className={"split tuning-layout " + (page === "scenario" ? "preview-detail" :
                         tab === "target" ? "" : "without-preview")}>
                         <div key={tab} hidden={page === "scenario"}>

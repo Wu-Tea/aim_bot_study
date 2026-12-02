@@ -17,22 +17,24 @@ export function IconButton({ label, children, ...props }) {
     </button>
   );
 }
-export function Menu({ items, disabled, label = "更多操作" }) {
+export function Menu({ items, disabled, label = "更多操作", icon = <Ellipsis size={19} />, title = label }) {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <IconButton
           className="icon-button"
           label={label}
+          title={title}
           disabled={disabled}
         >
-          <Ellipsis size={19} />
+          {icon}
         </IconButton>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           {...frostedMaterial()}
           className="popup-menu"
+          style={{ maxHeight: "var(--radix-dropdown-menu-content-available-height)", overflowY: "auto" }}
           sideOffset={8}
           collisionPadding={12}
         >

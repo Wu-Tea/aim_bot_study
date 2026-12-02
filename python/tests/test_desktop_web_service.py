@@ -54,6 +54,35 @@ class TestRuntime:
 
 
 class WebServiceTests(unittest.TestCase):
+    def test_touch_sequences_are_ordered_and_profile_local(self):
+        upper, lower, gap = ('gamepad.touch_sequence.' + key for key in ('upper', 'lower', 'gap_ms'))
+        draft = deepcopy(self.profile)
+        self.assertEqual([draft['values'][p] for p in (upper, lower, gap)], ['', '', 50])
+        draft['values'].update({upper: 'LB,A,A', lower: 'DOWN,RT', gap: 80})
+        saved = self.call('save', draft)['profile']
+        self.call('select', saved)
+        self.service = WorkspaceService(self.temp.name, self.runtime, curve_source=PROJECT_ROOT)
+        reopened = self.call('bootstrap', {'selected_only': True})['profiles'][0]
+        self.assertEqual([reopened['values'][p] for p in (upper, lower, gap)], ['LB,A,A', 'DOWN,RT', 80])
+        other = self.call('create', {'name': '另一套配置'})
+        self.assertEqual(other['values'][upper], '')
+        self.assertFalse(other['values'][upper + '_repeat'])
+        reopened['values'].update({upper: 'A@10,A@80', upper + '_repeat': True})
+        reopened = self.call('save', reopened)['profile']
+        from desktop_app.workspace import projection, toml_text
+        native = self.runtime.inspect_defaults('custom', toml_text(projection(self.service.states[reopened['id']][0])))
+        self.assertEqual(native[upper], 'A@10,A@80')
+        self.assertTrue(native[upper + '_repeat'])
+        self.assertFalse(native[lower + '_repeat'])
+        for path, bad in [(upper, 'A,,B'), (upper, 'INVALID'), (upper, 'A@'), (upper, 'A@5001'), (gap, 0)]:
+            invalid = deepcopy(reopened)
+            invalid['values'][path] = bad
+            self.assertFalse(self.service.dispatch('save', invalid)['ok'])
+        reopened['values'][upper] = ''
+        cleared = self.call('save', reopened)['profile']
+        self.assertEqual(cleared['values'][upper], '')
+        self.assertEqual(cleared['values'][lower], 'DOWN,RT')
+
     def test_translation_start_persists_mode_and_skips_model_inspection(self):
         draft = deepcopy(self.profile)
         self.assertTrue(draft['values']['runtime.vision.enabled'])

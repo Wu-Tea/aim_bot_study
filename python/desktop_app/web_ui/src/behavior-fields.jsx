@@ -1,7 +1,8 @@
-import React, { memo } from "react";
+import React, { lazy, memo, Suspense } from "react";
 import { ChevronRight } from "lucide-react";
 import { Field } from "./fields";
 import { material } from "./materials";
+const SequenceEditor = lazy(() => import("./sequence-editor"));
 
 const paths = (prefix, ...keys) => keys.map(key => prefix + "." + key);
 const vision = (...keys) => paths("runtime.vision", ...keys);
@@ -47,6 +48,7 @@ const sections = {
         extra: { title: "连发时序", fields: fire("pulse_period_ms", "pulse_width_ms") } },
       { title: "标记与提醒", fields: ["gamepad.enemy_mark.enabled",
         ...paths("gamepad.detection_haptics", "enabled", "strength")] },
+      { title: "触摸板按键序列", column: "right", fields: paths("gamepad.touch_sequence", "upper", "lower") },
     ],
   },
 };
@@ -65,9 +67,15 @@ export const BehaviorFields = memo(function BehaviorFields({ tab, fields, values
   const byPath = new Map(fields.map(field => [field.path, field]));
   const renderFields = (keys) => keys.map(path => {
     const field = byPath.get(path);
+    if (field?.sequence_keys)
+      return <Suspense key={path} fallback={null}><SequenceEditor field={field} value={values[path]}
+        defaultGap={values["gamepad.touch_sequence.gap_ms"]} repeat={values[path + "_repeat"]}
+        onRepeat={checked => setValue(path + "_repeat", checked)}
+        visionEnabled={values["runtime.vision.enabled"]} onChange={value => setValue(path, value)} /></Suspense>;
     return field && <Field key={path} field={field} value={values[path]} onChange={value => setValue(path, value)} />;
   });
-  const panels = sections[tab].panels.map(({ title, fields: keys, extra }) => (
+  const panels = sections[tab].panels;
+  const renderPanel = ({ title, fields: keys, extra }) => (
     <section className="tuning-panel" {...material("card")} aria-label={title} key={title}>
       <h2>{title}</h2>
       <div className="tuning-rows">{renderFields(keys)}</div>
@@ -78,8 +86,12 @@ export const BehaviorFields = memo(function BehaviorFields({ tab, fields, values
         </details>
       )}
     </section>
-  ));
+  );
+  if (tab === "actions") return <div className="action-settings">
+    <div className="tuning-form">{panels.filter(panel => !panel.column).map(renderPanel)}</div>
+    <div className="tuning-form">{panels.filter(panel => panel.column === "right").map(renderPanel)}</div>
+  </div>;
   return <div className={["tuning-form", tab !== "target" && "paired", tab === "control" && "control-tuning"].filter(Boolean).join(" ")}>
-    {panels}
+    {panels.map(renderPanel)}
   </div>;
 });
