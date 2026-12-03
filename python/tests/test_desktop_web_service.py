@@ -54,6 +54,35 @@ class TestRuntime:
 
 
 class WebServiceTests(unittest.TestCase):
+    def test_touch_sequences_are_ordered_and_profile_local(self):
+        upper, lower, gap = ('gamepad.touch_sequence.' + key for key in ('upper', 'lower', 'gap_ms'))
+        draft = deepcopy(self.profile)
+        self.assertEqual([draft['values'][p] for p in (upper, lower, gap)], ['', '', 50])
+        draft['values'].update({upper: 'LB,A,A', lower: 'DOWN,RT', gap: 80})
+        saved = self.call('save', draft)['profile']
+        self.call('select', saved)
+        self.service = WorkspaceService(self.temp.name, self.runtime, curve_source=PROJECT_ROOT)
+        reopened = self.call('bootstrap', {'selected_only': True})['profiles'][0]
+        self.assertEqual([reopened['values'][p] for p in (upper, lower, gap)], ['LB,A,A', 'DOWN,RT', 80])
+        other = self.call('create', {'name': '另一套配置'})
+        self.assertEqual(other['values'][upper], '')
+        self.assertFalse(other['values'][upper + '_repeat'])
+        reopened['values'].update({upper: 'A@10,A@80', upper + '_repeat': True})
+        reopened = self.call('save', reopened)['profile']
+        from desktop_app.workspace import projection, toml_text
+        native = self.runtime.inspect_defaults('custom', toml_text(projection(self.service.states[reopened['id']][0])))
+        self.assertEqual(native[upper], 'A@10,A@80')
+        self.assertTrue(native[upper + '_repeat'])
+        self.assertFalse(native[lower + '_repeat'])
+        for path, bad in [(upper, 'A,,B'), (upper, 'INVALID'), (upper, 'A@'), (upper, 'A@5001'), (gap, 0)]:
+            invalid = deepcopy(reopened)
+            invalid['values'][path] = bad
+            self.assertFalse(self.service.dispatch('save', invalid)['ok'])
+        reopened['values'][upper] = ''
+        cleared = self.call('save', reopened)['profile']
+        self.assertEqual(cleared['values'][upper], '')
+        self.assertEqual(cleared['values'][lower], 'DOWN,RT')
+
     def test_translation_start_persists_mode_and_skips_model_inspection(self):
         draft = deepcopy(self.profile)
         self.assertTrue(draft['values']['runtime.vision.enabled'])
@@ -503,8 +532,42 @@ class WebServiceTests(unittest.TestCase):
         self.runtime.fail_start=False
         r=self.call('start',r['profile']);self.assertNotIn('error',r)
         self.runtime.fail_reload=True
+        r['profile']['values']['gamepad.ads.output_limit_x'] = .44
         r=self.call('save',{**r['profile'],'apply':True})
         self.assertIn('error',r);self.assertIn('profile',r)
+
+    def test_application_plan_compares_edits_to_acknowledged_runtime(self):
+        draft = deepcopy(self.profile)
+        draft['values']['runtime.vision.model_path'] = 'test.engine'
+        draft = self.call('start', draft)['profile']
+        plan = lambda: self.call('application_plan', draft)
+        self.assertEqual(plan(), 'current')
+        binding = 'gamepad.touch_sequence.upper'
+        draft['values']['gamepad.ads.output_limit_x'] = .44
+        self.assertEqual(plan(), 'apply')
+        draft['values'][binding] = 'X@50'
+        self.assertEqual(plan(), 'restart')
+        draft['values'][binding] = ''
+        self.assertEqual(plan(), 'apply')
+        draft['values'][binding] = 'A@100'
+        sidecar = self.service.repo.runtime_path(draft)
+        before = sidecar.read_bytes()
+        with patch.object(self.runtime, 'reload_config', side_effect=AssertionError):
+            result = self.call('save', {**draft, 'apply': True})
+            self.assertEqual(result['reload']['status'], 3)
+        self.assertEqual(sidecar.read_bytes(), before)
+        self.service = WorkspaceService(self.temp.name, self.runtime, curve_source=PROJECT_ROOT)
+        draft = self.call('reload', {'id': draft['id']})
+        self.assertEqual(plan(), 'restart')
+        draft['values'][binding] = ''
+        with patch.object(self.runtime, 'reload_config', return_value={'request_id': 73, 'status': 1}):
+            draft = self.call('save', {**draft, 'apply': True})['profile']
+        with patch.object(self.runtime, 'control_status', return_value={'request_id': 73, 'status': 1}):
+            self.assertEqual(plan(), 'pending')
+        with patch.object(self.runtime, 'control_status', return_value={'request_id': 73, 'status': 2}):
+            self.assertEqual(plan(), 'current')
+        self.runtime.record['process_created'] += 1
+        self.assertEqual(plan(), 'restart')
 
     def test_saved_and_applied_profiles_have_distinct_storage_lifecycles(self):
         p=deepcopy(self.profile);p['values']['runtime.vision.model_path']='test.engine'

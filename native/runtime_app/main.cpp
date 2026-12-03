@@ -156,6 +156,20 @@ void dump_effective_config(const controller_native::RuntimeConfig& config, std::
     line("runtime.game", config.game);
     line("gamepad.aim_response_curve.algorithm", controller_native::aim_response_curve_algorithm_name(config.gamepad.aim_response_curve.algorithm));
     line("gamepad.follow_response_curve", config.gamepad.follow_response_curve);
+    const auto sequence_text = [](const controller_native::ButtonSequence& steps) {
+        std::string text;
+        for (const auto& step : steps) {
+            if (!text.empty()) text += ',';
+            text += step.button->name;
+            if (step.delay_ms >= 0) text += "@" + std::to_string(step.delay_ms);
+        }
+        return text;
+    };
+    line("gamepad.touch_sequence.upper", sequence_text(config.gamepad.touch_sequence.upper));
+    line("gamepad.touch_sequence.lower", sequence_text(config.gamepad.touch_sequence.lower));
+    line("gamepad.touch_sequence.gap_ms", config.gamepad.touch_sequence.gap_ms);
+    line("gamepad.touch_sequence.upper_repeat", config.gamepad.touch_sequence.upper_repeat);
+    line("gamepad.touch_sequence.lower_repeat", config.gamepad.touch_sequence.lower_repeat);
     line("gamepad.auto_fire.manual_fire_input", config.gamepad.auto_fire.manual_fire_input);
     line("runtime.provenance.build_commit", config.build_commit);
     line("runtime.provenance.control_architecture_version", config.control_architecture_version);

@@ -73,7 +73,7 @@ def main():
         page.goto('http://127.0.0.1:8877')
         expect(page.locator('.save-state')).to_have_text('已保存')
         nav = lambda name: open_page(page, name)
-        save=page.get_by_role('button',name='保存配置',exact=True)
+        save=page.locator('.top-actions').get_by_role('button',name='保存配置',exact=True)
         expect(save).to_have_count(0)
         expect(page.get_by_role('button',name='停止配置',exact=True)).to_have_count(0)
         nav('运行反馈')
@@ -225,6 +225,7 @@ def main():
         page.add_init_script('''const original=window.pywebview.api.dispatch;
         window.pywebview.api.dispatch=async(command,payload)=>{
           const result=await original(command,payload);
+          if(command==='application_plan' && payload.id===ACTIVE) return {ok:true,data:'current'};
           if(command==='status' && result.ok) {
             result.data.phase='running';result.data.record={profile_id:ACTIVE,process_id:123};
             result.data.device='PS4 Controller';
@@ -232,7 +233,7 @@ def main():
           return result;
         };'''.replace('ACTIVE',json.dumps(active_id)))
         page.reload()
-        expect(page.get_by_role('button',name='保存并应用',exact=True)).to_be_visible()
+        expect(page.get_by_role('button',name='运行中',exact=True)).to_be_disabled()
         nav('运行反馈')
         expect(controller.get_by_text('PS4 Controller',exact=True)).to_be_visible()
         expect(device).to_have_value(previous_device)
@@ -252,7 +253,7 @@ def main():
         expect(page.locator('.runtime-strip')).to_be_visible()
         assert page.locator('.top-actions').evaluate('(e)=>e.getBoundingClientRect().right<=innerWidth')
         page.screenshot(path=str(OUT/'after-other-profile-840.png'))
-        checks.append('Running profile keeps Apply; editing another profile exposes Save without switching runtime')
+        checks.append('Unchanged running profile shows its status; another profile can be saved independently')
         assert not errors,errors
         result={'checks':checks,'page_errors':errors}
         (OUT/'results.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')

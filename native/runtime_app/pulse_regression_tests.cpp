@@ -109,6 +109,30 @@ bool motion_after_known_manual(bool legacy, bool failed=false, bool overflow=fal
 }
 
 void register_pulse_regression_tests(native_test::Registry& registry) {
+    registry.add_case("BaseRuntimeFreshness", "translation_sequence_disconnect", [] {
+        using namespace controller_native;
+        GamepadRuntimeConfig config;
+        config.touch_sequence.upper = parse_button_sequence("LT,A");
+        config.touch_sequence.lower = parse_button_sequence("X,Y");
+        PhysicalGamepadState physical;
+        GamepadOutputState output;
+        runtime_app::ManualRelay relay([&] { return physical; }, [&](const auto& sent) {
+            output = sent;
+            return VirtualGamepadUpdateResult{};
+        }, 1000, config);
+        physical.connected = true;
+        physical.rb = true;
+        physical.touchpad_fingers = {{{true, .9f, .3f}, {true, .9f, .8f}}};
+        relay.translate_once(1);
+        check(output.left_trigger == 1 && output.x && output.rb, "both regions compose with held physical keys");
+        physical.connected = false;
+        relay.translate_once(2);
+        check(!output.left_trigger && !output.x && !output.rb, "disconnect releases sequence and physical keys");
+        physical.connected = true;
+        physical.touchpad_fingers = {};
+        relay.translate_once(3);
+        check(!output.left_trigger && !output.x && !output.a && !output.y && output.rb, "reconnect cannot resume an interrupted sequence");
+    });
     registry.add_case("BaseRuntimeFreshness", "fallback_matches_manual_curve", fallback_matches_manual_curve);
     registry.add_case("BaseVisionSelection","pulse_decode_preserves_existing_weak_consumer",[] {
         check(!weak_survives(.40f),"old decode floor must reproduce loss");

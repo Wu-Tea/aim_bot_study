@@ -9,6 +9,11 @@ export const isColorField = (field) => field.kind === "color" || [
 
 // Shared with save navigation; native validation still owns configuration writes.
 export function isFieldValid(field, value) {
+  if (field.sequence_keys) return !value || value.split(",").every(token => {
+    const [key, delay, extra] = token.split("@");
+    return Object.hasOwn(field.sequence_keys, key) && extra === undefined &&
+      (delay === undefined || (/^\d+$/.test(delay) && Number(delay) <= 5000));
+  });
   if (field.kind === "float" || field.kind === "int") {
     return typeof value === "number" && Number.isFinite(value) &&
       value >= field.limits[0] && (field.limits[1] == null || value <= field.limits[1]) &&

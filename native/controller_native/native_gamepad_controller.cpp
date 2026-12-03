@@ -296,8 +296,6 @@ void NativeGamepadController::reset() {
     input_edge_reducer_.reset();
     aim_scope_reducer_.reset();
     auto_fire_gate_.reset();
-    touchpad_fire_.reset();
-    touchpad_triangle_.reset();
     pending_snapshot_ = {};
     has_pending_snapshot_ = false;
     activation_reducer_.reset();
@@ -602,8 +600,7 @@ const NativeControlTickPreparation& NativeGamepadController::begin_tick(
         config_.rb_counts_as_aiming,
         &next_command_sequence_,
         config_.ai_aim.ads_scope_ready_trigger, config_.auto_fire.manual_fire_input,
-        config_.ai_aim.ads_activation_trigger,
-        !config_.ai_aim.adapter_direct_mouse_manual && TouchpadFire::requested(physical));
+        config_.ai_aim.ads_activation_trigger);
     const AimScopeSnapshot scope = aim_scope_reducer_.reduce(
         input_edges,
         config_.auto_fire.manual_fire_activates_ai_aim, now);
@@ -679,15 +676,6 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     const double now = now_seconds();
     const float dt = sampled_dt_seconds_;
     has_sampled_input_ = false;
-    const auto touch_fire = touchpad_fire_.update(
-        config_.ai_aim.adapter_direct_mouse_manual ? PhysicalGamepadState{} : physical,
-        now);
-    // Touch fire disturbs camera-response observations even though this source
-    // deliberately has no recoil compensation. Include pulse gaps as firing.
-    if (touch_fire.requested) last_firing_activity_seconds_ = now;
-    const bool touch_triangle = touchpad_triangle_.update(
-        config_.ai_aim.adapter_direct_mouse_manual ? PhysicalGamepadState{} : physical, now);
-
     const auto controller_tick = pipeline_contract::ControllerTickId::from(
         last_tick_preparation_.tick_id);
     const auto sample_sequence = pipeline_contract::EventSequence::from(
@@ -1420,9 +1408,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
         !last_tick_preparation_.scope.physical_ads_active ||
         now >= last_tick_preparation_.scope.physical_ads_started_seconds +
             static_cast<double>(config_.auto_fire.ads_press_delay_ms) / 1000.0;
-    // Explicit touch fire owns the fire cadence while held. Target AutoFire
-    // must not fill its release gaps; use the existing manual takeover policy.
-    fire_input.manual_fire_pressed = manual_fire_pressed(physical) || touch_fire.requested;
+    fire_input.manual_fire_pressed = manual_fire_pressed(physical);
     fire_input.now_seconds = now;
     fire_input.manual_right_x = physical.right_x;
     fire_input.manual_right_y = physical.right_y;
@@ -1461,7 +1447,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     pending_response_ambiguous_ = pending_unmodeled_disturbance_ ||
         std::hypot(physical.right_x, physical.right_y) >= 0.35f;
     const auto recoil_contribution = recoil_.reduce(
-        !touch_fire.requested && (fire.should_fire || manual_fire_pressed(physical)),
+        fire.should_fire || manual_fire_pressed(physical),
         last_tick_preparation_.scope.physical_ads_ready,
         now,
         sample_sequence);
@@ -1472,23 +1458,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
             sample_sequence);
 
     frame.fire_command() = fire_reduction.command;
-    pending_visual_fire_ = fire_reduction.command.synthetic_active && !touch_fire.pressed;
-    if (touch_triangle) {
-        auto& command = frame.auxiliary_buttons();
-        command.header.controller_tick = controller_tick;
-        command.header.sequence = pipeline_contract::EventSequence::from(next_command_sequence_++);
-        command.header.cause_event = sample_sequence;
-        command.triangle = true;
-    }
-    if (touch_fire.pressed) {
-        auto& command = frame.fire_command();
-        command.header.controller_tick = controller_tick;
-        command.header.sequence = pipeline_contract::EventSequence::from(next_command_sequence_++);
-        command.header.cause_event = sample_sequence;
-        command.synthetic_active = true;
-        command.synthetic_rb = config_.auto_fire.fire_output != "RT";
-        command.synthetic_right_trigger = command.synthetic_rb ? 0.0f : 1.0f;
-    }
+    pending_visual_fire_ = fire_reduction.command.synthetic_active;
     frame.recoil_contribution() = recoil_contribution;
 
     last_output_components_ = components;

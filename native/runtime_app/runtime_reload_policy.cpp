@@ -12,17 +12,8 @@ namespace {
 
 const std::set<std::string> hot_keys = [] {
     std::set<std::string> result{
-    "gamepad.ads.strength_scale", "gamepad.ads.vertical_strength_scale",
-    "gamepad.ai_aim.hipfire_multiplier",
-    "gamepad.ai_aim.aim_response_initial_scale",
-    "gamepad.ai_aim.body_free_initial_scale",
-    "gamepad.ai_aim.ads_free_initial_scale",
-    "gamepad.recoil.enabled", "gamepad.recoil.feedback_amount", "gamepad.recoil.hipfire_multiplier",
-    "gamepad.detection_haptics.enabled",
-    "gamepad.auto_fire.fire_output", "gamepad.auto_fire.manual_fire_input",
-    "gamepad.auto_fire.manual_fire_activates_ai_aim",
-    "runtime.vision.friendly_filter_enabled", "runtime.vision.target_height_ratio",
-    "runtime.vision.target_wide_low_height_ratio"};
+#include "additional_hot_parameters.inc"
+    };
     // Catalog-owned floats take their eligibility only from the catalog.
 #define NATIVE_EDITABLE_FLOAT(SECTION, KEY, MEMBER, NAME, DEFAULT, MIN, MAX, HOT, RETAIN) if (HOT) result.insert(SECTION "." KEY);
 #include "editable_float_parameters.inc"
@@ -63,6 +54,15 @@ std::vector<std::string> changed_keys(const controller_native::RuntimeConfig& be
             key=="gamepad.bodylock.feedback_distance_px";
     }), changed.end());
     if (distance(before)!=distance(after)) changed.push_back("gamepad.bodylock.feedback_distance_px");
+    const auto& old_sequence = before.gamepad.touch_sequence;
+    const auto& new_sequence = after.gamepad.touch_sequence;
+    changed.erase(std::remove_if(changed.begin(), changed.end(), [&](const std::string& key) {
+        if (key == "gamepad.touch_sequence.upper") return old_sequence.upper == new_sequence.upper;
+        if (key == "gamepad.touch_sequence.lower") return old_sequence.lower == new_sequence.lower;
+        if (key == "gamepad.touch_sequence.upper_repeat") return old_sequence.upper_repeat == new_sequence.upper_repeat;
+        if (key == "gamepad.touch_sequence.lower_repeat") return old_sequence.lower_repeat == new_sequence.lower_repeat;
+        return key == "gamepad.touch_sequence.gap_ms" && old_sequence.gap_ms == new_sequence.gap_ms;
+    }), changed.end());
     return changed;
 }
 

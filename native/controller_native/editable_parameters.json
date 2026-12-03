@@ -1,5 +1,18 @@
 {
   "schema_version": 1,
+  "additional_hot_parameters": [
+    "gamepad.ads.strength_scale", "gamepad.ads.vertical_strength_scale",
+    "gamepad.ai_aim.hipfire_multiplier",
+    "gamepad.ai_aim.aim_response_initial_scale",
+    "gamepad.ai_aim.body_free_initial_scale",
+    "gamepad.ai_aim.ads_free_initial_scale",
+    "gamepad.recoil.enabled", "gamepad.recoil.feedback_amount", "gamepad.recoil.hipfire_multiplier",
+    "gamepad.detection_haptics.enabled",
+    "gamepad.auto_fire.fire_output", "gamepad.auto_fire.manual_fire_input",
+    "gamepad.auto_fire.manual_fire_activates_ai_aim",
+    "runtime.vision.friendly_filter_enabled", "runtime.vision.target_height_ratio",
+    "runtime.vision.target_wide_low_height_ratio"
+  ],
   "parameters": [
     {
       "path": "gamepad.detection_haptics.strength",
