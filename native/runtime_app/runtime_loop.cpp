@@ -508,6 +508,7 @@ void RuntimeLoop::run_once(const ManualRelay::Sample& input_sample) {
         assist_aiming,
         static_cast<std::uint64_t>(tick_count_) + 1u,
         tick_started);
+    user_aim_intent.directed_pickup_epoch = tick_preparation.directed_pickup_epoch;
 
     // L3 is a mark request, not an aim request. It may temporarily wake the
     // Vision/selector path, but controller intent and aim authority continue
