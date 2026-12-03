@@ -739,6 +739,7 @@ void VisionTargetSelector::reset() {
 void VisionTargetSelector::clear_tracking_state() {
     pointed_candidate_.reset();
     range_generation_ = 0;
+    directed_pickup_epoch_ = 0;
     gesture_spent_ = false;
     last_identity_evidence_ns_=0;
     association_ns_=0;
@@ -1522,9 +1523,13 @@ std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::confirm_p
     const bool credible_person_pickup = allow_single_frame_pickup &&
         source_equals(target.candidate.source, "observed") &&
         target.candidate.conf >= pipeline_contract::PersonTargetPolicy::single_frame_confidence;
-    return selection_.confirm(target,
-        selection_.pending().has_value() && targets_match(*selection_.pending(), target),
-        credible_person_pickup, kPickupConfirmFrames);
+    const auto& pending = selection_.pending();
+    const bool same_scope = pending && pending->directed_pickup_epoch == target.directed_pickup_epoch;
+    const bool fresh_pair = !target.directed_pickup_epoch || (same_scope &&
+        target.directed_sample_ns > pending->directed_sample_ns &&
+        target.directed_sample_ns - pending->directed_sample_ns <= 40'000'000ull);
+    return selection_.confirm(target, same_scope && fresh_pair && targets_match(*pending, target),
+        credible_person_pickup && !target.directed_pickup_epoch, kPickupConfirmFrames);
 }
 
 void VisionTargetSelector::clear_pending() {
@@ -1536,7 +1541,7 @@ std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::commit_ta
     bool allow_single_frame_pickup) {
     const bool begins_new_generation = !selection_.has_identity() ||
         !targets_match(*selection_.active(), target);
-    if (begins_new_generation && !target.range_transfer &&
+    if (begins_new_generation && !target.range_transfer && !target.directed_pickup_epoch &&
         !candidate_within_pickup_envelope(target.candidate)) {
         diagnostics_.outcome="outside_pickup_envelope";
         clear_pending();
@@ -1581,8 +1586,9 @@ std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::commit_ta
     stored_target.intent_score = 0.0f;
     selection_.commit(stored_target, begins_confirmed_generation);
     if (begins_confirmed_generation) {
-        range_generation_ = target.range_transfer ? selection_.generation() : 0;
-        if (is_replacement && committed->intent_applied) gesture_spent_ = true;
+        directed_pickup_epoch_ = target.directed_pickup_epoch;
+        range_generation_ = target.range_transfer || directed_pickup_epoch_ ? selection_.generation() : 0;
+        if ((is_replacement || directed_pickup_epoch_) && committed->intent_applied) gesture_spent_ = true;
     }
     selection_.matched();
     last_target_center_ = {
@@ -1643,9 +1649,10 @@ VisionTargetSelector::select_candidate_targets(
     const double intent_age = intent ? capture_seconds - intent->timestamp.value : -1.;
     const bool explicit_exit = intent &&
         intent->purpose == pipeline_contract::UserAimIntentPurpose::HandoverTarget;
-    const bool can_point = selection_.has_identity() && !gesture_spent_ && intent &&
+    const bool initial = !selection_.has_identity() && intent && intent->directed_pickup_epoch != 0;
+    const bool can_point = (selection_.has_identity() || initial) && !gesture_spent_ && intent &&
         intent->independent_axes && intent->valid && intent->aiming && intent->has_direction &&
-        intent_age >= 0. && intent_age <= .040 && (explicit_exit || intent->strength >= .3f);
+        intent_age >= 0. && intent_age <= .040 && ((!initial && explicit_exit) || intent->strength >= .3f);
     if (!intent || !intent->aiming || !intent->valid) gesture_spent_ = false;
     const Candidate* pointed = nullptr;
     unsigned hits = 0;
@@ -1706,12 +1713,19 @@ VisionTargetSelector::select_candidate_targets(
     const auto target=[this](const std::optional<ScoredCandidate>& scored)->std::optional<TargetState> {
         return scored ? std::optional<TargetState>(target_from_scored_candidate(*scored)) : std::nullopt;
     };
-    if (hits == 1 && pointed && decision.active && decision.active->candidate.has_source_detection &&
-        (explicit_exit ||
-         TargetDecisionPolicy::outward_transfer(decision.active->candidate, screen_center_x_, screen_center_y_, intent)) &&
+    const bool outward = decision.active && decision.active->candidate.has_source_detection &&
+        (explicit_exit || TargetDecisionPolicy::outward_transfer(
+            decision.active->candidate, screen_center_x_, screen_center_y_, intent));
+    if (hits == 1 && pointed && (initial || outward) &&
         decision.reason != TargetDecisionReason::ManualTransfer &&
         decision.reason != TargetDecisionReason::AmbiguousAssociation) {
         auto next = target_from_scored_candidate(score_candidate(*pointed,last_target_center,intent));
+        if (initial && next.intent_applied) {
+            diagnostics_.ranking_reason = "directed_initial_pickup";
+            next.directed_pickup_epoch = intent->directed_pickup_epoch;
+            next.directed_sample_ns = batch.captured_at_ns;
+            return {next, std::nullopt, false};
+        }
         const bool confirmed = pointed_candidate_ && batch.captured_at_ns > pointed_capture_ns_ &&
             batch.captured_at_ns - pointed_capture_ns_ <= 40'000'000ull &&
             boxes_match(pointed_candidate_->candidate.body_box, next.candidate.body_box);
@@ -2121,6 +2135,12 @@ VisionResult VisionTargetSelector::select_impl(
     selection_frame_ns_=batch.captured_at_ns;
     association_ambiguous_=false;
     diagnostics_.generation_before = selection_.generation();
+    // An outside-only acquisition belongs to one physical press. Evaluate
+    // the next press from fresh evidence, even if the same person stays visible.
+    if (range_generation_ && directed_pickup_epoch_ &&
+        (!intent || intent->directed_pickup_epoch != directed_pickup_epoch_)) {
+        clear_tracking_state();
+    }
     if (selection_.has_identity()) {
         diagnostics_.previous_target_x=selection_.active()->candidate.target_x;
         diagnostics_.previous_target_y=selection_.active()->candidate.target_y;
@@ -2189,8 +2209,9 @@ VisionResult VisionTargetSelector::select_impl(
         !source_equals(result.target_source, "observed") || !selection_.active() ||
         candidate_within_pickup_envelope(selection_.active()->candidate)) range_generation_ = 0;
     if (!result.has_selected_detection) pointed_candidate_.reset();
-    result.selector_range_transfer = range_generation_ != 0 &&
-        range_generation_ == result.selector_target_generation;
+    const bool range_selected = range_generation_ != 0 && range_generation_ == result.selector_target_generation;
+    result.selector_range_transfer = range_selected && !directed_pickup_epoch_;
+    result.directed_pickup_epoch = range_selected ? directed_pickup_epoch_ : 0;
     diagnostics_.generation_after=selection_.generation();
     if(result.has_target && result.has_selected_detection) {
         const auto weights=weigh_person_cue({true,source_equals(result.target_source,"observed"),

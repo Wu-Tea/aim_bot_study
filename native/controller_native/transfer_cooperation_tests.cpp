@@ -239,7 +239,97 @@ void weak_transfer_boundaries() {
     }
 }
 
+// Two consecutive observed Apex boxes from frames 9333/9334. The runtime log
+// places them outside the ordinary pickup envelope during a leftward pull.
+void directed_initial_pickup() {
+    for (bool fusion : {false, true}) {
+        for (int variant = 0; variant < 10; ++variant) {
+            vision_native::VisionTargetSelector selector(640, 512);
+            selector.set_cue_identity_enabled(fusion);
+            vision_native::DetectionBatch batch;
+            batch.frame_width = 640; batch.frame_height = 512;
+            for (unsigned n = 0; n < 2; ++n) {
+                auto d = body(25, 230);
+                d.x1 = n ? 8.375f : 6.51562f; d.x2 = n ? 43.f : 40.8125f;
+                d.y1 = n ? 196.625f : 193.375f; d.y2 = n ? 267.75f : 269.25f;
+                d.conf = n ? .660156f : .580566f;
+                batch.frame_id = 9333 + n; batch.captured_at_ns = 10'000'000'000ull + n * 6'000'000ull;
+                auto i = direction(variant == 3 ? .381f : -.381f, 0, UserAimIntentPurpose::AcquireTarget);
+                i.directed_pickup_epoch = variant == 1 ? 0 : 7;
+                i.timestamp.value = batch.captured_at_ns * 1e-9;
+                if (variant == 2) i.strength = .15f;
+                if (variant == 4) i.timestamp.value -= .050;
+                if (variant == 5 && n) ++i.directed_pickup_epoch;
+                if (variant == 6) d.is_friendly = true;
+                if (variant == 7) i.independent_axes = false;
+                if (variant == 8) i.valid = false;
+                batch.detections = {d};
+                if (variant == 9) batch.detections.push_back(body(100,256));
+                const auto result = selector.select(batch, i);
+                const bool confirmed = n == 1 && variant == 0;
+                if (result.has_target != confirmed) throw std::runtime_error(
+                    "directed pickup mismatch: fusion=" + std::to_string(fusion) +
+                    " variant=" + std::to_string(variant) + " frame=" + std::to_string(n) +
+                    " ranking=" + result.selection_diagnostics.ranking_reason +
+                    " outcome=" + result.selection_diagnostics.outcome);
+                check(result.directed_pickup_epoch == (confirmed ? 7u : 0u),
+                    "only a confirmed direct person can authorize this held LT");
+                if (confirmed) {
+                    for (int tick = 0; tick < 4; ++tick) {
+                        ++batch.frame_id;
+                        batch.captured_at_ns += 6'000'000ull;
+                        i.timestamp.value = batch.captured_at_ns * 1e-9;
+                        i.directed_pickup_epoch = tick == 0 ? 0 : 8;
+                        i.aiming = tick != 0;
+                        i.strength = tick < 2 ? 0.f : .381f;
+                        const auto repeat = selector.select(batch, i);
+                        check(repeat.has_target == (tick == 3) &&
+                            repeat.directed_pickup_epoch == (tick == 3 ? 8u : 0u),
+                            "repeat LT requires new directional evidence for a still-visible outside person");
+                    }
+                }
+            }
+        }
+    }
+    for (bool spent : {false, true}) {
+        auto config = incident_fixture::base_config(40,150);
+        config.ai_aim.normalized_assist_parameters = true;
+        double now = 10;
+        NativeGamepadController controller(config, &now);
+        vision_native::VisionTargetSelector selector(640,512);
+        auto physical = incident_fixture::ads_input();
+        physical.left_trigger = 0;
+        controller.build_output(physical);
+        physical = incident_fixture::ads_input(-.4f,0);
+        now += .005;
+        controller.build_output(physical);
+        if (spent) { now += .4; controller.build_output(physical); }
+        for (unsigned n = 0; n < 4; ++n) {
+            now += .006;
+            const auto prep = controller.begin_tick(physical);
+            auto i = direction(-.4f,0,UserAimIntentPurpose::AcquireTarget);
+            i.timestamp.value = now - .001; i.directed_pickup_epoch = prep.directed_pickup_epoch;
+            vision_native::DetectionBatch batch;
+            batch.frame_id = n+1; batch.frame_width=640;batch.frame_height=512;
+            batch.captured_at_ns = static_cast<std::uint64_t>(std::llround(now*1e9));
+            batch.detections = {body(35,256)};
+            auto result = selector.select(batch,i);
+            result.frame_id=batch.frame_id; result.frame_updated=true;
+            result.captured_at_ns=result.result_at_ns=batch.captured_at_ns;
+            controller.submit_vision_snapshot(runtime_app::adapt_vision_result(result));
+            controller.build_output_from_sampled_input();
+        }
+        const auto& plan = controller.last_target_plan();
+        check(plan.target_id && plan.aim_authority > 0.f &&
+            plan.mode == (spent ? ControlMode::BodyLockFollow : ControlMode::AdsAcquire),
+            "an outside person must use the current LT opportunity or follow after expiry");
+        check(controller.last_output_components().requested_assist_stick.x < 0.f,
+            "directed outside pickup must reach the controller output proposal");
+    }
+}
+
 void eligible_pickup_confirmation() {
+    directed_initial_pickup();
     for(bool fusion : {false,true})for(float base : {150.f,190.f})
     for(int variant=0;variant<5;++variant) {
         vision_native::VisionTargetSelector selector(640,512,base);

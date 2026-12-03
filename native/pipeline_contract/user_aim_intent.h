@@ -33,6 +33,7 @@ struct UserAimIntent {
     bool has_direction = false;
     common_native::Vec2f direction;
     bool aiming = false;
+    std::uint64_t directed_pickup_epoch = 0;  // Held physical LT, gamepad only.
     // Gamepad source semantics, not a user setting. Allows current visual
     // geometry to distinguish leaving a body from correcting inside it.
     bool independent_axes = false;

@@ -134,6 +134,7 @@ struct NativeControlTickPreparation {
     pipeline_contract::IntentState intent{};
     pipeline_contract::EventSequence input_cause{};
     bool acquisition_rearmed = false;
+    std::uint64_t directed_pickup_epoch = 0;
 };
 
 class NativeGamepadController {

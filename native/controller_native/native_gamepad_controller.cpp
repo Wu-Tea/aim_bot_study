@@ -384,6 +384,7 @@ pipeline_contract::VisionObservationBatch NativeGamepadController::observation_b
     batch.selector_identity_protocol = snapshot.selector_identity_protocol;
     batch.selector_target_generation = snapshot.selector_target_generation;
     batch.selector_range_transfer = snapshot.selector_range_transfer;
+    batch.directed_pickup_epoch = snapshot.directed_pickup_epoch;
     batch.selector_target_changed = snapshot.selector_target_changed;
     batch.selector_enemy_cue_current = snapshot.enemy_cue_current;
     batch.motion_cue_id = snapshot.motion_cue_id;
@@ -643,6 +644,8 @@ const NativeControlTickPreparation& NativeGamepadController::begin_tick(
     last_tick_preparation_.intent = sampled_intent_;
     last_tick_preparation_.input_cause = input_edges.cause_event;
     last_tick_preparation_.acquisition_rearmed = acquisition_rearm;
+    last_tick_preparation_.directed_pickup_epoch = scope.physical_ads_active &&
+        pipeline_contract::owns_ads_task(activation) && sampled_intent_.independent_right_axes ? ads_epoch_ : 0;
     return last_tick_preparation_;
 }
 

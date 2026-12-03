@@ -77,6 +77,8 @@ public:
         Candidate candidate;
         float score = 0.0f;
         bool range_transfer = false;
+        std::uint64_t directed_pickup_epoch = 0;
+        std::uint64_t directed_sample_ns = 0;
         bool intent_applied = false;
         const char* intent_decision = "none";
         float intent_score = 0.0f;
@@ -250,6 +252,7 @@ private:
     std::optional<TargetState> pointed_candidate_;
     std::uint64_t pointed_capture_ns_ = 0;
     std::uint64_t range_generation_ = 0;
+    std::uint64_t directed_pickup_epoch_ = 0;
     bool gesture_spent_ = false;
     float frame_width_ = 0.0f;
     float frame_height_ = 0.0f;

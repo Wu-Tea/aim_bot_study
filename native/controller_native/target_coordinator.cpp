@@ -294,10 +294,10 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
         frame_height_px_ * 0.5f,
     };
     const auto admit_selection = [&](pipeline_contract::Vec2f point, float size,
-        bool cue, bool replacement, bool fresh_source) {
+        bool cue, bool replacement, bool fresh_source, bool directed = false) {
         return ads_lifecycle_reducer_.select({
             pipeline_contract::owns_ads_task(intent.activation), cue, replacement,
-            length(subtract(point, center)) <= target_scaled_radius(
+            directed || length(subtract(point, center)) <= target_scaled_radius(
                 config_.ads_pickup_base_radius_px, size), fresh_source,
             observations.selector_cue_acquisition}, now_seconds);
     };
@@ -332,12 +332,15 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
             (observations.preferred_source_id != 0 || observations.selector_cue_acquisition)) ||
          ads_ended_by_target_loss);
 
-    if (selector_replacement && observations.selector_range_transfer &&
+    const bool directed_pickup = selector_generation_evidence && candidate->source_id != 0 &&
+        intent.independent_right_axes && observations.directed_pickup_epoch != 0 &&
+        observations.directed_pickup_epoch == ads.physical_ads_epoch;
+    if ((directed_pickup || (selector_replacement && observations.selector_range_transfer)) &&
         pipeline_contract::owns_ads_task(intent.activation)) {
         range_transfer_generation_ = observations.selector_target_generation;
     }
     if (!pipeline_contract::owns_ads_task(intent.activation) ||
-        (accepted_fresh_capture && (!observations.selector_range_transfer || !selector_generation_evidence ||
+        (accepted_fresh_capture && ((!observations.selector_range_transfer && !directed_pickup) || !selector_generation_evidence ||
          observations.selector_target_generation != range_transfer_generation_))) range_transfer_generation_ = 0;
     if (candidate == nullptr) {
         if (!pipeline_contract::owns_ads_task(intent.activation)) {
@@ -415,7 +418,7 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
             selector_replacement;
         if (selector_replacement) reset_target_owned_state_for_replacement();
         current_plan_admitted = admit_selection(candidate->aim_px,
-            candidate->normalized_size, cue_continuation_candidate, selector_replacement, true);
+            candidate->normalized_size, cue_continuation_candidate, selector_replacement, true, directed_pickup);
         const bool assisted_motion_model =
             ads.task_mode ==
                 pipeline_contract::ControlMode::BodyLockFollow ||
