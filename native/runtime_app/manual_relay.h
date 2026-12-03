@@ -139,7 +139,26 @@ private:
         double visual_deadline_seconds;
     };
     controller_native::VirtualGamepadUpdateResult write_manual(const Sample& sample) {
-        return write_(controller_native::compose_manual_output(sample.physical, sample.sequence, config_, manual_composer_));
+        return write_with_sequence(sample.physical,
+            controller_native::compose_manual_output(sample.physical, sample.sequence, config_, manual_composer_));
+    }
+    controller_native::VirtualGamepadUpdateResult write_with_sequence(
+        const controller_native::PhysicalGamepadState& physical, const controller_native::GamepadOutputState& base) {
+        const auto& sequences = config_.touch_sequence;
+        if (!sequences.configured() || config_.ai_aim.adapter_direct_mouse_manual) return write_(base);
+        if (!physical.connected) {
+            upper_sequence_ = {};
+            lower_sequence_ = {};
+            return write_(base);
+        }
+        auto output = base;
+        const auto regions = controller_native::touch_sequence_regions(physical);
+        const auto now = Clock::now();
+        upper_sequence_.apply(sequences.upper, regions & 1, sequences.gap_ms, now, output,
+                              sequences.upper_repeat);
+        lower_sequence_.apply(sequences.lower, regions & 2, sequences.gap_ms, now, output,
+                              sequences.lower_repeat);
+        return write_(output);
     }
     void send_manual(const Sample& sample) {
         record_delivery(write_manual(sample), true);
@@ -180,7 +199,9 @@ private:
                     // actions immediately, even while the algorithm is stuck.
                     const bool delivery_overdue = last_delivery == Clock::time_point{} ||
                         current.read_at - last_delivery >= period_ * 2;
-                    if (scope_changed || delivery_overdue || visual_due) {
+                    const bool region_changed = config_.touch_sequence.configured() &&
+                        controller_native::touch_sequence_regions(previous) != controller_native::touch_sequence_regions(current.physical);
+                    if (scope_changed || region_changed || delivery_overdue || visual_due) {
                         send_manual(current);
                         manual_sent_this_read = true;
                         last_delivery = {};
@@ -217,7 +238,7 @@ private:
                     receipt.request_accepted = current_input && fresh_visual;
                     if (receipt.request_accepted) {
                         if (trace_timing_) receipt.device_begin_ns = steady_time_point_ns(Clock::now());
-                        receipt.output = write_(request->output);
+                        receipt.output = write_with_sequence(current.physical, request->output);
                         record_delivery(receipt.output, false);
                         if (trace_timing_) receipt.device_end_ns = steady_time_point_ns(Clock::now());
                         last_delivery = Clock::now();
@@ -271,6 +292,7 @@ private:
     // Manual and output curves are restart-scoped, like the runtime's output composer.
     const controller_native::GamepadRuntimeConfig config_;
     controller_native::OutputComposer manual_composer_;
+    controller_native::TouchSequencePlayer upper_sequence_, lower_sequence_;
     Clock::duration period_;
     std::function<void()> close_;
     bool trace_timing_ = false;

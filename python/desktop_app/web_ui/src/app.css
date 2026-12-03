@@ -60,6 +60,8 @@
 .tuning-layout.without-preview { grid-template-columns: minmax(0, 1fr); }
 .tuning-form { display: grid; min-width: 0; gap: var(--tuning-gap); align-items: start; }
 .tuning-form.paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.action-settings { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--tuning-gap); }
+.action-settings > .tuning-form { flex: 1 1 360px; }
 .control-tuning { gap: clamp(16px, 1.6vw, 22px); align-items: stretch; }
 .tuning-panel, .scenario-preview { min-width: 0; padding: 14px 16px; }
 .tuning-panel h2, .scenario-preview h2 { margin-bottom: 6px; }
@@ -355,7 +357,6 @@
   .sectionnav { gap: 16px; }
   .run-state { margin-right: 4px; }
   .profile-top { gap: 6px; }
-  .profile-save span { display: none; }
   .runtime-strip { padding-inline: 16px; }
 }
 @media (max-width: 720px) {

@@ -8,12 +8,13 @@ import tomllib
 import uuid
 
 from .workspace import FIELDS, ProfileRepository, projection, snapshot, toml_text, put, export_filename
-from .fields import field_presentation, field_value, CHOICE_LABELS
+from .fields import field_presentation, field_value, CHOICE_LABELS, SEQUENCE_KEYS
 from .parameter_catalog import configured_value
 from .settings import UiPreferences, lookup, ui_theme_preferences
 from .curves import CurveLibrary, curve_document, read_curve, seed_points, compose_curves, validate_source, decode_points
 from .long_capture import capture_status, set_capture_enabled
 from .curve_binding import runtime_curve_binding
+from .profile_application import AppliedConfiguration, flat_settings
 
 # The preview contract owns both validation and the browser's invalidation keys.
 # Adding a geometry input requires adding it here; unrelated fields stay local.
@@ -42,6 +43,7 @@ def schema():
             group = '目标与识别' if path.endswith(('friendly_filter_enabled', 'enemy_cue_enabled', 'enemy_marker_color', 'friendly_marker_color', 'target_height_ratio', 'target_wide_low_height_ratio', 'cue_pickup_offset_y_px')) else '捕获与模型'
         elif path.startswith('runtime.input.'): group = '输入设备'
         elif path.startswith('runtime.'): group = '诊断记录'
+        elif path.startswith('gamepad.touch_sequence.'): group = '触摸板按键序列'
         elif path.startswith('gamepad.enemy_mark.'): group = '目标与识别'
         elif path.startswith('gamepad.output_transfer.'): group = '响应曲线'
         elif path.endswith('_initial_scale'): group = '响应标定'
@@ -57,6 +59,8 @@ def schema():
             help=meta.get('help', ''), advanced=advanced, group=group,
             choices={value: CHOICE_LABELS.get(value, value) for value in choices} if kind is str and choices else None,
             hot_reload=meta.get('hot_reload'), readonly=path in ('runtime.vision.tensor_width','runtime.vision.tensor_height','runtime.input.device_name')))
+        if path in ('gamepad.touch_sequence.upper', 'gamepad.touch_sequence.lower'):
+            result[-1]['sequence_keys'] = SEQUENCE_KEYS
     order = ['gamepad.ads.output_limit_x','gamepad.ads.output_limit_y','gamepad.ads.response_time_ms',
              'gamepad.bodylock.output_limit_x','gamepad.bodylock.output_limit_y',
              'gamepad.bodylock.response_time_x_ms','gamepad.bodylock.response_time_y_ms']
@@ -71,6 +75,7 @@ class WorkspaceService:
         self.repo = ProfileRepository(self.root, curve_source)
         self.curves = CurveLibrary(self.root, self.repo.curve_source)
         self.preferences = UiPreferences(self.root)
+        self.applied_config = AppliedConfiguration(self.root)
         self.dialogs = dialogs
         self.lock = threading.RLock()
         self.states = {}
@@ -254,8 +259,13 @@ class WorkspaceService:
             defaults['runtime.vision.model_path'] = ''
             doc = self.repo.create(p['name'], defaults=defaults, validate=self._validator('custom'))
             return self._open(doc['id'])
-        if command in ('save','start','copy','export_profile','raw','raw_apply'):
+        if command in ('save','start','application_plan','copy','export_profile','raw','raw_apply'):
             doc, expected = self._candidate(p)
+            if command == 'application_plan':
+                active = self.manager.active()
+                if not self._owns(doc, active): return 'inactive'
+                mode, _ = self.applied_config.plan(active, flat_settings(projection(doc)), self.manager.control_status)
+                return mode
             if command == 'copy':
                 new = self.repo.duplicate(doc, p['name'], self._validator(doc['game']))
                 return self._open(new['id'])
@@ -297,7 +307,12 @@ class WorkspaceService:
                         while self.manager.active():
                             if time.monotonic() > deadline: raise ValueError('已请求正常退出，但旧程序尚未退出。请查看日志。')
                             time.sleep(.05)
-                    record = self.manager.start(doc['game'], projection(doc), runtime_path, doc['id'])
+                    document = projection(doc)
+                    record = self.manager.start(doc['game'], document, runtime_path, doc['id'])
+                    try:
+                        self.applied_config.started(record, document)
+                    except OSError as error:
+                        record['state_warning'] = '已启动，无法记录生效配置：' + str(error)
                     return {'profile': saved, 'status': {'phase': 'starting', 'record': record},
                         'message': '启动请求已提交，正在等待程序和手柄就绪。'}
                 except Exception as error:
@@ -308,8 +323,20 @@ class WorkspaceService:
                 try:
                     if Path(active['config_path']).resolve() != self.repo.runtime_path(doc).resolve():
                         return {'profile': saved, 'reload': {'status': 3, 'message': '配置已保存，请重启配置以使用新版配置存储。'}}
+                    values = flat_settings(projection(doc))
+                    mode, state = self.applied_config.plan(active, values, self.manager.control_status)
+                    if mode == 'restart':
+                        return {'profile': saved, 'reload': {'status': 3, 'message': '这组设置需要重启配置。'}}
+                    if mode == 'pending':
+                        return {'profile': saved, 'message': '配置已保存，上一次应用仍在等待确认。'}
+                    if mode == 'current':
+                        return {'profile': saved, 'message': '配置已生效。'}
                     self.repo.prepare_runtime(doc)
-                    return {'profile': saved, 'reload': self.manager.reload_config()}
+                    state['attempt'] = values
+                    self.applied_config.store.write(state)
+                    reply = self.manager.reload_config()
+                    self.applied_config.acknowledge(state, reply)
+                    return {'profile': saved, 'reload': reply}
                 except Exception as error: return {'profile': saved, 'error': '配置已保存，尚未应用：' + str(error)}
             return {'profile': saved, 'message': '配置已保存，将在下次启动时生效。'}
         if command == 'rename':

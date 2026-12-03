@@ -91,7 +91,7 @@ input[type="range"]::-webkit-slider-thumb { background: var(--sg-knob); border: 
 .nav button.active svg { color: var(--accent); }
 /* A translucent text group keeps Chromium from rasterizing colored glyph edges. */
 :where(h1, h2, h3, .brand > span, .profile-caption, .field-label label, .field-row .help,
-  .nav button > span, .sectionnav > button, .top-actions > button > span, .profile-save > span, .theme-trigger > span, .select-current-label,
+  .nav button > span, .sectionnav > button, .top-actions > button > span, .theme-trigger > span, .select-current-label,
   .number input, .number > span, .disclosure summary, .runtime-fps, .runtime-strip .run-state,
   .runtime-profile, .fps-grid dd, .scenario-state, .scene-result dd,
   .preview-details-link, .preview-target-label, .menu-item, select option, .field-help-heading strong,

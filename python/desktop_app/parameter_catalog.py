@@ -6,6 +6,8 @@ CATALOG = json.loads((PROJECT_ROOT / 'native/controller_native/editable_paramete
 if CATALOG['schema_version'] != 1:
     raise ValueError('Unsupported editable parameter catalog.')
 PARAMETERS = {p['path']: p for p in CATALOG['parameters']}
+HOT_FIELDS = set(CATALOG['additional_hot_parameters']) | {
+    path for path, parameter in PARAMETERS.items() if parameter['hot_reload']}
 CATALOG_FIELDS = [(p['path'], p['label'], float, float(p['default']), (p['min'], p['max']))
                   for p in PARAMETERS.values()]
 

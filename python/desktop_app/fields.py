@@ -1,10 +1,21 @@
 """Shared form schema and configuration type/range checks."""
 import math
-from .parameter_catalog import PARAMETERS, CATALOG_FIELDS, configured_value, validate_relationships
+from .parameter_catalog import PARAMETERS, CATALOG_FIELDS, HOT_FIELDS, configured_value, validate_relationships
 from .parameter_help import HELP_TEXT, DISPLAY_UNITS
 
 # path, label, type, fallback, allowed values/range
+SEQUENCE_KEYS = {
+    'A': 'A / ×', 'B': 'B / ○', 'X': 'X / □', 'Y': 'Y / △',
+    'LB': 'LB / L1', 'RB': 'RB / R1', 'LT': 'LT / L2', 'RT': 'RT / R2',
+    'L3': 'L3', 'R3': 'R3', 'UP': '方向上', 'DOWN': '方向下',
+    'LEFT': '方向左', 'RIGHT': '方向右', 'BACK': 'Back / Share', 'START': 'Start / Options',
+}
 GAME_FIELDS = [
+    ('gamepad.touch_sequence.upper', '触摸板右上区', str, '', None),
+    ('gamepad.touch_sequence.lower', '触摸板右下区', str, '', None),
+    ('gamepad.touch_sequence.upper_repeat', '右上区按住循环', bool, False, None),
+    ('gamepad.touch_sequence.lower_repeat', '右下区按住循环', bool, False, None),
+    ('gamepad.touch_sequence.gap_ms', '两步之间的间隔', int, 50, (1, 5000)),
     ('runtime.vision.enabled', '启用 AI 瞄准辅助', bool, True, None),
     ('gamepad.follow_response_curve', '跟随当前曲线转译', bool, False, None),
     ('runtime.vision.model_path', '识别模型', str, '', None),
@@ -71,36 +82,42 @@ CHOICE_LABELS = {
 # Display semantics shared by labels, entries, units and validation. Native
 # storage keeps normalized fractions; users never enter ambiguous 0..1 values.
 DISPLAY_FIELDS = {
-    'gamepad.follow_response_curve': {'hot_reload':False},
-    'runtime.vision.enemy_marker_color': {'hot_reload':False},
-    'runtime.vision.enemy_cue_enabled': {'hot_reload':False},
-    'runtime.vision.friendly_marker_color': {'hot_reload':False},
-    'gamepad.enemy_mark.enabled': {'hot_reload':False},
-    'gamepad.detection_haptics.enabled': {'hot_reload':True},
     'runtime.vision.target_height_ratio': {'label':'瞄点距顶部','display_scale':100,'unit':'%'},
-    'runtime.vision.cue_pickup_offset_y_px': {'unit':'px', 'hot_reload':False},
+    'runtime.vision.cue_pickup_offset_y_px': {'unit':'px'},
     'runtime.vision.target_wide_low_height_ratio': {'label':'宽矮目标瞄点距顶部','display_scale':100,'unit':'%'},
     'gamepad.recoil.feedback_amount': {'label':'开镜压枪输出','display_scale':100,'unit':'%'},
     'gamepad.recoil.hipfire_multiplier': {'label':'腰射压枪保留比例','display_scale':100,'unit':'%'},
-    'gamepad.output_transfer.deadzone': {'label':'起点死区','display_scale':100,'unit':'%','hot_reload':False},
-    'gamepad.output_transfer.outer_deadzone': {'label':'终点死区','display_scale':100,'unit':'%','hot_reload':False},
+    'gamepad.output_transfer.deadzone': {'label':'起点死区','display_scale':100,'unit':'%'},
+    'gamepad.output_transfer.outer_deadzone': {'label':'终点死区','display_scale':100,'unit':'%'},
     'gamepad.ai_aim.hipfire_multiplier': {'label':'腰射辅助增益','unit':'×'},
     'gamepad.output_transfer.game_exponent': {'label':'游戏响应指数'},
 }
 
 for _prior in ('body_free_initial_scale', 'ads_free_initial_scale'):
-    DISPLAY_FIELDS['gamepad.ai_aim.' + _prior] = {'unit':'px/s', 'hot_reload':True}
+    DISPLAY_FIELDS['gamepad.ai_aim.' + _prior] = {'unit':'px/s'}
 
 
 def field_presentation(path):
     result = {**PARAMETERS.get(path, {}), **DISPLAY_FIELDS.get(path, {}), **DISPLAY_UNITS.get(path, {})}
+    result['hot_reload'] = path in HOT_FIELDS
     if path in HELP_TEXT:
         result['help'] = HELP_TEXT[path]
+    if path == 'gamepad.touch_sequence.gap_ms':
+        result.update(unit='ms', help='上一步松开后，等待 $value 再按下下一键。')
     return result
 
 
 def field_value(field, raw):
     _, label, kind, _, limits = field
+    if field[0] in ('gamepad.touch_sequence.upper', 'gamepad.touch_sequence.lower'):
+        if not isinstance(raw, str):
+            raise ValueError(f'{label}的按键序列包含无效按键。')
+        for step in raw.split(',') if raw else ():
+            key, sep, delay = step.partition('@')
+            if key not in SEQUENCE_KEYS:
+                raise ValueError(f'{label}的按键序列包含无效按键。')
+            if sep and (not delay.isascii() or not delay.isdecimal() or int(delay) > 5000):
+                raise ValueError(f'{label}的步骤等待须为 0 至 5000 ms 的整数。')
     try:
         value = bool(raw) if kind is bool else kind(raw)
     except (ValueError, TypeError):

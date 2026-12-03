@@ -79,7 +79,7 @@ function App() {
   const [curveDraftPending, setCurveDraftPending] = useState(false);
   const curveSaveRef = useRef(null);
   const [focusField, setFocusField] = useState(null);
-  const [restartFor, setRestartFor] = useState(null);
+  const [plan, setPlan] = useState(null);
   const [application, setApplication] = useState(null);
   const [busy, setBusy] = useState(""),
     [notice, setNotice] = useState(null),
@@ -168,14 +168,26 @@ function App() {
   ].join('、');
   const transitioning =
     owned && ["starting", "stopping"].includes(status.phase);
-  // The launch record survives reopening the desktop; local reload state does not.
-  const curveBindingKnown = !!(active?.curve_binding && saved[selected]?.curve_binding);
-  const modelBindingKnown = typeof active?.model_path === "string";
-  const needsRestart = owned && (restartFor === active.process_id ||
-    ((active.vision_enabled !== false) !== visionEnabled) ||
-    (visionEnabled && modelBindingKnown && active.model_path !== modelPath(saved[selected])) ||
-    (curveBindingKnown && JSON.stringify(active.curve_binding) !== JSON.stringify(saved[selected].curve_binding)));
-  const canApply = owned && !needsRestart && (!visionEnabled || !modelBindingKnown || active.model_path === selectedModel);
+  const instance = owned ? active.process_id + "/" + active.process_created : null;
+  const receipt = status.control;
+  const receiptKey = [receipt?.request_id, receipt?.revision, receipt?.status, status.control_error].join("/");
+  useEffect(() => {
+    if (!instance || transitioning) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      try {
+        const mode = await rpc("application_plan", draft);
+        if (current) setPlan({ draft, instance, receiptKey, mode });
+      } catch (error) {
+        if (current) setPlan({ draft, instance, receiptKey, mode: "invalid", error: error.message });
+      }
+    }, 80);
+    return () => { current = false; clearTimeout(timer); };
+  }, [draft, instance, transitioning, receiptKey]);
+  const mode = plan && plan.draft === draft && plan.instance === instance && plan.receiptKey === receiptKey
+    ? plan.mode : "checking";
+  const needsRestart = owned && (mode === "restart" || (mode === "apply" && !!status.control_error));
+  const canApply = owned && mode === "apply" && !needsRestart;
   const appliedState = owned && application?.processId === active.process_id ? application.state : null;
   const setDraft = (d) => setDrafts((prev) => ({ ...prev, [d.id]: d }));
   const curveWorkspaceCache = useRef({});
@@ -310,18 +322,18 @@ function App() {
     };
   }, [boot]);
   useEffect(() => {
-    if (!reload || !status.control) return;
+    if (!reload) return;
+    if (instance !== reload.instance || status.control_error) { setReload(null); return; }
+    if (!status.control) return;
     const state = status.control;
     if (state.request_id === reload.request_id && state.status !== 1) {
       setReload(null);
-      if (state.status === 3) setRestartFor(status.record?.process_id);
-      if (state.status === 2) setRestartFor(null);
       setApplication({ processId: status.record?.process_id, state: state.status === 2 ? 'applied' : 'failed' });
       if (state.status !== 2) {
-        setNotice({ error: true, text: "配置已保存，需要重启才能全部生效。" });
+        setNotice({ error: true, text: (state.status === 3 ? "已保存，需要重启：" : "已保存，应用失败：") + state.message });
       }
     }
-  }, [status.control, reload]);
+  }, [status.control, status.control_error, instance, reload]);
   useEffect(() => {
     window.requestDesktopClose = () => {
       if (pendingRef.current) {
@@ -401,14 +413,12 @@ function App() {
     else if (result.reload) {
       const r = result.reload;
       setApplication({ processId: active?.process_id, state: r.status === 2 ? 'applied' : r.status === 1 ? 'pending' : 'failed' });
-      setReload(r.status === 1 ? r : null);
-      if (r.status === 3) setRestartFor(active?.process_id);
-      if (r.status === 2) setRestartFor(null);
+      setReload(r.status === 1 ? { ...r, instance } : null);
       if (![1, 2].includes(r.status)) {
-        setNotice({ error: true, text: "已保存，需要重启：" + r.message });
+        setNotice({ error: true, text: (r.status === 3 ? "已保存，需要重启：" : "已保存，应用失败：") + r.message });
       }
     } else if (result.message) {
-      if (result.profile && owned && !result.status) setApplication({ processId: active.process_id, state: 'pending' });
+      if (result.profile && owned && !result.status) setApplication(null);
       if (!result.profile) setNotice({ text: result.message });
     }
   };
@@ -464,9 +474,10 @@ function App() {
         setModal({
           kind: "restart",
           title: owned ? "重启当前配置" : "切换运行配置",
+          confirmLabel: owned ? (dirty(candidate) ? "保存并重启" : "重启配置") : "切换运行配置",
           description:
             owned
-              ? `保存「${candidate.name}」后重启，使修改生效。`
+              ? dirty(candidate) ? `保存「${candidate.name}」后重启，使修改生效。` : `重启并载入已保存的「${candidate.name}」。`
               : `校验并保存「${candidate.name}」后，停止正在运行的配置，再启动「${candidate.name}」。`,
           identity: result.needs_restart,
           candidate,
@@ -474,7 +485,6 @@ function App() {
         return;
       }
       applyResult(result);
-      if (!result.error) setRestartFor(null);
     });
   useEffect(() => {
     const key = (e) => {
@@ -483,13 +493,14 @@ function App() {
         e.preventDefault();
         if (!modal && !busy && !e.target.closest?.('[role="dialog"], [role="menu"]')) {
           if (page === 'curveLibrary') curveSaveRef.current?.();
-          else if (draft) save(canApply);
+          else if (draft && !transitioning && mode !== "pending" &&
+                   (dirty(draft) || canApply)) save(canApply);
         }
       }
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [draft, modal, busy, page, tab, previewMode, canApply]);
+  }, [draft, modal, busy, page, tab, previewMode, owned, mode, transitioning, canApply]);
   useEffect(() => {
     if (!selected || !boot) return;
     const alreadySelected = !selectionInitialized.current && selected === boot.selected;
@@ -663,11 +674,11 @@ function App() {
     { label: "管理配置", disabled: !!catalogState, action: () => enterPage("profiles") },
     ...(draft ? [
         null,
-        ...(canApply ? [{ label: "仅保存配置", action: () => save(false) }] : []),
+        ...(owned && dirty(draft) && (canApply || needsRestart) ? [{ label: "仅保存配置", action: () => save(false) }] : []),
         ...(owned && !needsRestart && canLaunch ? [{
           label: "重启当前配置…",
           action: () => start(),
-          disabled: transitioning,
+          disabled: transitioning || mode === "pending" || mode === "checking",
         }] : []),
         {
           label: "编辑完整配置…",
@@ -710,23 +721,38 @@ function App() {
   ];
   const runState = owned && status.initialized
     ? needsRestart ? "运行中 · 待重启"
-      : reload ? "运行中 · 等待应用"
-      : appliedState === "failed" ? "运行中 · 应用失败"
-      : appliedState === "pending" ? "运行中 · 待应用"
+      : mode === "pending" || (reload && reload.instance === instance) ? "运行中 · 等待应用"
+      : canApply && appliedState === "failed" ? "运行中 · 应用失败"
+      : canApply ? "运行中 · 待应用"
       : appliedState === "applied" ? "运行中 · 已应用"
-      : curveBindingKnown ? "运行中" : "运行中 · 设置待确认"
+      : "运行中"
     : phases[status.phase] ?? "正在读取";
   const feedbackStatus = statusError ? {} : status;
   const runningProfile = active ? drafts[active.profile_id]?.name ??
     (owned ? draft.name : "未知配置") : null;
-  const editingCurveLibrary = page === "curveLibrary";
-  const showSave = draft && !editingCurveLibrary && dirty(draft) && !canApply;
-  const applyLabel = appliedState === "failed" ? "重试应用" : "保存并应用";
-  const startLabel = needsRestart ? "保存并重启"
-    : active ? "切换运行配置" : "启动配置";
-  const showPrimaryAction = canApply || (canLaunch && (!owned || needsRestart));
   const processing = !!busy || transitioning;
-  const PrimaryIcon = processing ? LoaderCircle : canApply ? Save : Play;
+  const unsaved = dirty(draft);
+  let primaryLabel, primaryAction;
+  if (!owned) {
+    if (unsaved) { primaryLabel = "保存配置"; primaryAction = () => save(false); }
+    else if (canLaunch) { primaryLabel = active ? "切换运行配置" : "启动配置"; primaryAction = () => start(); }
+  } else if (transitioning || mode === "checking" || mode === "inactive") {
+    primaryLabel = transitioning ? phases[status.phase] : "正在核对配置…";
+  } else if (mode === "pending" || (!needsRestart && reload?.instance === instance)) {
+    primaryLabel = "等待应用";
+  } else if (needsRestart && canLaunch) {
+    primaryLabel = unsaved ? "保存并重启" : "重启配置";
+    primaryAction = () => start();
+  } else if (canApply) {
+    primaryLabel = unsaved ? "保存并应用" : appliedState === "failed" ? "重试应用" : "应用已保存配置";
+    primaryAction = () => save(true);
+  } else if (unsaved) {
+    primaryLabel = "保存配置";
+    primaryAction = () => save(false);
+  } else {
+    primaryLabel = mode === "invalid" ? "配置待核对" : needsRestart ? "重启配置" : "运行中";
+  }
+  const PrimaryIcon = processing ? LoaderCircle : (primaryLabel?.includes("保存") || canApply) ? Save : Play;
   const showingModel = page === "tuning" && tab === "perception";
   const modelSpecChanges = modal?.changes
     ? Object.entries(modal.changes).filter(([key]) => key !== "runtime.vision.model_path")
@@ -917,12 +943,6 @@ function App() {
                 <span className={"save-state " + (dirty(draft) ? "dirty" : "sr-only")} role="status">
                   {draft ? (dirty(draft) ? "未保存" : "已保存") : "尚无配置"}
                 </span>
-              {showSave && (
-                <button title="保存配置（Ctrl+S）" aria-label="保存配置" className="quiet profile-save"
-                  disabled={processing} onClick={() => save(false)}>
-                  <Save size={16} /><span>保存配置</span>
-                </button>
-              )}
               {boot && <Menu label="更多设置" disabled={!!busy} items={menuItems} />}
             </div>
             <div className="top-actions">
@@ -939,12 +959,12 @@ function App() {
                 onClick={() => safely("正在停止配置…", () => rpc("stop"))}>
                 <Square size={13} /><span>停止配置</span>
               </button>}
-              {showPrimaryAction && <button className="primary"
-                title={canApply ? applyLabel + "（Ctrl+S）" : undefined}
-                disabled={processing} aria-busy={processing}
-                onClick={() => canApply ? save(true) : start()}>
+              {primaryLabel && <button className="primary"
+                title={owned && mode === "invalid" ? plan.error : undefined}
+                disabled={processing || !primaryAction} aria-busy={processing}
+                onClick={primaryAction}>
                 <PrimaryIcon className={processing ? "busy-spinner" : undefined} size={15} />
-                <span>{processing ? "正在处理…" : canApply ? applyLabel : startLabel}</span>
+                <span>{busy ? "正在处理…" : primaryLabel}</span>
               </button>}
             </div>
             <WindowControls active={!!active} onError={(text) => setNotice({error: true, text})} />
@@ -1077,7 +1097,7 @@ function App() {
                       </>
                     ) : page === "curveLibrary" || (page === "curves" && draft) ? (
                       <Suspense fallback={<p role="status" className="small muted">正在读取曲线…</p>}>
-                      <CurveWorkspace view={editingCurveLibrary ? "library" : "transfer"}
+                      <CurveWorkspace view={page === "curveLibrary" ? "library" : "transfer"}
                         draft={draft} seeds={boot.seeds}
                         cache={curveWorkspaceCache.current}
                         saveRef={curveSaveRef} onStateChange={setCurveDraftPending}
@@ -1268,7 +1288,7 @@ function App() {
                           close: "丢弃草稿并关闭",
                           raw: "校验并载入草稿",
                           modelSync: "同步并继续",
-                          restart: owned ? "保存并重启" : "切换运行配置",
+                          restart: modal?.confirmLabel,
                           reset: "载入初始参数",
                         }[modal?.kind] ??
                           "确定")}

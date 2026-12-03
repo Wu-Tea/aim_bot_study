@@ -257,6 +257,9 @@ bool is_known_key(const std::string& section, const std::string& key) {
 #define NATIVE_EDITABLE_FLOAT(SECTION, KEY, MEMBER, NAME, DEFAULT, MIN, MAX, HOT, RETAIN) if (section == SECTION && key == KEY) return true;
 #include "editable_float_parameters.inc"
 #undef NATIVE_EDITABLE_FLOAT
+    if (section == "gamepad.touch_sequence")
+        return key == "upper" || key == "lower" || key == "gap_ms" || key == "upper_repeat" ||
+            key == "lower_repeat";
     if (section == "runtime") return runtime_keys.count(key) != 0;
     if (section == "runtime.vision") return vision_keys.count(key) != 0;
     if (section == "runtime.telemetry") return telemetry_keys.count(key) != 0;
@@ -673,6 +676,17 @@ void apply_value(
             config.gamepad.xinput_user_index = parse_uint_value(value);
         } else if (key == "rb_counts_as_aiming") {
             config.gamepad.rb_counts_as_aiming = parse_bool_value(value);
+        }
+    } else if (section == "gamepad.touch_sequence") {
+        auto& sequence = config.gamepad.touch_sequence;
+        if (key == "upper_repeat" || key == "lower_repeat") {
+            (key == "upper_repeat" ? sequence.upper_repeat : sequence.lower_repeat) = parse_bool_value(value);
+        } else if (key == "gap_ms") {
+            sequence.gap_ms = parse_int_value(value);
+            if (sequence.gap_ms < 1 || sequence.gap_ms > 5000)
+                throw std::runtime_error("expected a gap of 1 to 5000 ms");
+        } else {
+            (key == "upper" ? sequence.upper : sequence.lower) = parse_button_sequence(parse_string_value(value));
         }
     } else if (section == "runtime.output") {
         if (key == "enabled") config.output.enabled = parse_bool_value(value);

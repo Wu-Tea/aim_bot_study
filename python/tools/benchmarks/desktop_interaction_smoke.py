@@ -14,13 +14,14 @@ BRIDGE = """window.calls=[];window.pywebview={api:{dispatch:async(command,payloa
  if(command==='window_close')return {ok:true,data:true};
  if(window.failNext===command){window.failNext=null;return {ok:false,error:'测试：写入失败，请重试'};}
  if(window.cancelNext===command){window.cancelNext=null;return {ok:true,data:null};}
- const r=await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command,payload})});
+ const failApply=command==='save' && payload.apply && window.failApply;
+ const r=await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command,payload:failApply?{...payload,apply:false}:payload})});
  const result=await r.json();
  if(command==='save' && window.delayApply && result.ok){window.delayApply=false;window.pendingReload=true;result.data.reload={status:1,request_id:771};}
  if(command==='status' && window.pendingReload && result.ok)result.data.control={...result.data.control,request_id:771,status:window.finishReload?2:1};
  if(command==='bootstrap' && result.ok) window.savedProfiles=result.data.profiles;
  if(result.ok && result.data?.profile) window.savedProfiles=window.savedProfiles.map(p=>p.id===result.data.profile.id?result.data.profile:p);
- if(command==='save' && window.failApply && result.ok){window.failApply=false;delete result.data.reload;result.data.error='配置已保存，尚未应用：测试热加载失败';}
+ if(failApply && result.ok){window.failApply=false;delete result.data.reload;result.data.error='配置已保存，尚未应用：测试热加载失败';}
  return result;}}};"""
 
 
@@ -274,7 +275,8 @@ def main():
         start_right=btn('启动配置').evaluate('e=>e.getBoundingClientRect().right')
         result=rpc('start',profile());assert 'error' not in result,result
         page.reload();expect(page.locator('.run-state')).to_have_text('运行中');behavior_tab(page, '控制响应')
-        apply=page.locator('.top-actions').get_by_role('button',name='保存并应用',exact=True)
+        apply=page.locator('.top-actions').get_by_role('button',name='运行中',exact=True)
+        expect(apply).to_be_disabled()
         expect(apply).to_have_class('primary')
         assert abs(apply.evaluate('e=>e.getBoundingClientRect().right')-start_right)<1
         assert apply.evaluate('e=>e.previousElementSibling?.textContent.trim()')=='停止配置'
@@ -284,9 +286,23 @@ def main():
         assert btn('停止配置').locator('span').bounding_box()['width']>0
         assert page.locator('.window-controls').evaluate('e=>e.getBoundingClientRect().right<=innerWidth')
         page.set_viewport_size({'width':1348,'height':928})
+        behavior_tab(page, '动作联动')
+        for region, button in [('触摸板右上区', 'A / ×'), ('触摸板右下区', 'X / □')]:
+            add = btn(region + '添加按键')
+            expect(add).to_have_attribute('title', '添加按键')
+            add.click()
+            page.get_by_role('menuitem', name=button, exact=True).click()
+            expect(btn('保存并重启')).to_be_enabled()
+        btn('删除触摸板右上区第 1 步').click()
+        expect(btn('保存并重启')).to_be_enabled()
+        btn('删除触摸板右下区第 1 步').click()
+        expect(btn('运行中')).to_be_disabled()
+        behavior_tab(page, '控制响应')
         value=page.locator('[id="f-gamepad.ads.output_limit_x"]');value.fill('49')
+        expect(btn('保存并应用')).to_be_enabled()
         menu('仅保存配置');expect(page.locator('.run-state')).to_have_text('运行中 · 待应用')
-        page.evaluate('window.failApply=true');btn('保存并应用').click()
+        expect(page.locator('.save-state')).to_have_text('已保存')
+        page.evaluate('window.failApply=true');btn('应用已保存配置').click()
         expect(page.locator('.save-state')).to_have_text('已保存')
         expect(page.locator('.run-state')).to_have_text('运行中 · 应用失败')
         page.screenshot(path=str(OUT/'apply-failure.png'))
@@ -313,6 +329,7 @@ def main():
         expect(btn('停止配置')).to_have_count(0)
         mode = page.get_by_role('combobox', name='启动模式')
         mode.select_option(label='仅手柄转译')
+        btn('保存配置').click()
         btn('启动配置').click()
         open_page(page, '运行反馈')
         expect(page.locator('.runtime-strip').get_by_text('仅手柄转译', exact=True)).to_be_visible()
@@ -325,6 +342,7 @@ def main():
         expect(mode).to_have_value('vision')
         expect(page.locator('.runtime-strip')).to_contain_text('仅手柄转译')
         mode.select_option(label='仅手柄转译')
+        btn('保存配置').click()
         btn('切换运行配置').click()
         expect(dialog).to_contain_text('切换验证')
         dialog.get_by_role('button', name='取消', exact=True).click()
