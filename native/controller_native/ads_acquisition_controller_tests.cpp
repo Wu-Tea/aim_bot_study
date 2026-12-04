@@ -284,7 +284,7 @@ void test_ads_carried_manual_spends_remaining_work_without_restoring_brake() {
         in.ads_acquisition_state=pipeline_contract::AdsAcquisitionState::AcquiringNominal;
         in.manual_stick=in.filtered_manual_stick=manual;
         in.ai_stick=ai;in.manual_axis_activity={weight,weight};
-        in.ads_manual_work=solver.cooperative_manual_work(p,manual,ai);
+        in.position_manual_work=solver.cooperative_manual_work(p,manual,ai);
         return arb.update(in).stick;
     };
     require_true(std::fabs(solve({.3f,0},{.1f,0},1).x-.3f)<1e-5f,

@@ -93,7 +93,7 @@ pipeline_contract::Vec2f AdsAcquisitionController::cooperative_manual_work(
     const pipeline_contract::TargetPlan& plan,
     pipeline_contract::Vec2f manual,
     pipeline_contract::Vec2f ai) const noexcept {
-    if (!config_.range_position_response || plan.mode != pipeline_contract::ControlMode::AdsAcquire ||
+    if (!config_.range_position_response || plan.mode == pipeline_contract::ControlMode::Manual ||
         plan.aim_authority <= 0.f || plan.observation_gap || plan.source_capture_age_ms > 32.f ||
         !pipeline_contract::finite(manual) || !pipeline_contract::finite(ai)) return {};
     const auto remaining = [](float error, float reserve) {

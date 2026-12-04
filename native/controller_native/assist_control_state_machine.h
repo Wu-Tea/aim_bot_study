@@ -76,9 +76,9 @@ struct AssistControlStateMachineInput {
     pipeline_contract::Vec2f filtered_manual_stick{};
     // AI-only output is the desired total proposal for the per-axis T-M solve.
     pipeline_contract::Vec2f ai_stick{};
-    // ADS solver-owned feasible contribution from a carried aligned gesture.
+    // Feasible closing work from the original aligned positioning gesture.
     // Zero without calibrated work evidence; never an additional AI budget.
-    pipeline_contract::Vec2f ads_manual_work{};
+    pipeline_contract::Vec2f position_manual_work{};
     // The solver separately identifies no positioning or sustaining-motion
     // work. A zero after shaping, or cancellation of those two components,
     // is not arrival. Production publishes this evidence on the same tick;
@@ -101,6 +101,10 @@ struct AssistControlStateMachineInput {
     // Current evidence grants departure for this axis's held direction.
     // Missing evidence cannot revoke that gesture; activity still owns force.
     pipeline_contract::Vec2f transfer_manual_authority{};
+    // Stick-space direction from the capture that admitted this outside person.
+    pipeline_contract::Vec2f directed_pickup_direction{};
+    bool physical_ads_held = false;
+    float manual_onset_travel = 0.15f;
 };
 
 struct AssistControlStateMachineOutput {
@@ -129,6 +133,7 @@ public:
         capture_started_seconds_ = 0.0;
         capture_settled_fresh_frames_ = 0;
         transfer_direction_ = {};
+        pickup_stick_ = {};
     }
 
     AssistControlStateMachineOutput update(
@@ -216,6 +221,14 @@ public:
                 ? finite_or_zero(input.centered_manual_stick)
                 : manual;
         const auto ai = finite_or_zero(input.ai_stick);
+        if (has_new_target) {
+            // Only the axes that pointed at this person belong to the request.
+            const auto& direction = input.directed_pickup_direction;
+            pickup_stick_ = {
+                direction.x * intent_manual.x > 0 ? intent_manual.x : 0.f,
+                direction.y * intent_manual.y > 0 ? intent_manual.y : 0.f};
+        }
+        if (has_directed_pickup_gesture()) update_pickup_gesture(input);
         if (config_.use_gamepad_intent_for_arbitration &&
             input.mode == pipeline_contract::ControlMode::BodyLockFollow) {
             // A visible alternative or a pull away from a cue-carried point
@@ -285,9 +298,14 @@ public:
         return output;
     }
 
+    bool has_directed_pickup_gesture() const noexcept {
+        return pickup_stick_.x != 0.f || pickup_stick_.y != 0.f;
+    }
+
     AssistControlPhase phase() const noexcept { return phase_; }
 
 private:
+    void update_pickup_gesture(const AssistControlStateMachineInput& input) noexcept;
     static pipeline_contract::Vec2f finite_or_zero(
         pipeline_contract::Vec2f value) noexcept {
         return {
@@ -322,6 +340,7 @@ private:
     std::uint64_t active_target_id_ = 0;
     std::uint64_t active_selector_generation_ = 0;
     pipeline_contract::Vec2f transfer_direction_{};
+    pipeline_contract::Vec2f pickup_stick_{};
     double capture_started_seconds_ = 0.0;
     std::uint32_t capture_settled_fresh_frames_ = 0;
 };

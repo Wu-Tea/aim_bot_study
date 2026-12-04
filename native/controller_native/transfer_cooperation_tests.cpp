@@ -242,6 +242,31 @@ void weak_transfer_boundaries() {
 // Two consecutive observed Apex boxes from frames 9333/9334. The runtime log
 // places them outside the ordinary pickup envelope during a leftward pull.
 void directed_initial_pickup() {
+    // The pointing axis owns arrival, including a moving target's reversal.
+    // The other axis and a new departure gesture keep their manual authority.
+    for (float sign : {-1.f, 1.f}) {
+        AssistControlStateMachineConfig config;
+        config.use_gamepad_intent_for_arbitration = true;
+        AssistControlStateMachine machine(config);
+        AssistControlStateMachineInput in;
+        in.activation = AssistActivation::Engaged;
+        in.target_authoritative = in.physical_ads_held = true;
+        in.target_id = in.selector_target_generation = 1;
+        in.mode = ControlMode::BodyLockFollow;
+        in.manual_stick = in.filtered_manual_stick = {sign * .4f, .45f};
+        in.manual_axis_activity = {1, 1};
+        in.directed_pickup_direction = {sign, 0};
+        auto out = machine.update(in);
+        check(out.stick.x == 0.f && out.stick.y == .45f,
+            "directed arrival must own only the pointing axis");
+        in.directed_pickup_direction = {};
+        in.ai_stick.x = -sign * .2f;
+        check(machine.update(in).stick.x == in.ai_stick.x,
+            "a moving target may reverse while the original pointing stick is held");
+        in.transfer_manual_authority.x = 1.f;
+        check(machine.update(in).stick.x * sign > 0.f,
+            "directional handover to a visible alternative must spend the pointing gesture");
+    }
     for (bool fusion : {false, true}) {
         for (int variant = 0; variant < 10; ++variant) {
             vision_native::VisionTargetSelector selector(640, 512);
@@ -294,6 +319,9 @@ void directed_initial_pickup() {
     for (bool spent : {false, true}) {
         auto config = incident_fixture::base_config(40,150);
         config.ai_aim.normalized_assist_parameters = true;
+        config.ai_aim.aim_response_initial_scale = 1800.f;
+        config.ai_aim.aim_response_effect_delay_ms = 9.f;
+        config.aim_response_curve.algorithm = AimResponseCurveAlgorithm::Linear;
         double now = 10;
         NativeGamepadController controller(config, &now);
         vision_native::VisionTargetSelector selector(640,512);
@@ -325,6 +353,43 @@ void directed_initial_pickup() {
             "an outside person must use the current LT opportunity or follow after expiry");
         check(controller.last_output_components().requested_assist_stick.x < 0.f,
             "directed outside pickup must reach the controller output proposal");
+        // Same stationary person, 1 kHz control, 6 ms captures and a delayed
+        // horizontal camera. Re-render the box from the delivered command so
+        // a held stick that refills the brake moves the person out of center.
+        float screen_x = 35.f;
+        std::array<float, 9> delayed{};
+        for (unsigned tick = 0; tick < 2500; ++tick) {
+            now += .001;
+            const auto prep = controller.begin_tick(physical);
+            if (tick % 6 == 0) {
+                auto i = direction(-.4f, 0, prep.intent.right_purpose);
+                i.timestamp.value = now - .001;
+                i.directed_pickup_epoch = prep.directed_pickup_epoch;
+                vision_native::DetectionBatch batch;
+                batch.frame_width = 640; batch.frame_height = 512;
+                batch.frame_id = 5 + tick / 6;
+                batch.captured_at_ns = static_cast<std::uint64_t>(std::llround(now * 1e9));
+                if (screen_x >= 0 && screen_x < 640)
+                    batch.detections = {body(screen_x, 256)};
+                auto result = selector.select(batch, i);
+                result.frame_id = batch.frame_id; result.frame_updated = true;
+                result.captured_at_ns = result.result_at_ns = batch.captured_at_ns;
+                controller.submit_vision_snapshot(runtime_app::adapt_vision_result(result));
+            }
+            const auto output = controller.build_output_from_sampled_input();
+            const auto slot = tick % delayed.size();
+            screen_x -= 1.8f * delayed[slot];
+            delayed[slot] = output.right_x;
+            if (tick >= 2000)
+                check(controller.last_target_plan().selector_target_generation == 1 &&
+                    controller.last_target_plan().mode == ControlMode::BodyLockFollow &&
+                    std::fabs(screen_x - 320.f) <= 8.f,
+                    "held pointing stick must settle on the same stationary person");
+        }
+        physical.right_x = .7f;
+        now += .001;
+        check(controller.build_output(physical).right_x > 0.f,
+            "reversing a directed pickup gesture must recover the manual axis immediately");
     }
 }
 
