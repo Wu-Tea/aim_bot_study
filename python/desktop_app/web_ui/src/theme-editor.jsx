@@ -3,7 +3,15 @@ import { Popover } from "radix-ui";
 import { Check, Palette, Shuffle, X } from "lucide-react";
 import { Field, isFieldValid } from "./fields";
 import { IconButton, Select } from "./controls";
-import { DEFAULT_CUSTOM_THEME, DEFAULT_THEME, frostedMaterial, MATERIAL_THEMES, publishMaterialTheme, TEXTURE_PRESETS } from "./materials";
+import {
+  DEFAULT_CUSTOM_THEME,
+  DEFAULT_THEME,
+  frostedMaterial,
+  MATERIAL_THEMES,
+  publishMaterialTheme,
+  SURFACE_MATERIALS,
+  TEXTURE_PRESETS,
+} from "./materials";
 
 const color3 = { path: "color3", label: "底板颜色 3", kind: "color" };
 const fields = [
@@ -53,8 +61,9 @@ export function ThemeEditor({ appearance, saving, onSave }) {
 function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
   const [theme, setTheme] = useState(appearance.theme);
   const [draft, setDraft] = useState(appearance.custom_theme ?? DEFAULT_CUSTOM_THEME);
+  const [surfaceChanged, setSurfaceChanged] = useState(false);
   const [error, setError] = useState("");
-  const options = draft ?? DEFAULT_CUSTOM_THEME;
+  const options = draft ? { ...DEFAULT_CUSTOM_THEME, ...draft } : DEFAULT_CUSTOM_THEME;
   const texture = TEXTURE_PRESETS.find(({ value }) => value === theme);
   const valid = theme !== "custom" || isValid(options);
 
@@ -69,8 +78,15 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
     setDraft(next);
     preview("custom", next);
   };
+  const changeSurface = (nextSurface) => {
+    const next = { ...options, surface: nextSurface };
+    setDraft(next);
+    setSurfaceChanged(true);
+    preview(theme, next);
+  };
   const reset = () => {
     setDraft(null);
+    setSurfaceChanged(false);
     preview(DEFAULT_THEME, DEFAULT_CUSTOM_THEME);
   };
   const save = async (event) => {
@@ -78,7 +94,11 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
     if (saving || !valid) return;
     setError("");
     try {
-      const custom = theme === "custom" ? options : draft === null ? null : undefined;
+      const custom =
+        theme === "custom" ? options
+        : draft === null ? null
+        : surfaceChanged || options.surface !== "auto" ? options
+        : undefined;
       await onSave(theme, custom);
       onSaved();
     } catch (reason) {
@@ -99,18 +119,25 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
               <Select id="theme-preset" className="theme-preset" value={texture ? "textures" : theme}
                 onChange={({ target }) => preview(target.value === "textures" ? TEXTURE_PRESETS[0].value : target.value, options)}>
                 {MATERIAL_THEMES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-                <option value="textures">纹理渐变 · 轻磨砂</option>
+                <option value="textures">配色库（20 色）</option>
                 <option value="custom">自定义</option>
               </Select>
             </div>
+            <div className="row field-row">
+              <div className="field-label"><label htmlFor="theme-surface">背景材质</label></div>
+              <Select id="theme-surface" className="theme-preset" value={options.surface}
+                onChange={({ target }) => changeSurface(target.value)}>
+                {SURFACE_MATERIALS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </Select>
+            </div>
             {texture ? <fieldset className="texture-gallery">
-              <legend>背景预设</legend>
+              <legend>配色方案</legend>
               <div className="texture-grid">
-                {TEXTURE_PRESETS.map(({ value, label }, index) => (
+                {TEXTURE_PRESETS.map(({ value, label }) => (
                   <label className="texture-choice" key={value}>
                     <input type="radio" name="texture-background" value={value} checked={value === theme}
                       onChange={() => preview(value, options)} />
-                    <span className="texture-sample" style={{ backgroundPositionY: `${100 * index / (TEXTURE_PRESETS.length - 1)}%` }} aria-hidden="true">
+                    <span className="texture-sample" aria-hidden="true">
                       {value === theme && <Check size={14} />}
                     </span>
                     <span>{label}</span>
@@ -138,7 +165,7 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
           </fieldset>
           {error && <p className="inline-error" role="alert">{error}</p>}
           <div className="actions">
-            <button type="button" className="quiet theme-reset" onClick={reset} disabled={saving || (theme === DEFAULT_THEME && draft === null)}><span>恢复默认</span></button>
+            <button type="button" className="quiet theme-reset" onClick={reset} disabled={saving || (theme === DEFAULT_THEME && draft === null && options.surface === "auto")}><span>恢复默认</span></button>
             <button type="button" onClick={onCancel} disabled={saving}><span>取消</span></button>
             <button type="submit" className="primary" disabled={saving || !valid}><span>保存主题</span></button>
           </div>

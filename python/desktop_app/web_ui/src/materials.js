@@ -6,23 +6,29 @@ export const MATERIAL_THEMES = [
   { value: "mottled", label: "斑驳玻璃" },
   { value: "gradient", label: "冷灰蓝渐变" },
 ];
-// Texture studies by Damir Sokolovsky, in publication order:
-// https://x.com/heydamir/status/2127852614994075657
-const textureFiles = import.meta.glob("./assets/texture-gradients/texture-*.webp", {
-  eager: true, query: "?url&no-inline", import: "default",
-});
+export const SURFACE_MATERIALS = [
+  { value: "auto", label: "随配色默认" },
+  { value: "pure", label: "纯净柔雾" },
+  { value: "frost", label: "细颗粒磨砂" },
+  { value: "silk", label: "斜纹丝绸" },
+  { value: "brushed", label: "细拉丝质感" },
+  { value: "weave", label: "编织暗纹" },
+  { value: "dots", label: "微点矩阵" },
+];
+// 20 curated color palettes rendered in pure CSS (resolution-independent).
 export const TEXTURE_PRESETS = [
   "靛蓝时刻", "雪松烟", "月色薄雾", "京都暮色", "港湾晨光",
   "苔光", "柚子林", "极光原野", "鼠尾草地平线", "海藻森林",
   "低潮", "富士清晨", "雪国", "灯笼暮色", "鸟取沙丘",
   "秋日山脊", "柿色薄雾", "余烬梅红", "鸟居", "绯红地平线",
-].map((label, index) => {
-  const value = "texture-" + String(index + 1).padStart(2, "0");
-  return { value, label, image: textureFiles[`./assets/texture-gradients/${value}.webp`] };
-});
+].map((label, index) => ({
+  value: "texture-" + String(index + 1).padStart(2, "0"),
+  label,
+}));
 export const DEFAULT_CUSTOM_THEME = Object.freeze({
   color1: "#6F98C2", color2: "#4E796F", color3: "#8C729D",
   frosted: true, transparency: 7, highlight: 55, pattern: "mottled", seed: 1261,
+  surface: "auto",
 });
 
 function customFoundation({ color1, color2, color3, pattern, seed }) {
@@ -68,19 +74,24 @@ function renderMaterialTheme(root, { theme, options }) {
   root.dataset.materialFinish = texture ? DEFAULT_THEME : theme;
   if (texture) {
     root.dataset.backgroundPreset = texture.value;
-    root.style.setProperty("--texture-background", `url("${texture.image}")`);
   } else {
     delete root.dataset.backgroundPreset;
-    root.style.removeProperty("--texture-background");
+  }
+  const surface = options?.surface && options.surface !== "auto" ? options.surface : "";
+  if (surface) {
+    root.dataset.surfaceMaterial = surface;
+  } else {
+    delete root.dataset.surfaceMaterial;
   }
   if (theme !== "custom") return;
-  root.style.setProperty("--custom-theme-image", customFoundation(options));
-  root.style.setProperty("--custom-theme-transparency", options.transparency + "%");
-  root.style.setProperty("--custom-theme-highlight", options.highlight + "%");
+  const resolved = options ?? DEFAULT_CUSTOM_THEME;
+  root.style.setProperty("--custom-theme-image", customFoundation(resolved));
+  root.style.setProperty("--custom-theme-transparency", resolved.transparency + "%");
+  root.style.setProperty("--custom-theme-highlight", resolved.highlight + "%");
   // At higher transparency, soften content behind smooth glass to keep its labels readable.
-  const smoothBlur = Math.max(0, (options.transparency - 12) * 6 / 28);
+  const smoothBlur = Math.max(0, (resolved.transparency - 12) * 6 / 28);
   root.style.setProperty("--custom-theme-smooth-filter", smoothBlur ? `blur(${smoothBlur.toFixed(2)}px)` : "none");
-  root.toggleAttribute("data-custom-theme-frosted", options.frosted);
+  root.toggleAttribute("data-custom-theme-frosted", resolved.frosted);
 }
 
 const layers = {

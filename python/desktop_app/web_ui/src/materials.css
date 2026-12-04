@@ -1,88 +1,398 @@
-/* Solid Glass desktop material layers. See solid-glass.LICENSE. */
+/* Airy Frosted Glass + Soft Light Skeuomorphism material layers & 20 pure-CSS themes.
+ * See solid-glass.LICENSE.
+ */
 :root {
-  --bg: #141414;
-  --paper: #212326;
-  --material-card-fill: var(--paper);
-  --overlay: #2d3034;
-  --floating: #2d3034f0;
-  --scrim: #00000080;
-  --radius-panel: 12px;
-  --radius-dialog: 14px;
-  --material-edge: #b8cde01c;
-  --material-outline: 0 0 0 1px var(--material-edge);
-  --material-frost: blur(8px);
-  --material-foundation-image: radial-gradient(ellipse 84% 82% at 76% 0%, #3c638d2c, transparent 80%);
-  --material-card-image: linear-gradient(140deg, #719bc31a, transparent 55%);
-  --material-overlay-image: none;
-  --panel-shadow: var(--material-outline), 0 4px 12px #00000033;
-  --menu-shadow: var(--material-outline), 0 8px 20px #00000066;
-  --overlay-shadow: var(--material-outline), 0 16px 40px #00000080;
+  --bg: #11151b;
+  --paper: #1d232b;
+  --material-card-fill: color-mix(in srgb, var(--paper) 58%, transparent);
+  --overlay: #222933;
+  --floating: #232a34e0;
+  --scrim: #06090e7a;
+  --radius-panel: 16px;
+  --radius-dialog: 18px;
+  --material-edge: #ffffff14;
+  --material-rim-top: #ffffff1c;
+  --material-outline: inset 0 0 0 1px var(--material-edge);
+  --material-frost: blur(22px) saturate(148%);
+  --material-card-frost: blur(18px) saturate(136%);
+  --material-chrome-frost: blur(14px) saturate(126%);
+  --texture-veil: #0c101678;
+  --texture-css-gradient: none;
+  --texture-css-bloom: none;
+  --texture-css-pattern: none;
+  --texture-css-pattern-size: auto;
+  --material-foundation-image:
+    radial-gradient(ellipse 84% 78% at 74% -4%, #497cb338, transparent 78%),
+    radial-gradient(ellipse 62% 56% at 14% 88%, #2f6c682b, transparent 76%);
+  --material-card-sheen: linear-gradient(158deg, #ffffff12 0%, #ffffff04 42%, transparent 74%);
+  --material-card-image: var(--material-card-sheen), linear-gradient(140deg, #7aa8d614, transparent 60%);
+  --material-overlay-sheen: linear-gradient(160deg, #ffffff17 0%, #ffffff05 38%, transparent 72%);
+  --material-overlay-image: var(--material-overlay-sheen);
+  --panel-shadow:
+    inset 0 1px 0 var(--material-rim-top),
+    var(--material-outline),
+    0 12px 32px -12px #0000004d;
+  --menu-shadow:
+    inset 0 1px 0 #ffffff24,
+    var(--material-outline),
+    0 14px 36px -8px #00000066;
+  --overlay-shadow:
+    inset 0 1px 0 #ffffff28,
+    var(--material-outline),
+    0 22px 54px -10px #0000007a;
+
+  /* Crisp vector micro-texture primitives */
+  --tex-silk: repeating-linear-gradient(-38deg, #ffffff0a 0 1px, transparent 1px 14px);
+  --tex-brushed: repeating-linear-gradient(180deg, #ffffff09 0 1px, transparent 1px 5px);
+  --tex-weave:
+    repeating-linear-gradient(45deg, #ffffff07 0 1px, transparent 1px 12px),
+    repeating-linear-gradient(-45deg, #ffffff05 0 1px, transparent 1px 12px);
+  --tex-dots: radial-gradient(circle at 1px 1px, #ffffff12 0.8px, transparent 0.8px);
 }
 
 :root:where([data-material-finish="mottled"], [data-material-finish="frosted"]) {
   --material-foundation-image:
-    radial-gradient(ellipse 25% 36% at 49% 12%, #4969914d 10%, #39526e39 34%, transparent 91%),
-    radial-gradient(ellipse 32% 34% at 88% 39%, #456d8a45 10%, #293f6138 42%, transparent 94%),
-    radial-gradient(ellipse 33% 27% at 44% 68%, #345b555c 11%, #2947453a 40%, transparent 94%),
-    radial-gradient(ellipse 24% 30% at 13% 32%, #405f7840 8%, #2e455737 38%, transparent 92%);
+    radial-gradient(ellipse 32% 44% at 48% 10%, #527fb25c 10%, #3b5f873d 38%, transparent 88%),
+    radial-gradient(ellipse 38% 42% at 88% 36%, #4a82a64d 10%, #2c4a7338 42%, transparent 90%),
+    radial-gradient(ellipse 40% 36% at 42% 72%, #35706a5c 12%, #2852503a 42%, transparent 90%),
+    radial-gradient(ellipse 30% 38% at 11% 30%, #466f944a 10%, #2d4c6633 40%, transparent 88%);
 }
 
 :root:where([data-material-finish="mottled"]) {
+  --material-card-fill: color-mix(in srgb, var(--paper) 64%, transparent);
+  --material-card-frost: blur(14px) saturate(128%);
   --material-card-image:
-    radial-gradient(ellipse 84% 115% at 6% 8%, #678faf25, transparent 77%),
-    radial-gradient(ellipse 55% 90% at 95% 95%, #4f8a811a, transparent 80%);
+    var(--material-card-sheen),
+    radial-gradient(ellipse 84% 115% at 6% 8%, #77a8d024, transparent 74%),
+    radial-gradient(ellipse 58% 90% at 95% 95%, #569e941c, transparent 78%);
 }
 
 :root:where([data-material-finish="frosted"]) {
-  --paper: #24282d;
-  --overlay: #30353a;
-  --floating: #30353aee;
-  --material-frost: blur(12px);
-  --material-overlay-image: url("./assets/frost-grain.png?no-inline");
-  --material-card-image: var(--material-overlay-image),
-    radial-gradient(ellipse 122% 145% at 22% -8%, #9bb1c329, #69889e13 49%, transparent 80%);
+  --paper: #1d232b;
+  --material-card-fill: color-mix(in srgb, var(--paper) 56%, transparent);
+  --overlay: #222933;
+  --floating: #232a34e0;
+  --material-frost: blur(22px) saturate(150%);
+  --material-card-frost: blur(18px) saturate(138%);
+  --material-overlay-image: var(--material-overlay-sheen), url("./assets/frost-grain.png?no-inline");
+  --material-card-image:
+    var(--material-card-sheen),
+    url("./assets/frost-grain.png?no-inline"),
+    radial-gradient(ellipse 122% 145% at 22% -8%, #a9c6df24, #6d92ad10 49%, transparent 80%);
 }
 
 :root:where([data-material-finish="custom"]) {
   --material-foundation-image: var(--custom-theme-image);
-  --paper: #202226;
-  --material-card-fill: color-mix(in srgb, var(--paper), transparent var(--custom-theme-transparency));
-  --overlay: #30353a;
+  --paper: #1d222a;
+  --material-card-fill: color-mix(in srgb, var(--paper), transparent clamp(18%, calc(var(--custom-theme-transparency) + 24%), 64%));
+  --overlay: #222933;
   --custom-theme-floating-tint: color-mix(in srgb, var(--overlay), #040608 clamp(0%, calc((var(--custom-theme-transparency) - 12%) * 3), 84%));
   --floating: color-mix(in srgb, var(--custom-theme-floating-tint), transparent var(--custom-theme-transparency));
   --material-frost: var(--custom-theme-smooth-filter);
+  --material-card-frost: var(--custom-theme-smooth-filter);
   --custom-theme-highlight-image: radial-gradient(ellipse 122% 145% at 22% -8%,
-    color-mix(in srgb, white calc(var(--custom-theme-highlight) * .09), transparent), transparent 80%);
-  --material-card-image: var(--custom-theme-highlight-image);
+    color-mix(in srgb, white calc(var(--custom-theme-highlight) * .1), transparent), transparent 80%);
+  --material-card-image: var(--material-card-sheen), var(--custom-theme-highlight-image);
 }
 :root:where([data-material-finish="custom"][data-custom-theme-frosted]) {
-  --paper: #262c32;
-  --material-overlay-image: url("./assets/frost-grain.png?no-inline");
-  --material-card-image: var(--material-overlay-image),
-    radial-gradient(ellipse 105% 130% at 30% 6%, #adc7da0d, transparent 86%), var(--custom-theme-highlight-image);
-  --material-frost: blur(12px);
+  --paper: #1f2630;
+  --material-overlay-image: var(--material-overlay-sheen), url("./assets/frost-grain.png?no-inline");
+  --material-card-image:
+    var(--material-card-sheen),
+    url("./assets/frost-grain.png?no-inline"),
+    radial-gradient(ellipse 105% 130% at 30% 6%, #adc7da12, transparent 86%),
+    var(--custom-theme-highlight-image);
+  --material-frost: blur(20px) saturate(145%);
+  --material-card-frost: blur(16px) saturate(134%);
 }
+
+/* 20 Pure-CSS Texture Gradient Themes (resolution-independent vector backgrounds & palettes). */
+:root[data-background-preset] {
+  --material-card-fill: color-mix(in srgb, var(--paper) 60%, transparent);
+  --material-card-frost: blur(20px) saturate(142%);
+  --material-card-image:
+    var(--material-card-sheen),
+    url("./assets/frost-grain.png?no-inline"),
+    radial-gradient(ellipse 115% 135% at 18% -10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 76%);
+}
+
+/* 01 靛蓝时刻 · Indigo dusk & soft peach */
+:root[data-background-preset="texture-01"] {
+  --bg: #141320; --paper: #1f1e2e; --overlay: #242336; --floating: #242336e0; --selected: #302d48; --tint: #2b2842;
+  --accent: #c0b8f4; --texture-veil: #0f0e1c6b;
+  --texture-css-gradient: linear-gradient(115deg, #3a3e69 0%, #4c477c 28%, #947aa9 58%, #e4b4c4 84%, #f2cfa8 100%);
+  --texture-css-bloom: radial-gradient(ellipse 52% 46% at 84% 16%, #f5d8b93d, transparent 74%);
+  --texture-css-pattern: var(--tex-silk);
+}
+/* 02 雪松烟 · Cedar smoke & warm sand */
+:root[data-background-preset="texture-02"] {
+  --bg: #161412; --paper: #23201d; --overlay: #2a2623; --floating: #2a2623e0; --selected: #38322c; --tint: #322c27;
+  --accent: #d8c8b4; --texture-veil: #13110e66;
+  --texture-css-gradient: linear-gradient(112deg, #2b2723 0%, #43392f 28%, #6b5f53 56%, #9f9284 82%, #c3baad 100%);
+  --texture-css-bloom: radial-gradient(ellipse 48% 52% at 86% 24%, #d6cbbd30, transparent 76%);
+  --texture-css-pattern: var(--tex-brushed);
+}
+/* 03 月色薄雾 · Moonlight mist & cool slate */
+:root[data-background-preset="texture-03"] {
+  --bg: #13161b; --paper: #20242a; --overlay: #262b33; --floating: #262b33e0; --selected: #313742; --tint: #2b303a;
+  --accent: #dad6c8; --texture-veil: #10141a85;
+  --texture-css-gradient: linear-gradient(114deg, #4b5059 0%, #aba69c 28%, #ddd5c2 52%, #868b95 78%, #343b47 100%);
+  --texture-css-bloom: radial-gradient(ellipse 46% 52% at 50% 18%, #f0e8d62e, transparent 74%);
+  --texture-css-pattern: none;
+}
+/* 04 京都暮色 · Kyoto twilight blue & amber */
+:root[data-background-preset="texture-04"] {
+  --bg: #121620; --paper: #1d2330; --overlay: #232a38; --floating: #232a38e0; --selected: #2c374c; --tint: #283245;
+  --accent: #ecbc8e; --texture-veil: #0d121d73;
+  --texture-css-gradient: linear-gradient(112deg, #192a4d 0%, #23487e 30%, #758ba3 58%, #e8c394 82%, #e6864c 100%);
+  --texture-css-bloom: radial-gradient(ellipse 50% 48% at 88% 76%, #ec8c5238, transparent 74%);
+  --texture-css-pattern: var(--tex-brushed);
+}
+/* 05 港湾晨光 · Harbor slate blue & dusty rose */
+:root[data-background-preset="texture-05"] {
+  --bg: #131720; --paper: #1e2430; --overlay: #252b38; --floating: #252b38e0; --selected: #31384a; --tint: #2b3242;
+  --accent: #deb8c2; --texture-veil: #0e121c6e;
+  --texture-css-gradient: linear-gradient(115deg, #1c2a42 0%, #3f5470 30%, #6f7789 56%, #ad9196 80%, #c99d95 100%);
+  --texture-css-bloom: radial-gradient(ellipse 50% 46% at 82% 20%, #dfb4b030, transparent 74%);
+  --texture-css-pattern: var(--tex-silk);
+}
+/* 06 苔光 · Moss light & deep forest */
+:root[data-background-preset="texture-06"] {
+  --bg: #101613; --paper: #1b241f; --overlay: #212c26; --floating: #212c26e0; --selected: #2a3a31; --tint: #24332b;
+  --accent: #aed0b0; --texture-veil: #0b110d6e;
+  --texture-css-gradient: linear-gradient(116deg, #b8c4ab 0%, #8aa082 26%, #455e46 54%, #102616 80%, #09120b 100%);
+  --texture-css-bloom: radial-gradient(ellipse 46% 48% at 16% 18%, #ced5c330, transparent 74%);
+  --texture-css-pattern: none;
+}
+/* 07 柚子林 · Yuzu grove & warm olive */
+:root[data-background-preset="texture-07"] {
+  --bg: #161710; --paper: #23251b; --overlay: #2a2c20; --floating: #2a2c20e0; --selected: #363928; --tint: #303324;
+  --accent: #d8d492; --texture-veil: #13150c8f;
+  --texture-css-gradient: linear-gradient(114deg, #e2dca8 0%, #d4c67c 28%, #bcb55c 56%, #9ba54f 80%, #617036 100%);
+  --texture-css-bloom: radial-gradient(ellipse 48% 48% at 22% 20%, #eee9c22b, transparent 76%);
+  --texture-css-pattern: var(--tex-dots);
+  --texture-css-pattern-size: 12px 12px;
+}
+/* 08 极光原野 · Aurora glacier & emerald */
+:root[data-background-preset="texture-08"] {
+  --bg: #0f1716; --paper: #1a2524; --overlay: #202e2c; --floating: #202e2ce0; --selected: #273c39; --tint: #223532;
+  --accent: #9edcb8; --texture-veil: #0b131273;
+  --texture-css-gradient: linear-gradient(116deg, #98c4dc 0%, #8fc895 28%, #437c46 56%, #143623 82%, #0a140f 100%);
+  --texture-css-bloom: radial-gradient(ellipse 50% 46% at 24% 16%, #a4d5a433, transparent 76%);
+  --texture-css-pattern: var(--tex-dots);
+  --texture-css-pattern-size: 14px 14px;
+}
+/* 09 鼠尾草地平线 · Steel blue & sage */
+:root[data-background-preset="texture-09"] {
+  --bg: #11161d; --paper: #1c242e; --overlay: #222c38; --floating: #222c38e0; --selected: #2a3846; --tint: #25323f;
+  --accent: #add8cc; --texture-veil: #0d131a7d;
+  --texture-css-gradient: linear-gradient(112deg, #283956 0%, #385a8a 28%, #7b9ec4 56%, #a4c6ae 82%, #97be82 100%);
+  --texture-css-bloom: radial-gradient(ellipse 50% 48% at 80% 78%, #a3c88c30, transparent 74%);
+  --texture-css-pattern: var(--tex-dots);
+  --texture-css-pattern-size: 12px 12px;
+}
+/* 10 海藻森林 · Deep kelp teal & wheat */
+:root[data-background-preset="texture-10"] {
+  --bg: #0f1615; --paper: #1a2422; --overlay: #202c2a; --floating: #202c2ae0; --selected: #283a36; --tint: #233330;
+  --accent: #c8d8ae; --texture-veil: #0b12116e;
+  --texture-css-gradient: linear-gradient(114deg, #0f1e1b 0%, #193c37 30%, #4b644a 58%, #91925c 82%, #c4bc88 100%);
+  --texture-css-bloom: radial-gradient(ellipse 46% 48% at 86% 24%, #ccc4902e, transparent 74%);
+  --texture-css-pattern: var(--tex-brushed);
+}
+/* 11 低潮 · Seafoam aqua & abyssal teal */
+:root[data-background-preset="texture-11"] {
+  --bg: #0e1619; --paper: #192429; --overlay: #1f2d33; --floating: #1f2d33e0; --selected: #253a42; --tint: #21333b;
+  --accent: #98dad8; --texture-veil: #0a121675;
+  --texture-css-gradient: linear-gradient(115deg, #b4d2c6 0%, #7cb8b5 28%, #366f78 56%, #184050 82%, #1d313c 100%);
+  --texture-css-bloom: radial-gradient(ellipse 48% 48% at 18% 18%, #8ec2be33, transparent 74%);
+  --texture-css-pattern: none;
+}
+/* 12 富士清晨 · Blush apricot & periwinkle */
+:root[data-background-preset="texture-12"] {
+  --bg: #15161f; --paper: #212330; --overlay: #272a38; --floating: #272a38e0; --selected: #32364a; --tint: #2c3042;
+  --accent: #c8d0ee; --texture-veil: #11131d91;
+  --texture-css-gradient: linear-gradient(115deg, #e5cec2 0%, #e4b6a4 28%, #b9b0bd 56%, #8292b0 80%, #4f6187 100%);
+  --texture-css-bloom: radial-gradient(ellipse 48% 46% at 18% 22%, #eec4b32e, transparent 74%);
+  --texture-css-pattern: var(--tex-silk);
+}
+/* 13 雪国 · Frosted silver & glacial slate */
+:root[data-background-preset="texture-13"] {
+  --bg: #12161b; --paper: #1e242c; --overlay: #242b34; --floating: #242b34e0; --selected: #2d3744; --tint: #27303c;
+  --accent: #cedceb; --texture-veil: #0f141a91;
+  --texture-css-gradient: linear-gradient(116deg, #dce2ea 0%, #cfd8e0 26%, #949da6 56%, #626b77 80%, #313942 100%);
+  --texture-css-bloom: radial-gradient(ellipse 46% 48% at 20% 16%, #e8ebf129, transparent 74%);
+  --texture-css-pattern: none;
+}
+/* 14 灯笼暮色 · Dusk violet & lantern gold */
+:root[data-background-preset="texture-14"] {
+  --bg: #15151d; --paper: #22222c; --overlay: #292935; --floating: #292935e0; --selected: #353445; --tint: #2f2e3d;
+  --accent: #e6cc9e; --texture-veil: #11111a7a;
+  --texture-css-gradient: linear-gradient(114deg, #363f59 0%, #756f87 30%, #bca896 58%, #cfb6a1 80%, #9b959e 100%);
+  --texture-css-bloom: radial-gradient(ellipse 48% 48% at 72% 26%, #e6cc9e33, transparent 74%);
+  --texture-css-pattern: var(--tex-silk);
+}
+/* 15 鸟取沙丘 · Coastal blue & golden sand */
+:root[data-background-preset="texture-15"] {
+  --bg: #13161c; --paper: #1f242c; --overlay: #262c36; --floating: #262c36e0; --selected: #313845; --tint: #2b313d;
+  --accent: #e2c49c; --texture-veil: #0f131a7d;
+  --texture-css-gradient: linear-gradient(113deg, #253c5b 0%, #4d6b8f 30%, #a5a9aa 56%, #d0b084 80%, #b5824a 100%);
+  --texture-css-bloom: radial-gradient(ellipse 48% 48% at 84% 74%, #d5b68c33, transparent 74%);
+  --texture-css-pattern: var(--tex-dots);
+  --texture-css-pattern-size: 11px 11px;
+}
+/* 16 秋日山脊 · Burnt sienna & warm copper */
+:root[data-background-preset="texture-16"] {
+  --bg: #191310; --paper: #271f1b; --overlay: #2f2520; --floating: #2f2520e0; --selected: #3f3028; --tint: #372a23;
+  --accent: #eab892; --texture-veil: #140f0c70;
+  --texture-css-gradient: linear-gradient(114deg, #472e23 0%, #7b422e 28%, #a65833 56%, #d08252 82%, #dca774 100%);
+  --texture-css-bloom: radial-gradient(ellipse 48% 46% at 84% 24%, #dead7b33, transparent 74%);
+  --texture-css-pattern: var(--tex-weave);
+}
+/* 17 柿色薄雾 · Silver mist & persimmon */
+:root[data-background-preset="texture-17"] {
+  --bg: #181414; --paper: #262020; --overlay: #2e2626; --floating: #2e2626e0; --selected: #3e3130; --tint: #362b2a;
+  --accent: #f0b094; --texture-veil: #1410108a;
+  --texture-css-gradient: linear-gradient(114deg, #bdbec2 0%, #caada6 28%, #da9e86 56%, #dc8058 80%, #dc6640 100%);
+  --texture-css-bloom: radial-gradient(ellipse 48% 48% at 84% 72%, #e26c4636, transparent 74%);
+  --texture-css-pattern: none;
+}
+/* 18 余烬梅红 · Crimson ember & cool cyan */
+:root[data-background-preset="texture-18"] {
+  --bg: #181215; --paper: #261d21; --overlay: #2e2328; --floating: #2e2328e0; --selected: #3d2d34; --tint: #35272d;
+  --accent: #ecaea8; --texture-veil: #130e1170;
+  --texture-css-gradient: linear-gradient(114deg, #3e151f 0%, #8f3825 28%, #9b6a4d 54%, #5fa2b2 80%, #b1bfc3 100%);
+  --texture-css-bloom: radial-gradient(ellipse 48% 48% at 82% 24%, #65aab936, transparent 74%);
+  --texture-css-pattern: var(--tex-dots);
+  --texture-css-pattern-size: 12px 12px;
+}
+/* 19 鸟居 · Obsidian lacquer & vermilion */
+:root[data-background-preset="texture-19"] {
+  --bg: #171012; --paper: #251b1e; --overlay: #2d2124; --floating: #2d2124e0; --selected: #3d2a2f; --tint: #342429;
+  --accent: #f0a4a0; --texture-veil: #110b0d61;
+  --texture-css-gradient: linear-gradient(114deg, #0c0d1b 0%, #240e24 28%, #652230 56%, #984d52 82%, #a8a5b8 100%);
+  --texture-css-bloom: radial-gradient(ellipse 48% 46% at 64% 32%, #a8323e36, transparent 74%);
+  --texture-css-pattern: var(--tex-brushed);
+}
+/* 20 绯红地平线 · Velvet crimson & blush */
+:root[data-background-preset="texture-20"] {
+  --bg: #181014; --paper: #271b20; --overlay: #2f2127; --floating: #2f2127e0; --selected: #3f2b34; --tint: #36252d;
+  --accent: #f0a8b4; --texture-veil: #130c1073;
+  --texture-css-gradient: linear-gradient(114deg, #120708 0%, #831d1b 30%, #cc4e57 58%, #e0889b 82%, #cfc0c8 100%);
+  --texture-css-bloom: radial-gradient(ellipse 48% 46% at 74% 24%, #e58fa133, transparent 74%);
+  --texture-css-pattern: none;
+}
+
+/* Crisp vector CSS swatches for the 20 presets in the Theme Editor (replaces low-res swatches.webp). */
+.texture-choice .texture-sample {
+  background-image: var(--swatch-surface-override, var(--swatch-pattern, none)), var(--swatch-gradient);
+  background-size: var(--swatch-surface-size, var(--swatch-pattern-size, auto)), 100% 100%;
+  background-position: 0 0, center;
+  background-repeat: repeat, no-repeat;
+}
+
+/* Composable surface material overrides (mix and match with any palette or theme). */
+:root[data-surface-material="pure"] {
+  --surface-overlay-pattern: none;
+  --surface-overlay-size: auto;
+  --texture-css-pattern: none;
+  --texture-css-pattern-size: auto;
+  --swatch-surface-override: none;
+  --swatch-surface-size: auto;
+}
+:root[data-surface-material="frost"] {
+  --surface-overlay-pattern: url("./assets/frost-grain.png?no-inline");
+  --surface-overlay-size: auto;
+  --texture-css-pattern: url("./assets/frost-grain.png?no-inline");
+  --texture-css-pattern-size: auto;
+  --swatch-surface-override: url("./assets/frost-grain.png?no-inline");
+  --swatch-surface-size: auto;
+}
+:root[data-surface-material="silk"] {
+  --surface-overlay-pattern: var(--tex-silk);
+  --surface-overlay-size: auto;
+  --texture-css-pattern: var(--tex-silk);
+  --texture-css-pattern-size: auto;
+  --swatch-surface-override: var(--tex-silk);
+  --swatch-surface-size: auto;
+}
+:root[data-surface-material="brushed"] {
+  --surface-overlay-pattern: var(--tex-brushed);
+  --surface-overlay-size: auto;
+  --texture-css-pattern: var(--tex-brushed);
+  --texture-css-pattern-size: auto;
+  --swatch-surface-override: var(--tex-brushed);
+  --swatch-surface-size: auto;
+}
+:root[data-surface-material="weave"] {
+  --surface-overlay-pattern: var(--tex-weave);
+  --surface-overlay-size: auto;
+  --texture-css-pattern: var(--tex-weave);
+  --texture-css-pattern-size: auto;
+  --swatch-surface-override: var(--tex-weave);
+  --swatch-surface-size: auto;
+}
+:root[data-surface-material="dots"] {
+  --surface-overlay-pattern: var(--tex-dots);
+  --surface-overlay-size: 12px 12px;
+  --texture-css-pattern: var(--tex-dots);
+  --texture-css-pattern-size: 12px 12px;
+  --swatch-surface-override: var(--tex-dots);
+  --swatch-surface-size: 6px 6px;
+}
+.texture-choice:has(input[value="texture-01"]) .texture-sample { --swatch-pattern: var(--tex-silk); --swatch-gradient: linear-gradient(90deg, #3a3e69 0%, #4c477c 25%, #947aa9 52%, #f1bfcc 78%, #f5d8b9 100%); }
+.texture-choice:has(input[value="texture-02"]) .texture-sample { --swatch-pattern: var(--tex-brushed); --swatch-gradient: linear-gradient(90deg, #2e2a26 0%, #43392f 26%, #6b5f53 52%, #9f9284 78%, #c3baad 100%); }
+.texture-choice:has(input[value="texture-03"]) .texture-sample { --swatch-gradient: linear-gradient(90deg, #565960 0%, #beb9ad 28%, #e0d8c4 50%, #8f929a 76%, #39404c 100%); }
+.texture-choice:has(input[value="texture-04"]) .texture-sample { --swatch-pattern: var(--tex-brushed); --swatch-gradient: linear-gradient(90deg, #192a4d 0%, #23487e 28%, #7f93a7 52%, #eecb9e 76%, #ec8c52 100%); }
+.texture-choice:has(input[value="texture-05"]) .texture-sample { --swatch-pattern: var(--tex-silk); --swatch-gradient: linear-gradient(90deg, #1c2a42 0%, #3f5470 28%, #6f7789 52%, #ad9196 76%, #c99d95 100%); }
+.texture-choice:has(input[value="texture-06"]) .texture-sample { --swatch-gradient: linear-gradient(90deg, #ced5c3 0%, #98aa8f 26%, #4c644c 52%, #0d2212 78%, #040906 100%); }
+.texture-choice:has(input[value="texture-07"]) .texture-sample { --swatch-pattern: var(--tex-dots); --swatch-pattern-size: 6px 6px; --swatch-gradient: linear-gradient(90deg, #eee9c2 0%, #e0d28c 26%, #c8c068 52%, #aab25b 76%, #6e7d3f 100%); }
+.texture-choice:has(input[value="texture-08"]) .texture-sample { --swatch-pattern: var(--tex-dots); --swatch-pattern-size: 6px 6px; --swatch-gradient: linear-gradient(90deg, #afd4e7 0%, #a4d5a4 26%, #4c834a 52%, #112f1e 78%, #060b07 100%); }
+.texture-choice:has(input[value="texture-09"]) .texture-sample { --swatch-pattern: var(--tex-dots); --swatch-pattern-size: 6px 6px; --swatch-gradient: linear-gradient(90deg, #283956 0%, #385a8a 26%, #80a3c9 52%, #accdb4 78%, #a3c88c 100%); }
+.texture-choice:has(input[value="texture-10"]) .texture-sample { --swatch-pattern: var(--tex-brushed); --swatch-gradient: linear-gradient(90deg, #0f1e1b 0%, #193c37 26%, #50674e 52%, #979760 76%, #ccc490 100%); }
+.texture-choice:has(input[value="texture-11"]) .texture-sample { --swatch-gradient: linear-gradient(90deg, #c7ddd1 0%, #8ec2be 26%, #3c767e 52%, #1b4657 78%, #1f333d 100%); }
+.texture-choice:has(input[value="texture-12"]) .texture-sample { --swatch-pattern: var(--tex-silk); --swatch-gradient: linear-gradient(90deg, #edddd3 0%, #eec4b3 26%, #c2b9c1 52%, #8b9bb7 76%, #56688e 100%); }
+.texture-choice:has(input[value="texture-13"]) .texture-sample { --swatch-gradient: linear-gradient(90deg, #e8ebf1 0%, #e2e8ee 26%, #9da5ad 52%, #6a727d 76%, #373f48 100%); }
+.texture-choice:has(input[value="texture-14"]) .texture-sample { --swatch-pattern: var(--tex-silk); --swatch-gradient: linear-gradient(90deg, #39425d 0%, #7f7990 26%, #c5b1a0 52%, #d6bdaa 76%, #a8a3a9 100%); }
+.texture-choice:has(input[value="texture-15"]) .texture-sample { --swatch-pattern: var(--tex-dots); --swatch-pattern-size: 6px 6px; --swatch-gradient: linear-gradient(90deg, #253c5b 0%, #527094 26%, #b2b4b2 52%, #d5b68c 76%, #bc8a52 100%); }
+.texture-choice:has(input[value="texture-16"]) .texture-sample { --swatch-pattern: var(--tex-weave); --swatch-gradient: linear-gradient(90deg, #472e23 0%, #7b422e 26%, #a65833 52%, #d28656 76%, #dead7b 100%); }
+.texture-choice:has(input[value="texture-17"]) .texture-sample { --swatch-gradient: linear-gradient(90deg, #c8c8ca 0%, #d3b7af 26%, #e0a68f 52%, #e18861 76%, #e26c46 100%); }
+.texture-choice:has(input[value="texture-18"]) .texture-sample { --swatch-pattern: var(--tex-dots); --swatch-pattern-size: 6px 6px; --swatch-gradient: linear-gradient(90deg, #3e151f 0%, #953c28 26%, #a16f51 52%, #65aab9 76%, #bdc9cc 100%); }
+.texture-choice:has(input[value="texture-19"]) .texture-sample { --swatch-pattern: var(--tex-brushed); --swatch-gradient: linear-gradient(90deg, #0c0d1b 0%, #1c0a1f 26%, #5b1f2d 52%, #924b50 76%, #a8a5b8 100%); }
+.texture-choice:has(input[value="texture-20"]) .texture-sample { --swatch-gradient: linear-gradient(90deg, #080302 0%, #891e1b 28%, #d3535b 54%, #e58fa1 78%, #d4c7ce 100%); }
 
 [data-material="foundation"] {
   background: var(--material-foundation-image) var(--bg);
 }
-:root[data-background-preset] [data-material="foundation"] {
-  background-image: linear-gradient(#0a0e12cc, #0a0e12cc), var(--texture-background);
-  background-size: auto, 100% auto;
-  background-repeat: no-repeat, repeat-y;
+:root[data-surface-material]:not([data-background-preset]) [data-material="foundation"] {
+  background-color: var(--bg);
+  background-image: var(--surface-overlay-pattern, none), var(--material-foundation-image);
+  background-size: var(--surface-overlay-size, auto), auto;
+  background-repeat: repeat, no-repeat;
 }
-:root[data-background-preset] .runtime-strip { background-color: #14181c; }
+:root[data-background-preset] [data-material="foundation"] {
+  background-color: var(--bg);
+  background-image:
+    var(--texture-css-pattern),
+    linear-gradient(var(--texture-veil), var(--texture-veil)),
+    var(--texture-css-bloom),
+    var(--texture-css-gradient);
+  background-size: var(--texture-css-pattern-size), auto, auto, auto;
+  background-position: 0 0, center, center, center;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+}
 [data-material="card"] {
   background: var(--material-card-image) var(--material-card-fill);
   border: 0;
   border-radius: var(--radius-panel);
   box-shadow: var(--panel-shadow);
+  backdrop-filter: var(--material-card-frost);
 }
 [data-material="overlay"] {
-  background: var(--material-overlay-image) var(--overlay);
+  background: var(--material-overlay-image) color-mix(in srgb, var(--overlay) 84%, transparent);
   border: 0;
   border-radius: var(--radius-dialog);
   box-shadow: var(--overlay-shadow);
+  backdrop-filter: var(--material-frost);
 }
 [data-material="overlay"][data-material-frosted] {
   background: var(--material-overlay-image) var(--floating);
@@ -104,7 +414,13 @@
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  :root { --material-card-fill: var(--paper); --floating: var(--overlay); --material-frost: none; }
+  :root {
+    --material-card-fill: var(--paper);
+    --floating: var(--overlay);
+    --material-frost: none;
+    --material-card-frost: none;
+    --material-chrome-frost: none;
+  }
 }
 @media (forced-colors: active) {
   [data-material], :root[data-background-preset] [data-material="foundation"] { background-image: none; }
