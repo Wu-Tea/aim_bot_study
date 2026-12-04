@@ -13,9 +13,7 @@
   --material-edge: #ffffff14;
   --material-rim-top: #ffffff1c;
   --material-outline: inset 0 0 0 1px var(--material-edge);
-  --material-frost: blur(22px) saturate(148%);
-  --material-card-frost: blur(18px) saturate(136%);
-  --material-chrome-frost: blur(14px) saturate(126%);
+  --material-frost: blur(8px);
   --texture-veil: #0c101678;
   --texture-css-gradient: none;
   --texture-css-bloom: none;
@@ -60,7 +58,6 @@
 
 :root:where([data-material-finish="mottled"]) {
   --material-card-fill: color-mix(in srgb, var(--paper) 64%, transparent);
-  --material-card-frost: blur(14px) saturate(128%);
   --material-card-image:
     var(--material-card-sheen),
     radial-gradient(ellipse 84% 115% at 6% 8%, #77a8d024, transparent 74%),
@@ -72,8 +69,7 @@
   --material-card-fill: color-mix(in srgb, var(--paper) 56%, transparent);
   --overlay: #222933;
   --floating: #232a34e0;
-  --material-frost: blur(22px) saturate(150%);
-  --material-card-frost: blur(18px) saturate(138%);
+  --material-frost: blur(12px);
   --material-overlay-image: var(--material-overlay-sheen), url("./assets/frost-grain.png?no-inline");
   --material-card-image:
     var(--material-card-sheen),
@@ -89,7 +85,6 @@
   --custom-theme-floating-tint: color-mix(in srgb, var(--overlay), #040608 clamp(0%, calc((var(--custom-theme-transparency) - 12%) * 3), 84%));
   --floating: color-mix(in srgb, var(--custom-theme-floating-tint), transparent var(--custom-theme-transparency));
   --material-frost: var(--custom-theme-smooth-filter);
-  --material-card-frost: var(--custom-theme-smooth-filter);
   --custom-theme-highlight-image: radial-gradient(ellipse 122% 145% at 22% -8%,
     color-mix(in srgb, white calc(var(--custom-theme-highlight) * .1), transparent), transparent 80%);
   --material-card-image: var(--material-card-sheen), var(--custom-theme-highlight-image);
@@ -102,14 +97,12 @@
     url("./assets/frost-grain.png?no-inline"),
     radial-gradient(ellipse 105% 130% at 30% 6%, #adc7da12, transparent 86%),
     var(--custom-theme-highlight-image);
-  --material-frost: blur(20px) saturate(145%);
-  --material-card-frost: blur(16px) saturate(134%);
+  --material-frost: blur(12px);
 }
 
 /* 20 Pure-CSS Texture Gradient Themes (resolution-independent vector backgrounds & palettes). */
 :root[data-background-preset] {
   --material-card-fill: color-mix(in srgb, var(--paper) 60%, transparent);
-  --material-card-frost: blur(20px) saturate(142%);
   --material-card-image:
     var(--material-card-sheen),
     url("./assets/frost-grain.png?no-inline"),
@@ -385,14 +378,12 @@
   border: 0;
   border-radius: var(--radius-panel);
   box-shadow: var(--panel-shadow);
-  backdrop-filter: var(--material-card-frost);
 }
 [data-material="overlay"] {
   background: var(--material-overlay-image) color-mix(in srgb, var(--overlay) 84%, transparent);
   border: 0;
   border-radius: var(--radius-dialog);
   box-shadow: var(--overlay-shadow);
-  backdrop-filter: var(--material-frost);
 }
 [data-material="overlay"][data-material-frosted] {
   background: var(--material-overlay-image) var(--floating);
@@ -414,12 +405,10 @@
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  :root {
+  :root, :root[data-background-preset] {
     --material-card-fill: var(--paper);
     --floating: var(--overlay);
     --material-frost: none;
-    --material-card-frost: none;
-    --material-chrome-frost: none;
   }
 }
 @media (forced-colors: active) {

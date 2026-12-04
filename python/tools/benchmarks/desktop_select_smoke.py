@@ -57,6 +57,15 @@ with sync_playwright() as p:
     def set_transparency(value):
         cdp.send('Emulation.setEmulatedMedia', {'features': [{'name':'prefers-reduced-transparency','value':value}]})
         assert page.evaluate('(value)=>matchMedia(`(prefers-reduced-transparency: ${value})`).matches',value)
+    def has_opaque_paper_background(card):
+        return card.evaluate("""e => {
+            const paper = document.createElement('span');
+            paper.style.backgroundColor = 'var(--paper)';
+            e.appendChild(paper);
+            const expected = getComputedStyle(paper).backgroundColor;
+            paper.remove();
+            return expected.startsWith('rgb(') && getComputedStyle(e).backgroundColor === expected;
+        }""")
     for value, expected_blur in [('no-preference','blur(12px)'), ('reduce','none')]:
         set_transparency(value)
         assert stage.evaluate("e=>getComputedStyle(e,'::picker(select)').backdropFilter")==expected_blur
@@ -82,6 +91,8 @@ with sync_playwright() as p:
         assert menu.evaluate("e=>getComputedStyle(e).backdropFilter")==expected_blur
     page.keyboard.press('Escape')
     set_transparency('no-preference')
+    open_page(page, '行为设置')
+    behavior_tab(page, '控制响应')
     theme_trigger=page.get_by_role('button',name='主题',exact=True)
     editor=page.get_by_role('dialog',name='主题设置')
     preset=editor.get_by_label('主题预设',exact=True)
@@ -108,12 +119,31 @@ with sync_playwright() as p:
     preset.select_option('textures')
     samples = editor.get_by_role('radio')
     expect(samples).to_have_count(20)
+    foundation = page.locator('.app')
+    def background():
+        return foundation.evaluate('e => getComputedStyle(e).backgroundImage')
+    palettes = set()
     for index, sample in enumerate(samples.all(), 1):
         sample.locator('..').click()
         expect(sample).to_be_checked()
         key = f'texture-{index:02}'
         expect(root).to_have_attribute('data-background-preset', key)
-        assert key in page.locator('.app').evaluate('e => getComputedStyle(e).backgroundImage')
+        image = background()
+        assert 'linear-gradient(' in image and image not in palettes, key
+        palettes.add(image)
+    surface = editor.get_by_label('背景材质',exact=True)
+    surfaces = set()
+    for value in ('pure', 'frost', 'silk', 'brushed', 'weave', 'dots'):
+        surface.select_option(value)
+        expect(root).to_have_attribute('data-background-preset', 'texture-20')
+        expect(root).to_have_attribute('data-surface-material', value)
+        image = background()
+        assert image not in surfaces, value
+        surfaces.add(image)
+    set_transparency('reduce')
+    card = page.locator('.tuning-panel').first
+    assert has_opaque_paper_background(card)
+    set_transparency('no-preference')
     page.screenshot(path=str(OUT/'texture-gallery.png'))
     page.set_viewport_size({'width':824, 'height':600})
     expect(save).to_be_in_viewport()
@@ -124,10 +154,13 @@ with sync_playwright() as p:
     page.reload()
     expect(root).to_have_attribute('data-background-preset', 'texture-20')
     open_theme_editor()
+    expect(surface).to_have_value('dots')
+    surface.select_option('weave')
     samples.last.press('ArrowLeft')
     expect(root).to_have_attribute('data-background-preset', 'texture-19')
     page.keyboard.press('Escape')
     expect(root).to_have_attribute('data-background-preset', 'texture-20')
+    expect(root).to_have_attribute('data-surface-material', 'dots')
     assert 'frost-grain' in page.locator('.tuning-panel').first.evaluate('e => getComputedStyle(e).backgroundImage')
     expect(page.locator('.runtime-fps')).to_be_visible()
     open_theme_editor()
@@ -200,10 +233,10 @@ with sync_playwright() as p:
     assert 0 < smooth_blur < 12
     set_transparency('reduce')
     assert editor.evaluate('e=>getComputedStyle(e).backdropFilter')=='none'
-    assert card.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(32, 34, 38)'
+    assert has_opaque_paper_background(card)
     set_transparency('no-preference')
     smooth_image=card.evaluate('e=>getComputedStyle(e).backgroundImage')
-    assert frosted_image.startswith('url(') and smooth_image.startswith('radial-gradient')
+    assert 'frost-grain' in frosted_image and 'frost-grain' not in smooth_image and 'radial-gradient(' in smooth_image
     pattern=editor.get_by_label('背景样式',exact=True)
     foundation=page.locator('.app')
     old_pattern=foundation.evaluate('e=>getComputedStyle(e).backgroundImage')
