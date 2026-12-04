@@ -75,7 +75,7 @@ def main():
             page.get_by_role('button',name='查看运行日志',exact=True).click();shot('dialog-logs',size);page.keyboard.press('Escape')
             nav('行为设置');behavior_tab(page, '目标规则')
             page.get_by_role('button',name='查看详情',exact=True).click()
-            page.get_by_role('button',name='打开观察窗口',exact=True).click();shot('dialog-observation',size);page.keyboard.press('Escape')
+            page.get_by_role('button',name='查看实际大小',exact=True).click();shot('dialog-observation',size);page.keyboard.press('Escape')
             nav('行为设置')
             behavior_tab(page, '控制响应')
             page.locator('.tuning-panel').filter(has=page.get_by_role('heading',name='定位抓取',exact=True)).get_by_role('button',name='说明：横向输出上限',exact=True).click();shot('popover-help',size);page.keyboard.press('Escape')

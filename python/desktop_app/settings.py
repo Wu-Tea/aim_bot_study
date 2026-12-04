@@ -12,7 +12,7 @@ import tomllib
 import uuid
 
 
-UI_THEMES = ('frosted', 'mottled', 'gradient', 'custom')
+UI_THEMES = ('frosted', 'mottled', 'gradient', 'custom', *(f'texture-{n:02d}' for n in range(1, 21)))
 DEFAULT_UI_THEME = 'frosted'
 
 

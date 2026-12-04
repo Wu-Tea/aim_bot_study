@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { Popover } from "radix-ui";
-import { Palette, Shuffle, X } from "lucide-react";
+import { Check, Palette, Shuffle, X } from "lucide-react";
 import { Field, isFieldValid } from "./fields";
 import { IconButton, Select } from "./controls";
-import { DEFAULT_CUSTOM_THEME, DEFAULT_THEME, frostedMaterial, MATERIAL_THEMES, publishMaterialTheme } from "./materials";
+import { DEFAULT_CUSTOM_THEME, DEFAULT_THEME, frostedMaterial, MATERIAL_THEMES, publishMaterialTheme, TEXTURE_PRESETS } from "./materials";
 
 const color3 = { path: "color3", label: "底板颜色 3", kind: "color" };
 const fields = [
@@ -55,6 +55,7 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
   const [draft, setDraft] = useState(appearance.custom_theme ?? DEFAULT_CUSTOM_THEME);
   const [error, setError] = useState("");
   const options = draft ?? DEFAULT_CUSTOM_THEME;
+  const texture = TEXTURE_PRESETS.find(({ value }) => value === theme);
   const valid = theme !== "custom" || isValid(options);
 
   const preview = (nextTheme, nextOptions) => {
@@ -95,32 +96,49 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
           <fieldset className="modal-fields" disabled={saving}>
             <div className="row field-row">
               <div className="field-label"><label htmlFor="theme-preset">主题预设</label></div>
-              <Select id="theme-preset" className="theme-preset" value={theme}
-                onChange={(event) => preview(event.target.value, options)}>
+              <Select id="theme-preset" className="theme-preset" value={texture ? "textures" : theme}
+                onChange={({ target }) => preview(target.value === "textures" ? TEXTURE_PRESETS[0].value : target.value, options)}>
                 {MATERIAL_THEMES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                <option value="textures">纹理渐变 · 轻磨砂</option>
                 <option value="custom">自定义</option>
               </Select>
             </div>
-            <div className="row field-row">
-              <div className="field-label"><label htmlFor="theme-pattern">背景样式</label></div>
-              <div className="theme-pattern">
-                {options.pattern === "mottled" && <IconButton type="button" className="icon-button quiet" label="重新分布色块"
-                  onClick={() => edit("seed", Math.floor(Math.random() * 0x100000000))}><Shuffle size={16} /></IconButton>}
-                <Select id="theme-pattern" className="theme-preset" value={options.pattern}
-                  onChange={(event) => edit("pattern", event.target.value)}>
-                  <option value="linear">线性渐变</option>
-                  <option value="mottled">随机斑驳</option>
-                  <option value="multi">三色叠加</option>
-                </Select>
+            {texture ? <fieldset className="texture-gallery">
+              <legend>背景预设</legend>
+              <div className="texture-grid">
+                {TEXTURE_PRESETS.map(({ value, label }, index) => (
+                  <label className="texture-choice" key={value}>
+                    <input type="radio" name="texture-background" value={value} checked={value === theme}
+                      onChange={() => preview(value, options)} />
+                    <span className="texture-sample" style={{ backgroundPositionY: `${100 * index / (TEXTURE_PRESETS.length - 1)}%` }} aria-hidden="true">
+                      {value === theme && <Check size={14} />}
+                    </span>
+                    <span>{label}</span>
+                  </label>
+                ))}
               </div>
-            </div>
-            {fields.filter(field => field !== color3 || options.pattern === "multi").map((field) => (
-              <Field key={field.path} field={field} value={options[field.path]} onChange={(value) => edit(field.path, value)} />
-            ))}
+            </fieldset> : <>
+              <div className="row field-row">
+                <div className="field-label"><label htmlFor="theme-pattern">背景样式</label></div>
+                <div className="theme-pattern">
+                  {options.pattern === "mottled" && <IconButton type="button" className="icon-button quiet" label="重新分布色块"
+                    onClick={() => edit("seed", Math.floor(Math.random() * 0x100000000))}><Shuffle size={16} /></IconButton>}
+                  <Select id="theme-pattern" className="theme-preset" value={options.pattern}
+                    onChange={(event) => edit("pattern", event.target.value)}>
+                    <option value="linear">线性渐变</option>
+                    <option value="mottled">随机斑驳</option>
+                    <option value="multi">三色叠加</option>
+                  </Select>
+                </div>
+              </div>
+              {fields.filter(field => field !== color3 || options.pattern === "multi").map((field) => (
+                <Field key={field.path} field={field} value={options[field.path]} onChange={(value) => edit(field.path, value)} />
+              ))}
+            </>}
           </fieldset>
           {error && <p className="inline-error" role="alert">{error}</p>}
           <div className="actions">
-            <button type="button" className="quiet theme-reset" onClick={reset} disabled={saving || draft === null}><span>恢复默认</span></button>
+            <button type="button" className="quiet theme-reset" onClick={reset} disabled={saving || (theme === DEFAULT_THEME && draft === null)}><span>恢复默认</span></button>
             <button type="button" onClick={onCancel} disabled={saving}><span>取消</span></button>
             <button type="submit" className="primary" disabled={saving || !valid}><span>保存主题</span></button>
           </div>

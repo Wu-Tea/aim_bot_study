@@ -47,7 +47,7 @@
 .profile-search-slot { width: clamp(96px, 13vw, 176px); overflow: clip; overflow-clip-margin: 2px; }
 .profile-search-slot[inert] { width: 0; opacity: 0; }
 .profile-search input { display: block; width: 100%; }
-.behavior-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 16px; }
+.behavior-toolbar { display: flex; flex: none; align-items: center; min-width: 0; padding: 4px 8px 0 4px; margin-bottom: 12px; }
 .behavior-toolbar > button { font-size: var(--font-small); }
 .sectionnav { display: flex; flex-wrap: wrap; min-width: 0; gap: 24px; border-bottom: var(--border); }
 .sectionnav button { position: relative; background: transparent; border: 0; border-radius: 0; padding: 0 0 16px; min-height: 40px; font-weight: 400; white-space: nowrap; color: var(--muted); }
@@ -115,9 +115,21 @@
 .scenario-motion .icon-button { flex: 0 0 32px; }
 .scenario-state { text-align: center; color: var(--muted); margin: 4px 0 8px; font-size: var(--font-caption); }
 .scenario-state[data-admitted="true"][data-inside="true"] { color: var(--success); }
-.observation-window.scenario-window {
-  inset: 0; margin: auto; transform: none; height: fit-content;
-  width: min(1120px,calc(100vw - 32px));
+.dialog-content.actual-size-window {
+  width: min(max(326px, calc(var(--actual-width) + 50px)), calc(100vw - 32px));
+}
+.actual-size-window .observation-dimensions { margin-top: 14px; }
+.actual-size-window .actual-size-scale { text-align: center; color: var(--muted); font-size: var(--font-small); }
+.actual-size-surface.observation-surface {
+  max-width: 100%;
+  border: 0;
+  outline: 1px solid var(--line);
+}
+.actual-size-surface > svg[tabindex] {
+  cursor: default;
+}
+.actual-size-surface svg[tabindex] :is([data-target-position], [data-target], [data-target-hit]) {
+  cursor: grab;
 }
 .scenario-observation-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(260px,320px); gap: 12px; align-items: start; }
 .scenario-observation-layout > * { min-width: 0; }
@@ -149,7 +161,7 @@
 .scene-result header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .scene-result header h3, .scenario-setup h3:first-child { margin-top: 0; }
 .scene-result .scenario-state { margin: 0; }
-.scene-result dl { margin: 10px 0 0; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
+.scene-result dl { margin: 10px 0 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
 .scene-result dt, .scene-result small { color: var(--muted); font-size: var(--font-small); }
 .scene-result dd { margin: 3px 0 0; font-size: var(--font-emphasis); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .algorithm-stage { container-type: inline-size; }
@@ -159,7 +171,6 @@
 .algorithm-stage .scenario-motion select { flex: 0 1 120px; }
 .algorithm-stage .scenario-motion { margin-top: 12px; }
 .algorithm-stage .decision-panel, .scenario-setup .reference-settings { border-top: 1px solid var(--line-muted); padding-top: 10px; }
-.scenario-window .observation-surface { width: min(100%,calc((100dvh - 330px) * var(--capture-ratio))); min-width: min(100%,220px); }
 .scenario-sidebar .preview-options { padding-inline: 0; }
 .reference-settings { margin-top: 16px; font-size: var(--font-small); }
 .reference-settings summary { cursor: pointer; margin-bottom: 12px; }
@@ -168,7 +179,10 @@
 .reference-points circle:focus { stroke: var(--ink); stroke-width: 2; }
 .tuning-layout.preview-detail { grid-template-columns: minmax(0,1fr); }
 .tuning-layout.preview-detail > div:first-child { display: none; }
-.algorithm-workspace .observation-surface { width: min(100%,520px,calc(clamp(200px, 100dvh - 360px, 360px) * var(--capture-ratio))); }
+.algorithm-workspace {
+  --plot-max-width: 520px;
+  --plot-height: clamp(200px, 100dvh - 360px, 360px);
+}
 .decision-panel { margin-top: 12px; }
 .decision-panel > summary, .reference-settings summary { cursor: pointer; }
 .reference-data { margin-top: 8px; }
@@ -184,7 +198,6 @@
 @media (max-width: 720px) {
   .tuning-form.paired { grid-template-columns: minmax(0, 1fr); }
   .scenario-observation-layout { grid-template-columns: minmax(0,1fr); gap: 16px; }
-  .scenario-window .observation-surface { max-height: 280px; }
 }
 .pose-toggle { display: flex; align-items: center; gap: 8px; font-size: var(--font-small); cursor: pointer; }
 .pose-toggle input { accent-color: var(--accent); width: 16px; height: 16px; }
@@ -193,14 +206,15 @@
 .color-field input[type="color"] { appearance: none; padding: 4px; width: 32px; height: 32px; flex-shrink: 0; border: var(--border); border-radius: var(--radius); background: var(--paper); cursor: pointer; }
 .color-field input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 .color-field input[type="color"]::-webkit-color-swatch { border: var(--border); border-radius: 2px; }
-.observation-window { width: var(--observation-width); padding: 24px; }
-.observation-window > p { font-size: var(--font-small); margin: 8px 0 16px; }
 .observation-controls { border: 0; margin: 0; padding: 0; min-width: 0; }
 .observation-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; font-size: var(--font-small); }
 .observation-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .observation-toolbar strong { font-weight: 500; }
 .observation-toolbar select { font-size: var(--font-small); }
-.observation-surface { position: relative; width: min(100%, var(--capture-width), calc((100dvh - 300px) * var(--capture-ratio))); margin: auto; border: var(--border); background: var(--paper); }
+.observation-dimensions { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0 0 12px; font-size: var(--font-small); }
+.observation-dimensions dt { color: var(--muted); }
+.observation-dimensions dd { margin: 3px 0 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+.observation-surface { position: relative; width: min(100%, var(--plot-max-width), calc(var(--plot-height) * var(--plot-ratio))); margin: auto; border: var(--border); background: var(--paper); }
 .observation-center-label { position: absolute; left: 50%; top: 50%; transform: translate(-50%, 12px); color: var(--ink); background: var(--paper); font-size: var(--font-small); pointer-events: none; }
 .observation-outside { position: absolute; left: 8px; bottom: 8px; font-size: var(--font-small); color: var(--muted); background: var(--paper); pointer-events: none; }
 .observation-legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; color: var(--muted); font-size: var(--font-small); }
@@ -409,6 +423,23 @@
 .theme-editor > form { margin-top: 12px; }
 .theme-editor .field-row { min-height: 48px; padding-block: 6px; }
 .theme-preset { width: 176px; }
+.texture-gallery { min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+.texture-gallery legend { margin-bottom: 8px; padding: 0; font-weight: 500; }
+.texture-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; }
+.texture-choice {
+  display: grid; position: relative; overflow: hidden; min-width: 0; border: 1px solid var(--line);
+  border-radius: 7px; background: var(--paper); color: var(--ink); cursor: pointer;
+  font-size: var(--font-small); line-height: 18px;
+}
+.texture-choice input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.texture-choice > span:last-child { padding: 3px 6px; }
+.texture-choice:hover, .texture-choice:has(:checked) { border-color: var(--accent); }
+.texture-choice:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.texture-sample {
+  display: flex; justify-content: flex-end; align-items: flex-start; padding: 3px;
+  height: 32px; background: url("./assets/texture-gradients/swatches.webp?no-inline") 0 0 / 100% 2000% no-repeat;
+}
+.texture-sample svg { color: white; background: #171a20; border-radius: 50%; padding: 1px; }
 .theme-pattern { display: flex; align-items: center; gap: 6px; }
 .theme-editor .actions { margin-top: 16px; }
 .theme-editor .theme-reset { margin-right: auto; }

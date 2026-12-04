@@ -128,7 +128,7 @@ input[type="range"]::-webkit-slider-thumb { background: var(--sg-knob); border: 
   .dialog-content[data-state="open"] {
     animation: surface-enter var(--motion-enter);
   }
-  .dialog-content.scenario-window[data-state="open"] { animation: none; }
+  .dialog-content.actual-size-window[data-state="open"] { animation: none; }
   .dialog-content[data-anchored][data-state="open"] { animation: dialog-enter var(--motion-enter); }
   @keyframes dialog-enter {
     from { opacity: 0; transform: translate(-50%, -50%) scale(.95); }
