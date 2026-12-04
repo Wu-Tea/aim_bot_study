@@ -1228,6 +1228,16 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     control_input.activation = last_tick_preparation_.activation;
     control_input.target_authoritative = target_authoritative;
     control_input.fresh_observation = plan.direct_person_observation;
+    control_input.physical_ads_held = last_tick_preparation_.scope.physical_ads_active;
+    control_input.manual_onset_travel = config_.ai_aim.manual_intent_begin;
+    if (canonical_gamepad && plan.direct_person_observation &&
+        pending_snapshot_.directed_pickup_epoch != 0 &&
+        pending_snapshot_.directed_pickup_epoch == last_tick_preparation_.directed_pickup_epoch &&
+        pending_snapshot_.selector_target_generation == plan.selector_target_generation &&
+        pending_snapshot_.frame_id == plan.source_frame_id) {
+        const auto& captured = pending_snapshot_.user_intent;
+        control_input.directed_pickup_direction = {captured.direction.x, -captured.direction.y};
+    }
     control_input.cue_continuation = plan.cue_continuation;
     control_input.observation_gap = plan.observation_gap;
     control_input.target_id = plan.target_id;
@@ -1255,8 +1265,11 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     if (canonical_gamepad)
         control_input.transfer_manual_authority = transfer_manual_authority(pending_snapshot_, plan, intent);
     control_input.ai_stick = {shaped.x, shaped.y};
-    if (canonical_gamepad && target_authoritative) {
-        control_input.ads_manual_work = ads_controller_.cooperative_manual_work(
+    if (canonical_gamepad && target_authoritative &&
+        (plan.mode == pipeline_contract::ControlMode::AdsAcquire ||
+         assist_control_state_machine_.has_directed_pickup_gesture() ||
+         control_input.directed_pickup_direction.x != 0.f || control_input.directed_pickup_direction.y != 0.f)) {
+        control_input.position_manual_work = ads_controller_.cooperative_manual_work(
             plan, manual_stick, shaped);
     }
     control_input.solver_hold_x = bodylock_diagnostics.position_hold_x;

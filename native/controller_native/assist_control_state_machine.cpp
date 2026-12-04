@@ -2,6 +2,28 @@
 
 namespace controller_native {
 
+void AssistControlStateMachine::update_pickup_gesture(const AssistControlStateMachineInput& input) noexcept {
+    if (!input.physical_ads_held || input.observation_gap || input.cue_continuation) {
+        pickup_stick_ = {};
+        return;
+    }
+    // Measure a new push from the lightest position of the original held
+    // gesture. Gradual release cannot renew it; each axis can be spent once.
+    const auto update_axis = [&](float& held, float raw, float filtered, bool correction, float transfer) {
+        const float added_travel = std::fabs(raw) - std::fabs(held);
+        if (held * filtered <= 0.f || correction || transfer > 0.f ||
+            added_travel > input.manual_onset_travel) {
+            held = 0.f;
+        } else if (std::fabs(raw) < std::fabs(held)) {
+            held = raw;
+        }
+    };
+    update_axis(pickup_stick_.x, input.manual_stick.x, input.filtered_manual_stick.x,
+        input.manual_correction_x, input.transfer_manual_authority.x);
+    update_axis(pickup_stick_.y, input.manual_stick.y, input.filtered_manual_stick.y,
+        input.manual_correction_y, input.transfer_manual_authority.y);
+}
+
 pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
     const AssistControlStateMachineInput& input,
     pipeline_contract::Vec2f manual,
@@ -123,7 +145,7 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
         if (input.mode == pipeline_contract::ControlMode::AdsAcquire) {
             if (config_.use_gamepad_intent_for_arbitration && !intentional_correction &&
                 std::isfinite(desired_axis)) {
-                const float work = vertical ? input.ads_manual_work.y : input.ads_manual_work.x;
+                const float work = vertical ? input.position_manual_work.y : input.position_manual_work.x;
                 return std::clamp(desired_axis + work*manual_weight, -1.f, 1.f);
             }
             const bool manual_safe_phase =
@@ -163,6 +185,14 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
         }
         if (!std::isfinite(desired_axis)) {
             return native_axis;
+        }
+        // The held pointing gesture already requested this target. Its
+        // BodyLock solution includes both braking and sustaining target motion.
+        if (input.mode == pipeline_contract::ControlMode::BodyLockFollow &&
+            (vertical ? pickup_stick_.y : pickup_stick_.x) != 0.f &&
+            !(vertical && input.firing && intent_axis < 0.f)) {
+            const float work = vertical ? input.position_manual_work.y : input.position_manual_work.x;
+            return std::clamp(desired_axis + work * manual_weight, -1.f, 1.f);
         }
         if (std::fabs(desired_axis) <= material) {
             // Only the solver can request a position hold. Shaping may cross
