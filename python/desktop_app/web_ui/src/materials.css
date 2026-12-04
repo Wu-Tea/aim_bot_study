@@ -66,6 +66,12 @@
 [data-material="foundation"] {
   background: var(--material-foundation-image) var(--bg);
 }
+:root[data-background-preset] [data-material="foundation"] {
+  background-image: linear-gradient(#0a0e12cc, #0a0e12cc), var(--texture-background);
+  background-size: auto, 100% auto;
+  background-repeat: no-repeat, repeat-y;
+}
+:root[data-background-preset] .runtime-strip { background-color: #14181c; }
 [data-material="card"] {
   background: var(--material-card-image) var(--material-card-fill);
   border: 0;
@@ -101,6 +107,6 @@
   :root { --material-card-fill: var(--paper); --floating: var(--overlay); --material-frost: none; }
 }
 @media (forced-colors: active) {
-  [data-material] { background-image: none; }
+  [data-material], :root[data-background-preset] [data-material="foundation"] { background-image: none; }
   [data-material="card"], [data-material="overlay"] { border: 1px solid CanvasText; }
 }

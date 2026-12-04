@@ -6,6 +6,20 @@ export const MATERIAL_THEMES = [
   { value: "mottled", label: "斑驳玻璃" },
   { value: "gradient", label: "冷灰蓝渐变" },
 ];
+// Texture studies by Damir Sokolovsky, in publication order:
+// https://x.com/heydamir/status/2127852614994075657
+const textureFiles = import.meta.glob("./assets/texture-gradients/texture-*.webp", {
+  eager: true, query: "?url&no-inline", import: "default",
+});
+export const TEXTURE_PRESETS = [
+  "靛蓝时刻", "雪松烟", "月色薄雾", "京都暮色", "港湾晨光",
+  "苔光", "柚子林", "极光原野", "鼠尾草地平线", "海藻森林",
+  "低潮", "富士清晨", "雪国", "灯笼暮色", "鸟取沙丘",
+  "秋日山脊", "柿色薄雾", "余烬梅红", "鸟居", "绯红地平线",
+].map((label, index) => {
+  const value = "texture-" + String(index + 1).padStart(2, "0");
+  return { value, label, image: textureFiles[`./assets/texture-gradients/${value}.webp`] };
+});
 export const DEFAULT_CUSTOM_THEME = Object.freeze({
   color1: "#6F98C2", color2: "#4E796F", color3: "#8C729D",
   frosted: true, transparency: 7, highlight: 55, pattern: "mottled", seed: 1261,
@@ -50,7 +64,15 @@ export function bindMaterialRenderer(root) {
 }
 
 function renderMaterialTheme(root, { theme, options }) {
-  root.dataset.materialFinish = theme;
+  const texture = TEXTURE_PRESETS.find(({ value }) => value === theme);
+  root.dataset.materialFinish = texture ? DEFAULT_THEME : theme;
+  if (texture) {
+    root.dataset.backgroundPreset = texture.value;
+    root.style.setProperty("--texture-background", `url("${texture.image}")`);
+  } else {
+    delete root.dataset.backgroundPreset;
+    root.style.removeProperty("--texture-background");
+  }
   if (theme !== "custom") return;
   root.style.setProperty("--custom-theme-image", customFoundation(options));
   root.style.setProperty("--custom-theme-transparency", options.transparency + "%");
