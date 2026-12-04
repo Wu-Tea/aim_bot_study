@@ -7,9 +7,10 @@
 .sequence-editor {
   min-inline-size: 0;
   padding: 10px var(--sequence-inset);
-  background: color-mix(in srgb, var(--field) 64%, transparent);
+  background: var(--sg-panel);
   border: 1px solid var(--material-edge);
   border-radius: var(--radius);
+  box-shadow: var(--tray-shadow);
 }
 .sequence-editor ~ .field-row { padding-inline: calc(var(--sequence-inset) + 1px); }
 .sequence-heading {
