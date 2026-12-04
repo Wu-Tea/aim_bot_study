@@ -67,10 +67,11 @@ def main():
         behavior_tab(page, '目标规则')
         page.get_by_role('button',name='查看详情',exact=True).click()
         for posture in ('standing','crouching','wide'):
-            page.get_by_role('button',name='打开观察窗口',exact=True).click()
-            dialog=page.get_by_role('dialog',name='范围观察')
-            dialog.get_by_role('slider',name='目标高度',exact=False).fill('22')
-            dialog.locator(f'.scene-poses input[value="{posture}"]').check()
+            page.get_by_role('slider',name='目标高度',exact=False).fill('22')
+            page.locator(f'.scene-poses input[value="{posture}"]').check()
+            expect(page.locator('.algorithm-workspace .target-silhouette')).to_have_attribute('data-pose',posture)
+            page.get_by_role('button',name='查看实际大小',exact=True).click()
+            dialog=page.get_by_role('dialog',name='识别与采集大小')
             expect(dialog.locator('.target-silhouette')).to_have_attribute('data-pose',posture)
             identifiers=page.locator('svg [id]').evaluate_all('(es)=>es.map(e=>e.id)')
             assert len(identifiers)==len(set(identifiers)),identifiers

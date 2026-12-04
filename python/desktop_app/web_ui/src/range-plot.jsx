@@ -2,10 +2,11 @@ import React, { useId, useRef } from "react";
 import { TargetSilhouette } from "./target-silhouette";
 
 // Coordinates stay in capture pixels, independently of the rendered size or DPI.
-export function RangePlot({ geometry: g, offset, setOffset, mode, width, height, disabled, observation = false, center=[0,0], detail=false, points, setPoints }) {
+export function RangePlot({ geometry: g, offset, setOffset, mode, width, height, disabled, observation = false, center=[0,0], detail=false, points, setPoints, actualWidth }) {
   const pattern = useId();
   const drag = useRef(null);
   const interactive = !disabled && !!g;
+  const actualSize = actualWidth !== undefined;
   const localPoint = (event) => {
     const svg = event.currentTarget;
     const point = svg.createSVGPoint();
@@ -24,18 +25,21 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
   };
   const inView = Math.abs(offset[0]-center[0]) <= width / 2 && Math.abs(offset[1]-center[1]) <= height / 2;
   const crosshairInView = Math.abs(center[0]) <= width / 2 && Math.abs(center[1]) <= height / 2;
+  const outsideCapture = g && (Math.abs(offset[0]) > g.width / 2 || Math.abs(offset[1]) > g.height / 2);
   return (
     <div
-      className={observation ? "observation-surface" : "preview-surface"}
-      style={observation ? { "--capture-width": `${width}px`, "--capture-ratio": width / height, aspectRatio: `${width} / ${height}` } : undefined}
+      className={actualSize ? "observation-surface actual-size-surface" : observation ? "observation-surface" : "preview-surface"}
+      style={observation ? { "--plot-ratio": width / height, aspectRatio: width / height, width: actualWidth } : undefined}
     >
       <svg
         viewBox={`${center[0]-width / 2} ${center[1]-height / 2} ${width} ${height}`}
+        preserveAspectRatio="xMidYMid meet"
         role={interactive ? "group" : "img"}
         aria-label={interactive ? "抓取范围，可拖动人物或用方向键微调" : "准星、目标与抓取范围示意"}
         tabIndex={interactive ? 0 : undefined}
         onPointerDown={(event) => {
           if (!interactive || event.button !== 0 || drag.current) return;
+          if (actualSize && !event.target.closest("[data-target-position], [data-target], [data-target-hit]")) return;
           drag.current = { pointerId: event.pointerId, start: localPoint(event), offset: [...offset], matrix:event.currentTarget.getScreenCTM().inverse() };
           event.currentTarget.dataset.dragging = "true";
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -65,9 +69,9 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
         </defs>
         <rect x={center[0]-width / 2} y={center[1]-height / 2} width={width} height={height} fill={`url(#${pattern})`} />
         {g && <>
-          {observation&&<rect x={-g.width / 2} y={-g.height / 2} width={g.width} height={g.height}
-            fill="none" stroke="var(--line)" strokeDasharray="5 7" vectorEffect="non-scaling-stroke" />}
-          {[["radius", "acquire"], ["follow_radius", "follow"]].map(([key, stage]) => (observation || stage === mode) && (
+          {observation&&!actualSize&&<rect className="observation-capture-frame" x={-g.width / 2} y={-g.height / 2} width={g.width} height={g.height}
+            fill="none" stroke="var(--muted)" strokeOpacity="0.65" strokeDasharray="5 7" vectorEffect="non-scaling-stroke" />}
+          {[["radius", "acquire"], ["follow_radius", "follow"]].map(([key, stage]) => ((observation && !actualSize) || stage === mode) && (
             <circle key={key} data-range={stage} r={g[key]} fill="none"
               stroke={stage === mode ? "var(--accent)" : "var(--muted)"}
               strokeWidth={stage === mode ? 1.5 : 0.5} vectorEffect="non-scaling-stroke"
@@ -78,6 +82,7 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
               stopMotion={()=>setOffset(offset)} />
           </g>
           <path d={`M0 0L${offset.join(" ")}`} stroke="var(--muted)" strokeDasharray="4 6" vectorEffect="non-scaling-stroke" />
+          {actualSize && <circle data-target-hit="true" cx={offset[0]} cy={offset[1]} r="12" fill="transparent" />}
           <circle data-target="true" cx={offset[0]} cy={offset[1]} r={Math.min(6,width/65)} fill="var(--accent)" />
           <path data-crosshair="true" d="M-12 0H12M0-12V12" stroke="var(--ink)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
         </>}
@@ -87,8 +92,8 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
         top: `clamp(0px, calc(${50 + (offset[1]-center[1]) / height * 100}% - 20px), calc(100% - 18px))`,
       }}>瞄点</span>}
       {observation && !detail && <span className="observation-center-label">准星</span>}
-      {detail && !crosshairInView && <span className="observation-outside">局部放大 · 准星在画面外</span>}
-      {observation && !inView && <span className="observation-outside">瞄点在采集范围外</span>}
+      {observation && outsideCapture ? <span className="observation-outside">瞄点在采集范围外</span>
+        : detail && !crosshairInView && <span className="observation-outside">局部放大 · 准星在画面外</span>}
     </div>
   );
 }

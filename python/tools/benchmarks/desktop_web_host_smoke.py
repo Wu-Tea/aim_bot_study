@@ -132,16 +132,16 @@ def main():
                 window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="目标规则").click()')
                 wait_for('.preview-details-link')
                 window.evaluate_js('document.querySelector(".preview-details-link").click()')
-                wait_for('[aria-label="打开观察窗口"]:enabled')
-                window.evaluate_js('document.querySelector("[aria-label=\\"打开观察窗口\\"]").click()')
+                wait_for('.actual-size-trigger:enabled')
+                window.evaluate_js('document.querySelector(".actual-size-trigger").click()')
                 time.sleep(.2)
                 observation=window.evaluate_js('''(() => {
-                    const svg=document.querySelector('.observation-surface svg');
+                    const svg=document.querySelector('.actual-size-surface svg');
                     const matrix=svg.getScreenCTM();
                     return {viewBox:svg.getAttribute('viewBox'),equalScale:Math.abs(matrix.a-matrix.d)<1e-6};
                 })()''')
                 assert observation=={'viewBox':'-320 -256 640 512','equalScale':True}, observation
-                window.evaluate_js('document.querySelector("[aria-label=\\"关闭观察窗口\\"]").click()')
+                window.evaluate_js('document.querySelector("[aria-label=\\"关闭实际大小窗口\\"]").click()')
                 window.evaluate_js('Array.from(document.querySelectorAll("nav button")).find(e=>e.textContent==="行为设置").click()')
                 wait_for('.behavior-toolbar')
                 window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="动作联动").click()')

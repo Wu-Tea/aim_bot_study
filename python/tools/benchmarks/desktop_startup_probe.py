@@ -72,11 +72,11 @@ def child(root, output):
                 wait('document.querySelector("h1")?.textContent==='+json.dumps(name))
                 first_views[name]=(time.perf_counter()-before)*1000
             window.evaluate_js('document.querySelector(".preview-details-link").click()')
-            wait('!!document.querySelector("[aria-label=打开观察窗口]:enabled")')
+            wait('!!document.querySelector(".actual-size-trigger:enabled")')
             before=time.perf_counter()
-            window.evaluate_js('document.querySelector("[aria-label=打开观察窗口]").click()')
-            wait('!!document.querySelector(".observation-window")')
-            first_views['观察窗口']=(time.perf_counter()-before)*1000
+            window.evaluate_js('document.querySelector(".actual-size-trigger").click()')
+            wait('!!document.querySelector(".actual-size-window")')
+            first_views['识别与采集大小']=(time.perf_counter()-before)*1000
             marks['first_views_ms']=first_views
             marks['calls']=calls
             Path(output).write_text(json.dumps(marks,ensure_ascii=False,indent=2),encoding='utf-8')
