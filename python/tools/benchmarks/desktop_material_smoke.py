@@ -98,12 +98,26 @@ def main():
         expect(svg).not_to_have_attribute('data-dragging','true')
         checks.append('Shift+arrow moves 10 capture pixels; Chromium touch drag and cancellation release correctly')
         contrast=page.evaluate("""()=>{
-          const root=getComputedStyle(document.documentElement);
-          const luminance=hex=>{const rgb=hex.trim().slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722};
-          return ['--ink','--muted'].flatMap(fg=>['--bg','--paper','--floating','--selected'].map(bg=>{
-            const a=luminance(root.getPropertyValue(fg)),b=luminance(root.getPropertyValue(bg));
+          const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+          const probe=document.createElement('span');
+          document.body.append(probe);
+          const luminance=token=>{
+            probe.style.color='var(--bg)';
+            ctx.fillStyle=getComputedStyle(probe).color;
+            ctx.fillRect(0,0,1,1);
+            probe.style.color=`var(${token})`;
+            ctx.fillStyle=getComputedStyle(probe).color;
+            ctx.fillRect(0,0,1,1);
+            const [r,g,b]=Array.from(ctx.getImageData(0,0,1,1).data).slice(0,3)
+              .map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+            return r*.2126+g*.7152+b*.0722;
+          };
+          const results=['--ink','--muted'].flatMap(fg=>['--bg','--paper','--floating','--selected'].map(bg=>{
+            const a=luminance(fg),b=luminance(bg);
             return {fg,bg,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
           }));
+          probe.remove();
+          return results;
         }""")
         assert all(row['ratio']>=4.5 for row in contrast),contrast
         assert page.locator('.runtime-fps strong').evaluate_all('(items)=>items.every(e=>getComputedStyle(e).filter==="none")')

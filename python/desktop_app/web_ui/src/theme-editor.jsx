@@ -8,22 +8,22 @@ import {
   DEFAULT_THEME,
   frostedMaterial,
   GLASS_STYLES,
-  MATERIAL_THEMES,
+  PALETTE_GROUPS,
   publishMaterialTheme,
   SURFACE_MATERIALS,
-  TEXTURE_PRESETS,
 } from "./materials";
 
 const color3 = { path: "color3", label: "底板颜色 3", kind: "color" };
-const fields = [
-  { path: "color1", label: "底板颜色 1", kind: "color" },
-  { path: "color2", label: "底板颜色 2", kind: "color" },
+const customColorFields = [
+  { path: "color1", label: "主色调", kind: "color" },
+  { path: "color2", label: "辅色调", kind: "color" },
   color3,
   { path: "frosted", label: "磨砂", kind: "bool" },
   { path: "transparency", label: "材质透明度", kind: "float", unit: "%", scale: 1, limits: [0, 40] },
   { path: "highlight", label: "卡片高光", kind: "float", unit: "%", scale: 1, limits: [0, 100] },
 ];
-const isValid = (options) => fields.every((field) => isFieldValid(field, options[field.path]));
+const isValid = (options) =>
+  customColorFields.every((field) => isFieldValid(field, options[field.path]));
 
 export function ThemeEditor({ appearance, saving, onSave }) {
   const [open, setOpen] = useState(false);
@@ -75,11 +75,12 @@ export function ThemeEditor({ appearance, saving, onSave }) {
 
 function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
   const [theme, setTheme] = useState(appearance.theme);
+  const [mode, setMode] = useState(appearance.theme === "custom" ? "custom" : "presets");
   const [draft, setDraft] = useState(appearance.custom_theme ?? DEFAULT_CUSTOM_THEME);
   const [optionsChanged, setOptionsChanged] = useState(false);
   const [error, setError] = useState("");
+
   const options = draft ? { ...DEFAULT_CUSTOM_THEME, ...draft } : DEFAULT_CUSTOM_THEME;
-  const texture = TEXTURE_PRESETS.find(({ value }) => value === theme);
   const valid = theme !== "custom" || isValid(options);
 
   const preview = (nextTheme, nextOptions) => {
@@ -89,6 +90,7 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
       publishMaterialTheme(nextTheme, nextOptions);
     }
   };
+
   const editCustom = (key, value) => {
     const next = { ...options, [key]: value };
     if (next.pattern !== "multi" && !isFieldValid(color3, next.color3)) {
@@ -97,15 +99,18 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
     setDraft(next);
     preview("custom", next);
   };
+
   const editChrome = (key, value) => {
     const next = { ...options, [key]: value };
     setDraft(next);
     setOptionsChanged(true);
     preview(theme, next);
   };
+
   const reset = () => {
     setDraft(null);
     setOptionsChanged(false);
+    setMode("presets");
     preview(DEFAULT_THEME, DEFAULT_CUSTOM_THEME);
   };
 
@@ -153,10 +158,11 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
       >
         <X size={18} />
       </IconButton>
+
       <form onSubmit={save}>
         <div className="theme-scroll">
         <fieldset className="modal-fields" disabled={saving}>
-          {/* Glass / Structure Finish Dimension */}
+          {/* Unified 3-Layer Controls: Glass Finish, Translucency, Surface Grain */}
           <div className="theme-glass-section">
             <div className="row field-row">
               <div className="field-label">
@@ -198,74 +204,81 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
                 <span className="translucency-readout">{Math.round(options.translucency)}%</span>
               </div>
             </div>
-          </div>
 
-          <div className="row field-row">
-            <div className="field-label">
-              <label htmlFor="theme-preset">主题预设</label>
-            </div>
-            <Select
-              id="theme-preset"
-              className="theme-preset"
-              value={texture ? "textures" : theme}
-              onChange={({ target }) =>
-                preview(
-                  target.value === "textures" ? TEXTURE_PRESETS[0].value : target.value,
-                  options,
-                )
-              }
-            >
-              {MATERIAL_THEMES.map(({ value, label }) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-              <option value="textures">配色库（20 色）</option>
-              <option value="custom">自定义</option>
-            </Select>
-          </div>
-
-          <div className="row field-row">
-            <div className="field-label">
-              <label htmlFor="theme-surface">背景材质</label>
-            </div>
-            <Select
-              id="theme-surface"
-              className="theme-preset"
-              value={options.surface}
-              onChange={({ target }) => editChrome("surface", target.value)}
-            >
-              {SURFACE_MATERIALS.map(({ value, label }) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          {texture ? (
-            <fieldset className="texture-gallery">
-              <legend>配色方案</legend>
-              <div className="texture-grid">
-                {TEXTURE_PRESETS.map(({ value, label }) => (
-                  <label className="texture-choice" key={value}>
-                    <input
-                      type="radio"
-                      name="texture-background"
-                      value={value}
-                      checked={value === theme}
-                      onChange={() => preview(value, options)}
-                    />
-                    <span className="texture-sample" aria-hidden="true">
-                      {value === theme && <Check size={14} />}
-                    </span>
-                    <span>{label}</span>
-                  </label>
-                ))}
+            <div className="row field-row">
+              <div className="field-label">
+                <label htmlFor="theme-surface">表面纹理</label>
               </div>
-            </fieldset>
+              <Select
+                id="theme-surface"
+                className="theme-preset"
+                value={options.surface}
+                onChange={({ target }) => editChrome("surface", target.value)}
+              >
+                {SURFACE_MATERIALS.map(({ value, label }) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+
+          {/* Unified Palette Source Switch: Curated Gallery vs Custom Mixer */}
+          <div className="theme-mode-tabs" role="tablist" aria-label="配色来源">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "presets"}
+              className={mode === "presets" ? "active" : ""}
+              onClick={() => {
+                setMode("presets");
+                if (theme === "custom") preview(DEFAULT_THEME, options);
+              }}
+            >
+              预设色板（23）
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "custom"}
+              className={mode === "custom" ? "active" : ""}
+              onClick={() => {
+                setMode("custom");
+                preview("custom", options);
+              }}
+            >
+              自定义调色
+            </button>
+          </div>
+
+          {mode === "presets" ? (
+            <div className="palette-catalog">
+              {PALETTE_GROUPS.map((group) => (
+                <fieldset className="texture-gallery" key={group.id}>
+                  <legend>{group.label}</legend>
+                  <div className="texture-grid">
+                    {group.items.map(({ value, label }) => (
+                      <label className="texture-choice" key={value}>
+                        <input
+                          type="radio"
+                          name="texture-background"
+                          value={value}
+                          checked={value === theme}
+                          onChange={() => preview(value, options)}
+                        />
+                        <span className="texture-sample" aria-hidden="true">
+                          {value === theme && <Check size={13} />}
+                        </span>
+                        <span>{label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
           ) : (
-            <>
+            <div className="custom-mixer">
               <div className="row field-row">
                 <div className="field-label">
                   <label htmlFor="theme-pattern">背景样式</label>
@@ -278,7 +291,7 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
                       label="重新分布色块"
                       onClick={() => editCustom("seed", Math.floor(Math.random() * 0x100000000))}
                     >
-                      <Shuffle size={16} />
+                      <Shuffle size={15} />
                     </IconButton>
                   )}
                   <Select
@@ -293,7 +306,7 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
                   </Select>
                 </div>
               </div>
-              {fields
+              {customColorFields
                 .filter((field) => field !== color3 || options.pattern === "multi")
                 .map((field) => (
                   <Field
@@ -303,15 +316,17 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
                     onChange={(value) => editCustom(field.path, value)}
                   />
                 ))}
-            </>
+            </div>
           )}
         </fieldset>
         </div>
+
         {error && (
           <p className="inline-error" role="alert">
             {error}
           </p>
         )}
+
         <div className="actions">
           <button
             type="button"

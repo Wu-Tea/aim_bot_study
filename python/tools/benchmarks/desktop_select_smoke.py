@@ -21,7 +21,7 @@ with sync_playwright() as p:
     expect(root).to_have_attribute('data-material-finish','frosted')
     page.get_by_role('button',name='动作联动',exact=True).click()
     select=page.locator('[id="f-gamepad.auto_fire.fire_output"]')
-    assert select.evaluate("e=>getComputedStyle(e).appearance")=='base-select'
+    expect(select).to_have_css('appearance','base-select')
     select.click()
     assert select.evaluate("e=>e.matches(':open')")
     select.locator('option[value="RB"]').click();expect(select).to_have_value('RB')
@@ -64,7 +64,10 @@ with sync_playwright() as p:
             e.appendChild(paper);
             const expected = getComputedStyle(paper).backgroundColor;
             paper.remove();
-            return expected.startsWith('rgb(') && getComputedStyle(e).backgroundColor === expected;
+            const ctx = document.createElement('canvas').getContext('2d');
+            ctx.fillStyle = getComputedStyle(e).backgroundColor;
+            ctx.fillRect(0, 0, 1, 1);
+            return ctx.getImageData(0, 0, 1, 1).data[3] === 255 && getComputedStyle(e).backgroundColor === expected;
         }""")
     for value, expected_blur in [('no-preference','blur(12px)'), ('reduce','none')]:
         set_transparency(value)
@@ -95,7 +98,10 @@ with sync_playwright() as p:
     behavior_tab(page, '控制响应')
     theme_trigger=page.get_by_role('button',name='主题',exact=True)
     editor=page.get_by_role('dialog',name='主题设置')
-    preset=editor.get_by_label('主题预设',exact=True)
+    samples=editor.locator('.texture-choice input')
+    custom_tab=editor.get_by_role('tab',name='自定义调色')
+    def preset(key):
+        return samples.and_(editor.locator(f'[value="{key}"]'))
     save=editor.get_by_role('button',name='保存主题',exact=True)
     def open_theme_editor():
         theme_trigger.click()
@@ -113,25 +119,27 @@ with sync_playwright() as p:
             return t.top>innerHeight/2 && Math.abs(r.left-t.right-10)<2 && r.bottom<=innerHeight && r.bottom>=t.top-12
                 && r.right<=innerWidth && r.top>=0;}""")
     page.set_viewport_size({'width':1348,'height':928})
-    expect(preset).to_have_value('frosted')
+    expect(preset('frosted')).to_be_checked()
     page.screenshot(path=str(OUT/'themes-open.png'))
     assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/assets/texture-'))")
-    preset.select_option('textures')
-    samples = editor.locator('.texture-choice input')
-    expect(samples).to_have_count(20)
+    expect(samples).to_have_count(23)
     foundation = page.locator('.app')
     def background():
         return foundation.evaluate('e => getComputedStyle(e).backgroundImage')
     palettes = set()
-    for index, sample in enumerate(samples.all(), 1):
+    for sample in samples.all():
         sample.locator('..').click()
         expect(sample).to_be_checked()
-        key = f'texture-{index:02}'
-        expect(root).to_have_attribute('data-background-preset', key)
+        key = sample.input_value()
+        attribute = 'data-background-preset' if key.startswith('texture-') else 'data-material-finish'
+        expect(root).to_have_attribute(attribute, key)
         image = background()
-        assert 'linear-gradient(' in image and image not in palettes, key
-        palettes.add(image)
-    surface = editor.get_by_label('背景材质',exact=True)
+        assert 'gradient(' in image, key
+        if key.startswith('texture-'):
+            assert image not in palettes, key
+            palettes.add(image)
+    assert len(palettes) == 20
+    surface = editor.get_by_label('表面纹理',exact=True)
     surfaces = set()
     for value in ('pure', 'frost', 'silk', 'brushed', 'weave', 'dots'):
         surface.select_option(value)
@@ -167,14 +175,14 @@ with sync_playwright() as p:
     editor.get_by_role('button',name='恢复默认',exact=True).click()
     save_theme()
     open_theme_editor()
-    preset.select_option('mottled')
+    preset('mottled').locator('..').click()
     expect(root).to_have_attribute('data-material-finish','mottled')
     theme_trigger.click()
     expect(editor).to_have_count(0)
     expect(theme_trigger).to_have_attribute('aria-expanded','false')
     expect(root).to_have_attribute('data-material-finish','frosted')
     open_theme_editor()
-    preset.select_option('mottled')
+    preset('mottled').locator('..').click()
     saved_commands = []
     def record_save(request):
         if request.method == 'POST' and request.url.endswith('/rpc'):
@@ -182,7 +190,7 @@ with sync_playwright() as p:
             if command in ('save', 'set_theme'):
                 saved_commands.append(command)
     page.on('request', record_save)
-    preset.press('Control+s')
+    preset('mottled').press('Control+s')
     expect(editor).to_have_count(0)
     page.remove_listener('request', record_save)
     assert saved_commands == ['set_theme'], saved_commands
@@ -196,21 +204,22 @@ with sync_playwright() as p:
             route.continue_()
     page.route('**/rpc',reject_theme)
     open_theme_editor()
-    expect(preset).to_have_value('mottled')
-    preset.select_option('gradient')
+    expect(preset('mottled')).to_be_checked()
+    preset('gradient').locator('..').click()
     save.click()
     expect(editor.get_by_role('alert')).to_contain_text('主题保存失败：只读测试')
     theme_trigger.click()
     expect(root).to_have_attribute('data-material-finish','mottled')
     page.unroute('**/rpc',reject_theme)
     open_theme_editor()
-    preset.select_option('frosted')
+    preset('frosted').locator('..').click()
     save_theme()
     expect(root).to_have_attribute('data-material-finish','frosted')
     open_theme_editor()
-    editor.get_by_label('底板颜色 1',exact=True).fill('#947AB8')
+    custom_tab.click()
+    editor.get_by_label('主色调',exact=True).fill('#947AB8')
     expect(root).to_have_attribute('data-material-finish','custom')
-    editor.get_by_label('底板颜色 2',exact=True).fill('#12')
+    editor.get_by_label('辅色调',exact=True).fill('#12')
     expect(save).to_be_disabled()
     page.keyboard.press('Escape')
     expect(editor).to_have_count(0)
@@ -218,8 +227,9 @@ with sync_playwright() as p:
     expect(theme_trigger).to_be_focused()
 
     open_theme_editor()
-    editor.get_by_label('底板颜色 1',exact=True).fill('#947AB8')
-    editor.get_by_label('底板颜色 2',exact=True).fill('#578A75')
+    custom_tab.click()
+    editor.get_by_label('主色调',exact=True).fill('#947AB8')
+    editor.get_by_label('辅色调',exact=True).fill('#578A75')
     card=page.locator('.tuning-panel').first
     previous_surface=editor.evaluate('e=>getComputedStyle(e).backgroundColor')
     previous_card=card.evaluate('e=>getComputedStyle(e).backgroundColor')
@@ -259,8 +269,8 @@ with sync_playwright() as p:
     expect(page.locator('.save-state')).to_have_text('已保存')
     expect(root).to_have_attribute('data-material-finish','custom')
     open_theme_editor()
-    expect(preset).to_have_value('custom')
-    expect(editor.get_by_label('底板颜色 1',exact=True)).to_have_value('#947AB8')
+    expect(custom_tab).to_have_attribute('aria-selected','true')
+    expect(editor.get_by_label('主色调',exact=True)).to_have_value('#947AB8')
     expect(editor.get_by_label('材质透明度',exact=True)).to_have_value('34.5')
     expect(editor.get_by_label('卡片高光',exact=True)).to_have_value('68')
     expect(editor.get_by_label('磨砂',exact=True)).not_to_be_checked()
@@ -274,8 +284,9 @@ with sync_playwright() as p:
     editor.get_by_role('button',name='恢复默认',exact=True).click()
     save_theme()
     open_theme_editor()
-    expect(preset).to_have_value('frosted')
-    expect(editor.get_by_label('底板颜色 1',exact=True)).to_have_value('#6F98C2')
+    expect(preset('frosted')).to_be_checked()
+    custom_tab.click()
+    expect(editor.get_by_label('主色调',exact=True)).to_have_value('#6F98C2')
     page.keyboard.press('Escape')
     page.emulate_media(forced_colors='active')
     page.get_by_role('button',name='动作联动',exact=True).click()

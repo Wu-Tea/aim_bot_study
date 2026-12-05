@@ -1,59 +1,64 @@
 /* Precision Instrument Design Tokens
- * Harmonizes with materials.css palettes and surface finishes.
+ * All secondary surfaces, inputs, borders, and muted inks derive dynamically
+ * from the active theme's --bg, --paper, --selected, and --accent so every
+ * preset (classic, 20 scenic palettes, and custom) feels like one unified design.
  */
 :root {
   color-scheme: dark;
 
-  /* Core surface & ink hierarchy (overridden cleanly by materials.css presets) */
-  --bg: #0e1116;
-  --paper: #161b22;
-  --surface-elevated: #1c222b;
-  --field: #0f1318;
-  --subtle: #181e26;
-  --selected: #242c38;
-  --hover: #212834;
-  --state-edge: #3d4859;
+  /* Theme-owned base palette (overridden cleanly by materials.css & custom themes) */
+  --bg: #11151b;
+  --paper: #1b212a;
+  --overlay: #212833;
+  --selected: #283242;
+  --tint: #222e42;
+  --accent: #82adff;
+
+  /* Derived palette-aware surfaces (automatically harmonize with warm/cool/botanical themes) */
+  --surface-elevated: color-mix(in srgb, var(--paper) 88%, white 5%);
+  --field: color-mix(in srgb, var(--bg) 74%, var(--paper));
+  --subtle: color-mix(in srgb, var(--paper) 78%, var(--bg));
+  --hover: color-mix(in srgb, var(--selected) 85%, white 6%);
+  --state-edge: color-mix(in srgb, var(--accent) 32%, rgba(255, 255, 255, 0.16));
 
   /* Rim lighting & hairlines */
-  --rim: rgba(255, 255, 255, 0.08);
-  --rim-strong: rgba(255, 255, 255, 0.14);
+  --rim: rgba(255, 255, 255, 0.085);
+  --rim-strong: rgba(255, 255, 255, 0.15);
   --field-rim: rgba(255, 255, 255, 0.05);
   --line: rgba(255, 255, 255, 0.09);
   --line-muted: rgba(255, 255, 255, 0.055);
   --border: 1px solid var(--line);
 
-  /* Typography colors */
-  --ink: #f1f4f9;
-  --ink-secondary: #c5cdd9;
-  --muted: #8b95a5;
-  --disabled: #586170;
+  /* Typography colors (harmonized with active palette temperature) */
+  --ink: #f2f4f8;
+  --ink-secondary: color-mix(in srgb, var(--ink) 80%, var(--paper));
+  --muted: color-mix(in srgb, var(--ink) 62%, var(--paper));
+  --disabled: color-mix(in srgb, var(--ink) 34%, var(--paper));
 
   /* Semantic accents */
-  --accent: #7aa7ff;
-  --accent-soft: rgba(122, 167, 255, 0.14);
-  --accent-border: rgba(122, 167, 255, 0.36);
-  --tint: #1d2b44;
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 38%, rgba(255, 255, 255, 0.1));
   --tab-active: var(--ink);
 
   --success: #5ce0a8;
   --success-hover: #74eab8;
-  --success-soft: rgba(92, 224, 168, 0.13);
+  --success-soft: rgba(92, 224, 168, 0.14);
   --on-emphasis: #091d14;
 
   --warning: #f2be6b;
-  --warning-soft: rgba(242, 190, 107, 0.14);
+  --warning-soft: rgba(242, 190, 107, 0.15);
 
   --danger: #ff7b89;
   --danger-hover: #ff949f;
-  --danger-bg: rgba(120, 32, 46, 0.38);
+  --danger-bg: rgba(120, 32, 46, 0.4);
   --danger-border: rgba(255, 123, 137, 0.42);
   --on-danger: #26090d;
 
   /* Shadows */
-  --control-shadow: inset 0 1px 0 var(--rim), 0 1px 2px rgba(0, 0, 0, 0.28);
-  --field-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.36), 0 1px 0 var(--field-rim);
-  --tray-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 14px -6px rgba(0, 0, 0, 0.35);
-  --sg-panel: color-mix(in srgb, var(--field) 78%, transparent);
+  --control-shadow: inset 0 1px 0 var(--rim), 0 1px 2px rgba(0, 0, 0, 0.26);
+  --field-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32), 0 1px 0 var(--field-rim);
+  --tray-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 4px 14px -6px rgba(0, 0, 0, 0.34);
+  --sg-panel: color-mix(in srgb, var(--field) 76%, transparent);
 
   /* Geometry */
   --radius-xs: 6px;

@@ -2,9 +2,9 @@ import "./materials.css";
 
 export const DEFAULT_THEME = "frosted";
 export const MATERIAL_THEMES = [
-  { value: DEFAULT_THEME, label: "斑驳磨砂（默认）" },
-  { value: "mottled", label: "斑驳玻璃" },
-  { value: "gradient", label: "冷灰蓝渐变" },
+  { value: DEFAULT_THEME, label: "深空磨砂" },
+  { value: "mottled", label: "深海光斑" },
+  { value: "gradient", label: "冷灰蓝" },
 ];
 export const SURFACE_MATERIALS = [
   { value: "auto", label: "随配色默认" },
@@ -20,6 +20,7 @@ export const GLASS_STYLES = [
   { value: "airy", label: "轻结构" },
   { value: "frosted", label: "经典磨砂" },
 ];
+
 // 20 curated color palettes rendered in pure CSS (resolution-independent).
 export const TEXTURE_PRESETS = [
   "靛蓝时刻", "雪松烟", "月色薄雾", "京都暮色", "港湾晨光",
@@ -30,6 +31,44 @@ export const TEXTURE_PRESETS = [
   value: "texture-" + String(index + 1).padStart(2, "0"),
   label,
 }));
+
+const presetById = Object.fromEntries(
+  [...MATERIAL_THEMES, ...TEXTURE_PRESETS].map((item) => [item.value, item]),
+);
+
+// Unified palette catalog: Studio Classics + 20 Curated Palettes under one visual system.
+export const PALETTE_GROUPS = [
+  {
+    id: "studio",
+    label: "经典深空",
+    items: ["frosted", "mottled", "gradient"].map((id) => presetById[id]),
+  },
+  {
+    id: "cool",
+    label: "冷调夜色",
+    items: [
+      "texture-01", "texture-03", "texture-04", "texture-05",
+      "texture-11", "texture-12", "texture-13",
+    ].map((id) => presetById[id]),
+  },
+  {
+    id: "nature",
+    label: "森野自然",
+    items: [
+      "texture-06", "texture-07", "texture-08", "texture-09",
+      "texture-10", "texture-02", "texture-15",
+    ].map((id) => presetById[id]),
+  },
+  {
+    id: "warm",
+    label: "暖调暮光",
+    items: [
+      "texture-14", "texture-16", "texture-17", "texture-18",
+      "texture-19", "texture-20",
+    ].map((id) => presetById[id]),
+  },
+];
+
 export const DEFAULT_CUSTOM_THEME = Object.freeze({
   color1: "#6F98C2",
   color2: "#4E796F",
@@ -45,16 +84,16 @@ export const DEFAULT_CUSTOM_THEME = Object.freeze({
 });
 
 function customFoundation({ color1, color2, color3, pattern, seed }) {
-  const shade = (color) => `color-mix(in srgb, #${color.replace(/^#/, "")} 17%, var(--bg))`;
+  const shade = (color) => `color-mix(in srgb, #${color.replace(/^#/, "")} 22%, var(--bg))`;
   const first = shade(color1),
     second = shade(color2);
   if (pattern === "linear") {
-    return `linear-gradient(138deg, ${first} 0%, ${second} 57%, var(--bg) 94%)`;
+    return `linear-gradient(132deg, ${first} 0%, ${second} 58%, var(--bg) 96%)`;
   }
   if (pattern === "multi") {
-    return `radial-gradient(ellipse 37% 42% at 40% 13%, ${first}, transparent 92%),
-      radial-gradient(ellipse 41% 48% at 88% 35%, ${shade(color3)}, transparent 95%),
-      radial-gradient(ellipse 53% 31% at 46% 68%, ${second}, transparent 94%)`;
+    return `radial-gradient(ellipse 38% 44% at 38% 14%, ${first}, transparent 90%),
+      radial-gradient(ellipse 42% 48% at 86% 36%, ${shade(color3)}, transparent 92%),
+      radial-gradient(ellipse 54% 34% at 44% 70%, ${second}, transparent 92%)`;
   }
   let state = seed;
   const vary = (center, range) => {
@@ -70,7 +109,7 @@ function customFoundation({ color1, color2, color3, pattern, seed }) {
     .map(([x, y, color]) => {
       const width = vary(29, 8),
         height = vary(33, 8);
-      return `radial-gradient(ellipse ${width}% ${height}% at ${vary(x, 8)}% ${vary(y, 6)}%, ${color} 9%, transparent 93%)`;
+      return `radial-gradient(ellipse ${width}% ${height}% at ${vary(x, 8)}% ${vary(y, 6)}%, ${color} 10%, transparent 92%)`;
     })
     .join(", ");
 }
@@ -104,11 +143,10 @@ function renderMaterialTheme(root, { theme, options }) {
     delete root.dataset.surfaceMaterial;
   }
 
-  // Adaptive Liquid Glass / Light-Structure / Frosted chrome dimension
+  // Unified Glass Finish & Translucency Dimension across ALL 23+ themes
   const glass = resolved.glass || "liquid";
   root.dataset.glassStyle = glass;
   const t = Math.max(0, Math.min(100, Number(resolved.translucency ?? 45))) / 100;
-  // Map translucency to bounded alpha & blur values that keep text legible on WebView2
   const chromeAlpha = Math.round(82 - t * 62); // 82% -> 20%
   const cardAlpha = Math.round(84 - t * 54); // 84% -> 30%
   const menuAlpha = Math.round(92 - t * 28); // 92% -> 64%
@@ -118,16 +156,21 @@ function renderMaterialTheme(root, { theme, options }) {
   root.style.setProperty("--menu-alpha", menuAlpha + "%");
   root.style.setProperty("--glass-blur", blurPx + "px");
 
-  if (theme !== "custom") return;
-  root.style.setProperty("--custom-theme-image", customFoundation(resolved));
-  root.style.setProperty("--custom-theme-transparency", resolved.transparency + "%");
-  root.style.setProperty("--custom-theme-highlight", resolved.highlight + "%");
-  const smoothBlur = Math.max(0, ((resolved.transparency - 12) * 6) / 28);
-  root.style.setProperty(
-    "--custom-theme-smooth-filter",
-    smoothBlur ? `blur(${smoothBlur.toFixed(2)}px)` : "none",
-  );
-  root.toggleAttribute("data-custom-theme-frosted", resolved.frosted);
+  if (theme === "custom") {
+    const c1 = "#" + resolved.color1.replace(/^#/, "");
+    const smoothBlur = Math.max(0, ((resolved.transparency - 12) * 6) / 28);
+    root.style.setProperty("--custom-c1", c1);
+    root.style.setProperty("--custom-theme-image", customFoundation(resolved));
+    root.style.setProperty("--custom-theme-transparency", resolved.transparency + "%");
+    root.style.setProperty("--custom-theme-highlight", resolved.highlight + "%");
+    root.style.setProperty(
+      "--custom-theme-smooth-filter",
+      smoothBlur ? `blur(${smoothBlur.toFixed(2)}px)` : "none",
+    );
+    root.toggleAttribute("data-custom-theme-frosted", !!resolved.frosted);
+  } else {
+    root.style.removeProperty("--custom-c1");
+  }
 }
 
 const layers = {

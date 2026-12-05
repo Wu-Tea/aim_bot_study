@@ -1,5 +1,6 @@
-/* Adaptive Liquid Glass, Light-Structure (轻结构), and Palette-Aware Chrome System
- * Every menu, rail, topbar, card, and popover harmonizes dynamically with all 20+ themes.
+/* Unified Adaptive Liquid Glass, Light-Structure (轻结构), and Palette-Aware Chrome System
+ * All 23 curated palettes (3 studio classics + 20 scenic themes) and custom themes share
+ * ONE cohesive rendering pipeline, swatch system, and contrast budget.
  */
 
 :root {
@@ -8,13 +9,28 @@
   --menu-alpha: 78%;
   --glass-blur: 12px;
   --adaptive-tint: color-mix(in srgb, var(--paper) var(--chrome-alpha), transparent);
-  --adaptive-card: color-mix(in srgb, var(--material-card-fill, var(--paper)) var(--card-alpha), transparent);
-  --adaptive-menu: color-mix(in srgb, var(--floating) var(--menu-alpha), transparent);
-  --adaptive-accent-wash: color-mix(in srgb, var(--accent) 13%, transparent);
-  --adaptive-accent-edge: color-mix(in srgb, var(--accent) 34%, rgba(255, 255, 255, 0.14));
+  --adaptive-card: color-mix(in srgb, var(--paper) var(--card-alpha), transparent);
+  --adaptive-menu: color-mix(in srgb, var(--overlay, var(--paper)) var(--menu-alpha), transparent);
+  --adaptive-accent-wash: color-mix(in srgb, var(--accent) 14%, transparent);
+  --adaptive-accent-edge: color-mix(in srgb, var(--accent) 36%, rgba(255, 255, 255, 0.14));
 }
 
-/* ── Palette-Adaptive Chrome (Shared across all glass styles) ─────────── */
+/* Harmonize Custom Themes with the same palette token contract while preserving custom frosted & transparency */
+:root[data-material-finish="custom"] {
+  --bg: color-mix(in srgb, var(--custom-c1, #6f98c2) 8%, #101318);
+  --paper: color-mix(in srgb, var(--custom-c1, #6f98c2) 13%, #191e26);
+  --overlay: color-mix(in srgb, var(--custom-c1, #6f98c2) 15%, #1e242e);
+  --selected: color-mix(in srgb, var(--custom-c1, #6f98c2) 24%, #232a36);
+  --tint: color-mix(in srgb, var(--custom-c1, #6f98c2) 20%, #1d2430);
+  --accent: color-mix(in srgb, var(--custom-c1, #6f98c2) 68%, white);
+}
+
+/* Balanced veil for the 20 scenic palettes so dark UI text & cards share the same contrast as studio classics */
+:root[data-background-preset] {
+  --texture-veil: color-mix(in srgb, var(--bg) 52%, rgba(6, 9, 14, 0.34));
+}
+
+/* ── Palette-Adaptive Chrome (Shared across all 23+ themes) ────────────── */
 .brand,
 .sidebar {
   background: var(--adaptive-tint);
@@ -33,7 +49,7 @@
 
 .profile-pill {
   background: color-mix(in srgb, var(--paper) calc(var(--card-alpha) * 0.9), transparent);
-  border-color: color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, 0.12));
+  border-color: color-mix(in srgb, var(--accent) 18%, rgba(255, 255, 255, 0.12));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
@@ -63,7 +79,7 @@
 }
 
 .menu-item[data-highlighted] {
-  background: color-mix(in srgb, var(--accent) 20%, rgba(255, 255, 255, 0.08));
+  background: color-mix(in srgb, var(--accent) 22%, rgba(255, 255, 255, 0.08));
 }
 
 @supports (appearance: base-select) {
@@ -92,7 +108,8 @@
   background:
     linear-gradient(148deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.03) 34%, transparent 66%),
     radial-gradient(ellipse 90% 80% at 12% -10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 68%),
-    var(--material-card-image) var(--adaptive-card);
+    var(--material-card-image),
+    var(--adaptive-card);
   backdrop-filter: blur(var(--glass-blur)) saturate(1.28);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
@@ -129,7 +146,7 @@
 :root[data-glass-style="airy"] [data-material="card"] {
   background:
     linear-gradient(160deg, rgba(255, 255, 255, 0.065) 0%, transparent 55%),
-    var(--material-card-image) color-mix(in srgb, var(--adaptive-card) 72%, transparent);
+    color-mix(in srgb, var(--paper) calc(var(--card-alpha) * 0.72), transparent);
   backdrop-filter: blur(calc(var(--glass-blur) * 0.8));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.11),
@@ -153,17 +170,30 @@
 :root[data-glass-style="frosted"] [data-material="card"] {
   background:
     var(--material-card-image),
-    color-mix(in srgb, var(--material-card-fill) calc(var(--card-alpha) * 1.12), transparent);
+    color-mix(in srgb, var(--paper) calc(var(--card-alpha) * 1.12), transparent);
   backdrop-filter: blur(var(--glass-blur));
   box-shadow: var(--panel-shadow);
 }
 
-/* ── Theme Editor Glass Controls ──────────────────────────────────────── */
+/* Preserve independent custom frosted & transparency controls when custom theme is active */
+:root[data-material-finish="custom"] [data-material="card"] {
+  background: var(--material-card-image) var(--material-card-fill);
+  backdrop-filter: var(--material-frost);
+}
+:root[data-material-finish="custom"] [data-material="overlay"][data-material-frosted],
+:root[data-material-finish="custom"] .popup-menu,
+:root[data-material-finish="custom"] .field-help {
+  background: var(--material-overlay-image) var(--floating);
+  backdrop-filter: var(--material-frost);
+}
+
+/* ── Unified Theme Studio Controls & Swatches ─────────────────────────── */
 .theme-glass-section {
-  margin-bottom: 6px;
-  padding-bottom: 6px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
 }
+.theme-glass-section .field-row:last-child { border-bottom: 0; }
 
 .glass-style-pills {
   display: inline-flex;
@@ -205,14 +235,98 @@
   color: var(--ink-secondary);
 }
 
-@media (prefers-reduced-transparency: no-preference) {
-  :root[data-material-finish="custom"]:not([data-custom-theme-frosted]) .theme-editor {
-    backdrop-filter: var(--custom-theme-smooth-filter);
-  }
+/* Unified Mode Tabs (Presets vs Custom) */
+.theme-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 10px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--field) 84%, transparent);
+  border: var(--border);
 }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  :root[data-glass-style] :is(.topbar, .brand, .sidebar, .runtime-strip, .hud-pill, .logic-drawer, [data-material="card"], [data-material="overlay"]) {
-    background: var(--paper);
+.theme-mode-tabs button {
+  min-height: 30px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-caption);
+  color: var(--muted);
+}
+.theme-mode-tabs button:hover:not(:disabled) {
+  color: var(--ink);
+  transform: none;
+}
+.theme-mode-tabs button.active {
+  background: var(--selected);
+  border-color: var(--adaptive-accent-edge);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.theme-editor {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: min(680px, var(--radix-popover-content-available-height));
+}
+.theme-editor > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.theme-editor .theme-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.theme-editor .actions {
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.palette-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.palette-catalog .texture-gallery { margin: 0; }
+.palette-catalog .texture-gallery legend {
+  font-size: var(--font-micro);
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+/* Unified Swatch Previews for the 3 Studio Classics (matching the 20 scenic palettes) */
+.texture-choice:has(input[value="frosted"]) .texture-sample {
+  background:
+    radial-gradient(circle at 26% 30%, #6d9ac9 0%, transparent 62%),
+    radial-gradient(circle at 78% 72%, #3d7d76 0%, transparent 62%),
+    linear-gradient(120deg, #121720, #1f2938);
+}
+.texture-choice:has(input[value="mottled"]) .texture-sample {
+  background:
+    radial-gradient(circle at 22% 25%, #5b93c9 0%, transparent 58%),
+    radial-gradient(circle at 75% 40%, #4b87a8 0%, transparent 58%),
+    radial-gradient(circle at 50% 85%, #377a72 0%, transparent 62%),
+    #111722;
+}
+.texture-choice:has(input[value="gradient"]) .texture-sample {
+  background: linear-gradient(115deg, #1b2432 0%, #37506e 48%, #587b9e 100%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-glass-style] [data-material="card"] {
+    background-color: var(--paper);
     backdrop-filter: none;
   }
   :root {
