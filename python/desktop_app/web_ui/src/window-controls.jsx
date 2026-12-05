@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { rpc } from "./bridge";
 
 // Caption symbols share a 20px canvas and a ~12px visible footprint.
@@ -29,13 +30,13 @@ export function WindowControls({ onError, active }) {
     <button className="window-close" title={active ? "关闭窗口（助手继续运行）" : "关闭窗口"} aria-label="关闭窗口"
       onClick={() => window.requestDesktopClose?.()}><CaptionIcon name="close" /></button>
   </div>
-    {!maximized && <div className="window-resize-grips" aria-hidden="true">
+    {!maximized && createPortal(<div className="window-resize-grips" aria-hidden="true">
       {['n','s','w','e','nw','ne','sw','se'].map(edge=><div key={edge} data-edge={edge}
         onPointerDown={event=>{
           if(event.button!==0)return;
           event.preventDefault();
           rpc('window_resize',{edge}).catch(error=>onError(error.message));
         }}/>) }
-    </div>}
+    </div>, document.body)}
   </>;
 }

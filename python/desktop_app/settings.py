@@ -14,6 +14,7 @@ import uuid
 
 UI_THEMES = ('frosted', 'mottled', 'gradient', 'custom', *(f'texture-{n:02d}' for n in range(1, 21)))
 UI_SURFACES = ('auto', 'pure', 'frost', 'silk', 'brushed', 'weave', 'dots')
+UI_GLASS_STYLES = ('liquid', 'airy', 'frosted')
 DEFAULT_UI_THEME = 'frosted'
 
 
@@ -42,9 +43,19 @@ def validate_custom_theme(options):
     surface = options.get('surface', 'auto')
     if surface not in UI_SURFACES:
         raise ValueError('请选择可用的背景材质。')
+    glass = options.get('glass', 'liquid')
+    if glass not in UI_GLASS_STYLES:
+        raise ValueError('请选择可用的界面质感。')
+    translucency = options.get('translucency', 45)
+    if type(translucency) not in (int, float) or not 0 <= translucency <= 100:
+        raise ValueError('界面通透度须在 0% 到 100% 之间。')
     result = dict(**colors, frosted=frosted, transparency=transparency, highlight=highlight, pattern=pattern, seed=seed)
     if surface != 'auto':
         result['surface'] = surface
+    if glass != 'liquid':
+        result['glass'] = glass
+    if translucency != 45:
+        result['translucency'] = translucency
     return result
 
 

@@ -109,7 +109,7 @@ def position_fraction(error_x,error_y,limits,radius_px):
 
 def range_position_example(demand,error,limits,radius,minimum,arrival,calibration=500.):
     if not all(math.isfinite(v) for v in (minimum,arrival)) or not 0<=minimum<=1 or not 0<=arrival<=64:
-        raise ValueError('定位抓取的保底速度或收力范围无效。')
+        raise ValueError('定位抓取的低速保底推杆或近点减速范围无效。')
     fraction=position_fraction(*error,limits,radius)
     distance=f32(math.hypot(*(f32(e) if c>0 else 0. for e,c in zip(error,limits))))
     arrived=distance==0
@@ -133,7 +133,7 @@ def follow_response_example(policy,time_x_ms,time_y_ms,limit_x,limit_y,error_x,e
     times=[max(policy['horizon_min'],min(policy['horizon_max'],f32(f32(v)/1000))) for v in (time_x_ms,time_y_ms)]
     limits=tuple(map(f32,(limit_x,limit_y)))
     if not all(math.isfinite(v) for v in (minimum_stick,arrival_radius_px,observation_age_ms)) or not 0<=minimum_stick<=1 or not 0<=arrival_radius_px<=64 or observation_age_ms<0:
-        raise ValueError('跟枪抓取的保底速度、收力范围或观测延迟无效。')
+        raise ValueError('跟枪抓取的低速保底推杆、近点减速范围或观测延迟无效。')
     position_fraction(error_x,error_y,limits,radius_px)  # Admission geometry must be known.
     response=f32(policy['feedback_calibration'])
     age=f32(f32(observation_age_ms)*f32(.001))

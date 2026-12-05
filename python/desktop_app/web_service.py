@@ -479,7 +479,7 @@ class WorkspaceService:
         # noise handling in the runtime does not threshold the resulting stick.
         def stick(px, py=y): return response(px, py)['stick']
         g.update(width=width,height=height,body_width=bw,body_height=bh,admission=admission(self.policy,bw,bh,width,height),
-            stick=stick(x))
+            stick=stick(x), preview_pixels_per_second=self.policy['feedback_calibration'])
         motion = p.get('motion')
         if motion is True:
             # Bounded path samples reuse the exact static preview calculation.

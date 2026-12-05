@@ -20,7 +20,9 @@ def main():
         page.get_by_role('button',name='画面感知',exact=True).click()
         switch=page.locator('.switch').first
         geometry=switch.evaluate('''e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e),k=getComputedStyle(e,'::before');return {width:r.width,height:r.height,left:parseFloat(k.left),top:parseFloat(k.top),knob:parseFloat(k.width),border:parseFloat(s.borderLeftWidth)};}''')
-        assert geometry==dict(width=36,height=20,left=2,top=2,knob=14,border=1),geometry
+        assert geometry['left'] == geometry['top'] and geometry['knob'] > 0, geometry
+        assert geometry['height'] == geometry['knob'] + 2 * (geometry['top'] + geometry['border']), geometry
+        assert geometry['width'] - geometry['height'] == 16, geometry
         def tx():return switch.evaluate("e=>new DOMMatrix(getComputedStyle(e,'::before').transform).m41")
         switch.uncheck();page.wait_for_timeout(220)
         assert tx()==0

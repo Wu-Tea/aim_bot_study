@@ -115,15 +115,15 @@ def main():
                 })()''')
                 assert haptics=={'enabled':False,'strength':'24','visible':True}, haptics
                 window.evaluate_js('Array.from(document.querySelectorAll("button")).find(e=>e.textContent==="画面感知").click()')
-                wait_for('[aria-label="敌人标识颜色色盘"]')
+                wait_for('[aria-label="敌方标识颜色色盘"]')
                 palette=window.evaluate_js('''(() => {
-                    const input=document.querySelector('[aria-label="敌人标识颜色色盘"]');
+                    const input=document.querySelector('[aria-label="敌方标识颜色色盘"]');
                     return {type:input.type,value:input.value};
                 })()''')
                 assert palette=={'type':'color','value':'#ff00ff'}, palette
                 for color in ('#00ff00','#ff00ff'):
                     window.evaluate_js('''(() => {
-                        const input=document.querySelector('[aria-label="敌人标识颜色色盘"]');
+                        const input=document.querySelector('[aria-label="敌方标识颜色色盘"]');
                         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,''' + json.dumps(color) + ''');
                         input.dispatchEvent(new Event('input',{bubbles:true}));
                     })()''')

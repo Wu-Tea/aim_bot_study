@@ -3,7 +3,15 @@ import React, { useState, useEffect, useRef, useMemo, memo } from "react";
 import { rpc } from "./bridge";
 import { useCanvasController } from "./use-canvas-controller";
 import { Dialog } from "radix-ui";
-import { X, Play, Pause, RotateCcw, Crosshair } from "lucide-react";
+import {
+  X,
+  Play,
+  Pause,
+  RotateCcw,
+  Crosshair,
+  SlidersHorizontal,
+  Maximize2,
+} from "lucide-react";
 import { RangePlot } from "./range-plot";
 import { POSES, POSE_ASSETS, referencePoints } from "./pose-assets";
 import { material } from "./materials";
@@ -58,33 +66,68 @@ function ActualSizeDialog({ geometry, dimensions, offset, move, mode, disabled }
     };
   }, [ratio]);
   const { width, height } = geometry;
-  const scale = Math.min(1, Math.max(1, viewportWidth - 82) * ratio / width,
-    Math.max(1, viewportHeight - 160) * ratio / height);
-  const actualWidth = width * scale / ratio;
-  return <Dialog.Portal>
-    <Dialog.Overlay className="dialog-overlay" />
-    <Dialog.Content className="dialog-content actual-size-window" style={{"--actual-width": `${actualWidth}px`}}
-      {...material("overlay")}>
-      <Dialog.Title>识别与采集大小</Dialog.Title>
-      <Dialog.Description className="sr-only">可拖动目标或用方向键调整目标位置。</Dialog.Description>
-      <Dialog.Close className="icon-button dialog-close" aria-label="关闭实际大小窗口"><X size={18}/></Dialog.Close>
-      {dimensions}
-      <RangePlot geometry={geometry} offset={offset} setOffset={move} mode={mode}
-        width={width} height={height} disabled={disabled} observation actualWidth={actualWidth} />
-      {scale < 1 && <p className="actual-size-scale">显示比例 {(scale * 100).toFixed(1)}%</p>}
-    </Dialog.Content>
-  </Dialog.Portal>;
+  const scale = Math.min(
+    1,
+    ((Math.max(1, viewportWidth - 82) * ratio) / width),
+    ((Math.max(1, viewportHeight - 160) * ratio) / height),
+  );
+  const actualWidth = (width * scale) / ratio;
+  return (
+    <Dialog.Portal>
+      <Dialog.Overlay className="dialog-overlay" />
+      <Dialog.Content
+        className="dialog-content actual-size-window"
+        style={{ "--actual-width": `${actualWidth}px` }}
+        {...material("overlay")}
+      >
+        <Dialog.Title>识别与采集大小</Dialog.Title>
+        <Dialog.Description className="sr-only">
+          可拖动目标或用方向键调整目标位置。
+        </Dialog.Description>
+        <Dialog.Close className="icon-button dialog-close" aria-label="关闭实际大小窗口">
+          <X size={18} />
+        </Dialog.Close>
+        {dimensions}
+        <RangePlot
+          geometry={geometry}
+          offset={offset}
+          setOffset={move}
+          mode={mode}
+          width={width}
+          height={height}
+          disabled={disabled}
+          observation
+          actualWidth={actualWidth}
+        />
+        {scale < 1 && <p className="actual-size-scale">显示比例 {(scale * 100).toFixed(1)}%</p>}
+      </Dialog.Content>
+    </Dialog.Portal>
+  );
 }
 
 function OffsetInput({ label, value, limit, onChange }) {
-  const [text,setText]=useState(null);
-  return <label>{label}<span className="scene-coordinate"><input type="number" step="any"
-    min={-limit} max={limit} value={text??Number(value.toFixed(2))}
-    onFocus={e=>setText(e.target.value)} onBlur={()=>setText(null)}
-    onChange={e=>{
-      setText(e.target.value);
-      if(Number.isFinite(e.target.valueAsNumber))onChange(e.target.valueAsNumber);
-    }}/> px</span></label>;
+  const [text, setText] = useState(null);
+  return (
+    <label>
+      {label}
+      <span className="scene-coordinate">
+        <input
+          type="number"
+          step="any"
+          min={-limit}
+          max={limit}
+          value={text ?? Number(value.toFixed(2))}
+          onFocus={(e) => setText(e.target.value)}
+          onBlur={() => setText(null)}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (Number.isFinite(e.target.valueAsNumber)) onChange(e.target.valueAsNumber);
+          }}
+        />
+        px
+      </span>
+    </label>
+  );
 }
 
 export const Preview = memo(function Preview({
@@ -101,10 +144,16 @@ export const Preview = memo(function Preview({
 }) {
   const [height, setHeight] = useState(22);
   const [pose, setPose] = useState("standing");
-  const [offset, setOffset] = useState([70, 0]);
+  const [offset, setOffset] = useState([96, -12]);
   const [crosshair, setCrosshair] = useState([0, 0]);
   const [trail, setTrail] = useState([]);
   const [trackingDemo, setTrackingDemo] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerToggle = useRef(null);
+  const closeDrawer = () => {
+    setDrawerOpen(false);
+    drawerToggle.current?.focus();
+  };
 
   const [geometry, setGeometry] = useState(null);
   const [error, setError] = useState("");
@@ -312,7 +361,7 @@ export const Preview = memo(function Preview({
     cruiseDirection.current = pose === "run_left" ? -1 : 1;
     randomCruise.current = { active: false, vx: 1, vy: 0, timer: 0 };
     setCrosshair([0, 0]);
-    setOffset([70, 0]);
+    setOffset([96, -12]);
     setTrail([]);
   };
 
@@ -352,170 +401,473 @@ export const Preview = memo(function Preview({
   const demoHeight = Math.max(radius * 2.8, h, w * 0.75);
   const appliedResponse = nativeFrame ? nativeFrame.response :
     !trackingDemo && g?.sceneKey === sceneKey ? (admitted && inside ? stick : [0, 0]) : null;
-  const detailSpan=Math.max(g?.body_width??40,g?.body_height??100)*1.35;
-  // Keep the overview scale when comparing crops below the default capture size.
-  const observationWidth=focus?detailSpan:Math.max(640,w);
-  const observationHeight=focus?detailSpan:Math.max(512,h);
-  const center=focus&&g?[offset[0]-g.aim[0]+g.body_width/2,offset[1]-g.aim[1]+g.body_height/2]:[0,0];
-  const playback = () => (
-    <div className="scenario-motion">
-      <button type="button" disabled={disabled || !g || !!error}
-        aria-pressed={trackingDemo} onClick={toggleTracking}>
-        {trackingDemo ? <Pause size={16}/> : <Crosshair size={16}/>}
-        {trackingDemo ? "暂停准星移动" : "演示准星移动"}
-      </button>
-      <button type="button" disabled={disabled || !g || !!error}
-        aria-pressed={playing} onClick={() => setPlaying(value => !value)}>
-        {playing ? <Pause size={16}/> : <Play size={16}/>}
-        {playing ? "暂停巡航" : "目标巡航"}
-      </button>
-      <Select aria-label="巡航方向" value={cruiseMode} onChange={e => setCruiseMode(e.target.value)}>
-        <option value="horizontal">水平巡航</option>
-        <option value="random">随机方向</option>
-      </Select>
-      <label className="scenario-cruise-speed">
-        巡航速度
-        <input type="range" aria-label="目标巡航速度" min="1" max="400" step="1" value={speed}
-          aria-valuetext={speed + " px/s"} onChange={e => setSpeed(Number(e.target.value))}/>
-        <span>{speed} px/s</span>
-      </label>
-      <button className="icon-button quiet" aria-label="复位目标" title="复位目标" onClick={resetScene}>
-        <RotateCcw size={16}/>
-      </button>
-    </div>
-  );
+  const detailSpan = Math.max(g?.body_width ?? 40, g?.body_height ?? 100) * 1.45;
+
+  // Wide 16:9 simulated game viewport so capture window sits naturally inside the simulated screen!
+  const stageWidth = focus ? detailSpan * 1.6 : Math.max(1060, w * 1.55);
+  const stageHeight = focus ? detailSpan : Math.max(600, h * 1.24);
+  const center =
+    focus && g
+      ? [offset[0] - g.aim[0] + g.body_width / 2, offset[1] - g.aim[1] + g.body_height / 2]
+      : [0, 0];
+
   const setDistance = (next) => {
-    const delta = distance ? relOffset.map(value => value / distance * next) : [next, 0];
+    const delta = distance ? relOffset.map((value) => (value / distance) * next) : [next, 0];
     move([crosshair[0] + delta[0], crosshair[1] + delta[1]]);
   };
-  const demoState = trackingDemo
-    ? nativeFrame
-      ? ({ads_snap: "定位抓取", body_lock: "跟枪抓取", manual: "手动直通"}[nativeFrame.mode] ?? nativeFrame.mode)
-        + " · 控制 " + Number(nativeFrame.hz.toFixed(2)) + " Hz"
-      : "正在启动试算"
-    : pending ? "正在更新计算…" : state;
-  const positions=()=><div className="preview-positions">
-    {[[0,'准星中心'],[.15,'半径 15%'],[.5,'半径 50%'],[1,'范围边缘']].map(([fraction,label])=><button key={label} disabled={disabled||!g}
-      title={`距准星 ${(radius*fraction).toFixed(1)} px`}
-      aria-pressed={!!g && Math.abs(distance-radius*fraction)<0.05}
-      onClick={()=>setDistance(radius*fraction)}>{label}</button>)}
-  </div>;
-  const readout=()=><section className="scene-result" aria-label="试算结果">
-    <header><h3>试算结果</h3><span className="scenario-state" data-admitted={!!admitted} data-inside={inside}>
-      {demoState}</span></header>
-    <dl>
-      <div><dt>距准星</dt><dd>{distance.toFixed(1)} <small>px</small></dd></div>
-      {['横向响应','纵向响应'].map((label,i)=><div key={label}><dt>{label}</dt><dd data-response-axis={i}>
-        {!appliedResponse?'—':(appliedResponse[i]*100).toFixed(1)+'%'}</dd></div>)}
+
+  const dimensions = (
+    <dl className="observation-dimensions" aria-label="场景尺寸">
+      <div>
+        <dt>采集窗口</dt>
+        <dd>{g ? `${w} × ${h} px` : "—"}</dd>
+      </div>
+      <div>
+        <dt>模型输入</dt>
+        <dd>{modelWidth && modelHeight ? `${modelWidth} × ${modelHeight} px` : "未绑定模型"}</dd>
+      </div>
+      <div>
+        <dt>抓取半径</dt>
+        <dd>{g ? `${radius.toFixed(1)} px` : "—"}</dd>
+      </div>
     </dl>
-  </section>;
-  const plot=expanded=><RangePlot geometry={g} offset={offset} setOffset={move} mode={mode}
-    width={expanded?observationWidth:demoHeight*4/3} height={expanded?observationHeight:demoHeight}
-    center={expanded?center:undefined} disabled={disabled} observation={expanded} detail={expanded&&focus}
-    points={expanded&&showPoints?points:null} setPoints={setPoints}
-    crosshair={expanded ? crosshair : [0, 0]} trail={expanded ? trail : null}
-    response={expanded ? appliedResponse : null}/>;
-  const dimensions=<dl className="observation-dimensions" aria-label="场景尺寸">
-    <div><dt>采集画面</dt><dd>{g?`${w} × ${h} px`:'—'}</dd></div>
-    <div><dt>模型输入</dt><dd>{modelWidth&&modelHeight?`${modelWidth} × ${modelHeight} px`:'未绑定模型'}</dd></div>
-    <div><dt>抓取半径</dt><dd>{g?`${radius.toFixed(1)} px`:'—'}</dd></div>
-  </dl>;
-  const decisions=()=><details className="decision-panel" aria-label="当前规则判断">
-    <summary>抓取条件</summary>
-    <ol className="decision-list">
-      <li><div><strong>模拟人物边框</strong><span>{g?`${g.body_width.toFixed(1)} × ${g.body_height.toFixed(1)} px`:'—'}</span></div></li>
-      <li data-pass={!!admitted}><div><strong>目标尺寸</strong><span>{pending?'计算中':admitted?'符合条件':'不符合条件'}</span></div></li>
-      <li data-pass={inside}><div><strong>距离 / 半径</strong><span>{distance.toFixed(1)} {inside?'≤':'>'} {radius.toFixed(1)} px</span></div></li>
-      <li><div><strong>瞄点相对人物边框左上角</strong><span>{g?`(${g.aim[0].toFixed(1)}, ${g.aim[1].toFixed(1)}) px`:'—'}</span></div></li>
-    </ol>
-    {nativeFrame && <p className="decision-scope">
-      实际推杆 {nativeFrame.stick.map(axis => (axis * 100).toFixed(1) + "%").join(" / ")}
-    </p>}
-  </details>;
-  const details = (
-    <fieldset className="observation-controls" disabled={disabled}>
-      <div className="scenario-observation-layout">
-        <section className="algorithm-stage" {...material("card")} aria-label="预览场景">
-          <div className="observation-toolbar">
-              <Select aria-label="抓取阶段" value={mode} onChange={e => setMode(e.target.value)}>
+  );
+
+  // ── Compact Preview Card (shown in 行为设置 -> 目标规则) ──────────────────
+  if (!detailed) {
+    return (
+      <aside className="scenario-preview" {...material("card")}>
+        <div className="preview-header">
+          <div className="tuning-panel-header" style={{ marginBottom: 0 }}>
+            <h2>{rangeName}范围</h2>
+          </div>
+          <span className="scenario-state" data-admitted={!!admitted} data-inside={inside}>
+            {pending ? "计算中" : state}
+          </span>
+        </div>
+        <RangePlot
+          geometry={g}
+          offset={offset}
+          setOffset={move}
+          mode={mode}
+          width={(demoHeight * 4) / 3}
+          height={demoHeight}
+          disabled={disabled}
+          observation={false}
+        />
+        {error ? (
+          <p className="inline-error" role="alert">
+            {error}
+          </p>
+        ) : (
+          <div className="compact-force" aria-label="预计辅助输出">
+            <div className="compact-force-row">
+              <span>预计辅助输出</span>
+              <span>
+                距准星 <strong>{distance.toFixed(1)} px</strong>
+              </span>
+            </div>
+            <div className="force-meters">
+              {["横向", "纵向"].map((axis, i) => {
+                const pct = appliedResponse ? Math.min(100, Math.abs(appliedResponse[i]) * 100) : 0;
+                return (
+                  <div className="force-meter" key={axis}>
+                    <div className="force-meter-head">
+                      <span>{axis}</span>
+                      <strong data-response-axis={i}>
+                        {appliedResponse ? (appliedResponse[i] * 100).toFixed(1) + "%" : "—"}
+                      </strong>
+                    </div>
+                    <div className="force-bar">
+                      <div className="force-bar-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        <button className="preview-details-link quiet" onClick={onOpenDetails}>
+          <span>进入场景试算</span>
+          <span aria-hidden="true">→</span>
+        </button>
+      </aside>
+    );
+  }
+
+  // ── Full-Stage Interactive Scenario Simulator (场景试算) ─────────────────
+  const responseX = appliedResponse ? appliedResponse[0] * 100 : null;
+  const responseY = appliedResponse ? appliedResponse[1] * 100 : null;
+
+  return (
+    <Dialog.Root
+      open={observing}
+      onOpenChange={(open) => {
+        if (open) { setPlaying(false); setTrackingDemo(false); }
+        setObserving(open);
+      }}
+    >
+      <fieldset className="observation-controls" disabled={disabled}>
+        <section className="scenario-stage-shell" aria-label="场景试算模拟画面">
+          {/* Full-Bleed Simulated Game Canvas */}
+          <div className="scenario-canvas-wrap">
+            <RangePlot
+              geometry={g}
+              offset={offset}
+              setOffset={move}
+              mode={mode}
+              width={stageWidth}
+              height={stageHeight}
+              center={center}
+              disabled={disabled}
+              observation
+              detail={focus}
+              points={showPoints ? points : null}
+              setPoints={setPoints}
+              crosshairPos={crosshair}
+              trail={trail}
+              responseVector={appliedResponse}
+              arrivalRadius={arrivalRadius}
+              modelWidth={modelWidth}
+              modelHeight={modelHeight}
+              onStageClick={(x, y) => move([x, y])}
+            />
+          </div>
+
+          {/* Top-Left Floating HUD: Mode, View, 1:1 Actual Size */}
+          <div className="hud-bar hud-top-left">
+            <div className="hud-pill">
+              <Select aria-label="抓取阶段" value={mode} onChange={(e) => setMode(e.target.value)}>
                 <option value="acquire">定位抓取</option>
                 <option value="follow">跟枪抓取</option>
               </Select>
-            <div className="observation-actions">
-              <Select aria-label="预览视图" value={focus?'detail':'overview'} onChange={e=>setFocus(e.target.value==='detail')}>
-                <option value="overview">完整范围</option><option value="detail">放大目标</option>
+              <Select
+                aria-label="预览视图"
+                value={focus ? "detail" : "overview"}
+                onChange={(e) => setFocus(e.target.value === "detail")}
+              >
+                <option value="overview">完整采集窗</option>
+                <option value="detail">放大目标</option>
               </Select>
               <Dialog.Trigger asChild>
-                <button className="quiet actual-size-trigger" disabled={disabled||!g}>查看实际大小</button>
+                <button className="quiet actual-size-trigger" disabled={disabled || !g} title="查看实际像素大小">
+                  <Maximize2 size={13} />
+                  <span>1:1 实际大小</span>
+                </button>
               </Dialog.Trigger>
             </div>
           </div>
-          {dimensions}
-          {plot(true)}
-          <div className="observation-legend">
-            <span className={mode === 'acquire' ? 'active' : ''}>定位抓取范围{g && mode === 'follow' && ` · ${g.radius.toFixed(1)} px`}</span>
-            <span className={mode === 'follow' ? 'active' : ''}>跟枪抓取范围{g && mode === 'acquire' && ` · ${g.follow_radius.toFixed(1)} px`}</span>
+
+          {/* Top-Right Floating Telemetry HUD */}
+          <div className="hud-bar hud-top-right">
+            <div className="hud-pill hud-telemetry" aria-label="试算结果">
+              <span className="scenario-state" data-admitted={!!admitted} data-inside={inside}>
+                {trackingDemo
+                  ? nativeFrame ? ({ ads_snap: "定位抓取", body_lock: "跟枪抓取", manual: "手动直通" }[nativeFrame.mode] ?? nativeFrame.mode) + " · 控制 " + Number(nativeFrame.hz.toFixed(2)) + " Hz" : "正在启动试算"
+                  : pending ? "计算中" : state}
+              </span>
+              <span className="hud-metric">
+                距准星 <strong>{distance.toFixed(1)} px</strong>
+              </span>
+              <span className="hud-metric">
+                横向响应 <strong data-response-axis={0}>{responseX !== null ? responseX.toFixed(1) + "%" : "—"}</strong>
+                <span className="hud-mini-bar">
+                  <i style={{ width: `${Math.min(100, Math.abs(responseX ?? 0))}%` }} />
+                </span>
+              </span>
+              <span className="hud-metric">
+                纵向响应 <strong data-response-axis={1}>{responseY !== null ? responseY.toFixed(1) + "%" : "—"}</strong>
+                <span className="hud-mini-bar">
+                  <i style={{ width: `${Math.min(100, Math.abs(responseY ?? 0))}%` }} />
+                </span>
+              </span>
+            </div>
           </div>
-          {error ? <p className="inline-error" role="alert">{error}</p> : readout()}
-          {controllerError && <p className="inline-error" role="alert">{controllerError}</p>}
-          {playback()}
-          {decisions()}
+
+          {/* Subtle Ring Legend */}
+          <div className="hud-legend" aria-hidden="true">
+            <span>
+              <i className="lg-capture" />
+              采集窗口 {g ? `${w}×${h}` : "—"}
+            </span>
+            <span>
+              <i className="lg-ads" />
+              定位半径 {g ? `${g.radius.toFixed(0)} px` : "—"}
+            </span>
+            <span>
+              <i className="lg-follow" />
+              跟枪半径 {g ? `${g.follow_radius.toFixed(0)} px` : "—"}
+            </span>
+          </div>
+
+          {/* Bottom Floating Control Dock */}
+          <div className="hud-bar hud-bottom">
+            <div className="hud-pill">
+              <button
+                type="button"
+                className="primary"
+                disabled={disabled || !g || !!error}
+                aria-pressed={trackingDemo}
+                onClick={toggleTracking}
+                title="从当前准星位置追踪画布中的目标"
+              >
+                {trackingDemo ? <Pause size={13} /> : <Crosshair size={13} />}
+                <span>{trackingDemo ? "暂停准星移动" : "演示准星移动"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={disabled || !g || !!error}
+                aria-pressed={playing}
+                onClick={() => setPlaying((v) => !v)}
+              >
+                {playing ? <Pause size={13} /> : <Play size={13} />}
+                <span>{playing ? "暂停巡航" : "目标巡航"}</span>
+              </button>
+              <Select
+                aria-label="巡航方向"
+                value={cruiseMode}
+                onChange={(e) => setCruiseMode(e.target.value)}
+              >
+                <option value="horizontal">水平巡航</option>
+                <option value="random">随机方向</option>
+              </Select>
+              <label className="hud-speed">
+                巡航速度
+                <input type="range" aria-label="目标巡航速度" min="1" max="400" step="1"
+                  value={speed} aria-valuetext={`${speed} px/s`}
+                  onChange={(e) => setSpeed(Number(e.target.value))} />
+                <span>{speed} px/s</span>
+              </label>
+              <button
+                type="button"
+                className="icon-button quiet"
+                aria-label="复位目标"
+                title="复位目标与准星"
+                onClick={resetScene}
+              >
+                <RotateCcw size={13} />
+              </button>
+            </div>
+
+            <div className="hud-pill">
+              <button
+                type="button"
+                className={drawerOpen ? "active-toggle" : "quiet"}
+                aria-expanded={drawerOpen}
+                ref={drawerToggle}
+                onClick={() => setDrawerOpen((v) => !v)}
+              >
+                <SlidersHorizontal size={13} />
+                <span>算法逻辑</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Slide-Over Algorithm Logic & Precision Drawer */}
+          {drawerOpen && (
+            <aside className="logic-drawer" aria-label="算法逻辑与精确控制"
+              onKeyDown={(event) => { if (event.key === "Escape") closeDrawer(); }}>
+              <div className="logic-drawer-head">
+                <h3>抓取过程</h3>
+                <button
+                  type="button"
+                  className="icon-button quiet"
+                  aria-label="关闭算法面板"
+                  onClick={closeDrawer}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div className="scene-target-options" aria-label="目标设置">
+              <div className="hud-poses" role="group" aria-label="目标姿态">
+                {Object.entries(POSES).map(([id, label]) => (
+                  <button
+                    key={id}
+                    data-pose={id}
+                    type="button"
+                    aria-pressed={pose === id}
+                    onClick={() => changePose(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <label className="hud-height-slider">
+                <span>高度</span>
+                <input
+                  type="range"
+                  min="1"
+                  max="90"
+                  value={height}
+                  aria-label="目标高度"
+                  aria-valuetext={height + "% 画面高度"}
+                  onChange={(e) => {
+                    setPlaying(false);
+                    setHeight(Number(e.target.value));
+                  }}
+                />
+                <strong>{height}%</strong>
+              </label>
+              </div>
+              <ol className="logic-pipeline">
+                <li className="logic-step" data-state={g && inCapture ? "pass" : "warn"}>
+                  <div className="logic-step-top">
+                    <strong>1. 采集窗口与模型</strong>
+                    <span className="logic-step-badge">{g ? `${w}×${h}` : "—"}</span>
+                  </div>
+                  <div className="logic-step-detail">
+                    模型输入 {modelWidth && modelHeight ? `${modelWidth}×${modelHeight} px` : "未绑定"}
+                    {g ? ` · 瞄点距框左上角 (${g.aim[0].toFixed(1)}, ${g.aim[1].toFixed(1)}) px` : ""}
+                  </div>
+                </li>
+
+                <li className="logic-step" data-state={admitted ? "pass" : "warn"}>
+                  <div className="logic-step-top">
+                    <strong>2. 人物框尺寸</strong>
+                    <span className="logic-step-badge">
+                      {!g ? "计算中" : admitted ? "符合条件" : "尺寸不符"}
+                    </span>
+                  </div>
+                  <div className="logic-step-detail">
+                    模拟人物框 {g ? `${g.body_width.toFixed(1)} × ${g.body_height.toFixed(1)} px` : "—"}
+                    {draft?.values["runtime.vision.enemy_cue_enabled"] ? " · 模拟敌方标识已识别" : " · 敌方标识识别已关闭"}
+                  </div>
+                </li>
+
+                <li className="logic-step" data-state={inside ? "pass" : "warn"}>
+                  <div className="logic-step-top">
+                    <strong>3. 瞄点是否在抓取范围内</strong>
+                    <span className="logic-step-badge">{inside ? "范围内" : "范围外"}</span>
+                  </div>
+                  <div className="logic-step-detail">
+                    距准星 {distance.toFixed(1)} {inside ? "≤" : ">"} {radius.toFixed(1)} px（{rangeName}）
+                  </div>
+                </li>
+
+                <li className="logic-step" data-state={admitted && inside ? "pass" : undefined}>
+                  <div className="logic-step-top">
+                    <strong>4. 镜头响应（占曲线满速）</strong>
+                    <span className="logic-step-badge">
+                      {responseX !== null ? `${responseX.toFixed(1)}% / ${responseY.toFixed(1)}%` : "—"}
+                    </span>
+                  </div>
+                  <div className="logic-step-detail">
+                    近点减速范围 {arrivalRadius.toFixed(1)} px
+                    {nativeFrame && (
+                      <>
+                        <div>辅助请求 {nativeFrame.assist.map((axis) => (axis * 100).toFixed(1) + "%").join(" / ")}</div>
+                        <div>推杆行程 {nativeFrame.stick.map((axis) => (axis * 100).toFixed(1) + "%").join(" / ")}</div>
+                      </>
+                    )}
+                  </div>
+                </li>
+              </ol>
+
+              <div className="drawer-section">
+                <h4>快捷位置</h4>
+                <div className="preview-positions">
+                  {[
+                    [0, "准星中心"],
+                    [0.15, "半径 15%"],
+                    [0.5, "半径 50%"],
+                    [1, "范围边缘"],
+                  ].map(([fraction, label]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      disabled={disabled || !g}
+                      title={`距准星 ${(radius * fraction).toFixed(1)} px`}
+                      aria-pressed={!!g && Math.abs(distance - radius * fraction) < 0.5}
+                      onClick={() => setDistance(radius * fraction)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="preview-options scene-offsets">
+                  {["水平偏差", "垂直偏差"].map((label, i) => (
+                    <OffsetInput
+                      key={label}
+                      label={label}
+                      value={relOffset[i]}
+                      limit={(i ? h : w) / 2}
+                      onChange={(v) => {
+                        move(i ? [offset[0], crosshair[1] + v] : [crosshair[0] + v, offset[1]]);
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <details className="reference-settings" style={{ marginTop: 4 }}>
+                <summary>手动参考点</summary>
+                <label className="pose-toggle">
+                  <input
+                    type="checkbox"
+                    checked={showPoints}
+                    onChange={(e) => setShowPoints(e.target.checked)}
+                  />
+                  显示并调整参考点
+                </label>
+                {showPoints && (
+                  <>
+                    <p className="note">拖动参考点，或用方向键微调。</p>
+                    <button
+                      type="button"
+                      className="quiet"
+                      onClick={() => setPoints(referencePoints(pose))}
+                    >
+                      恢复参考点
+                    </button>
+                    <details className="reference-data">
+                      <summary>参考点数据</summary>
+                      <textarea
+                        readOnly
+                        aria-label="演示参考点 JSON"
+                        value={JSON.stringify(
+                          {
+                            source: "manual-demo-points",
+                            pose,
+                            coordinate_space: "normalized-body-box",
+                            points,
+                          },
+                          null,
+                          2,
+                        )}
+                      />
+                    </details>
+                  </>
+                )}
+              </details>
+            </aside>
+          )}
+
+          {(controllerError || error) && (
+            <div
+              className="notice error"
+              role="alert"
+              style={{ position: "absolute", top: 64, left: 14, right: 14, zIndex: 20 }}
+            >
+              <span>{controllerError || error}</span>
+            </div>
+          )}
         </section>
-        <div className="scenario-sidebar">
-          <section className="scenario-setup" {...material("card")}>
-            <h3>目标设置</h3>
-            <div className="scene-target-controls">
-              <fieldset className="scene-poses">
-                <legend>姿态</legend>
-                <div>{Object.entries(POSES).map(([id,label])=><label key={id}>
-                  <input type="radio" name="scene-pose" value={id} checked={pose===id} onChange={()=>changePose(id)}/>
-                  <span>{label}</span>
-                </label>)}</div>
-              </fieldset>
-              <label>目标高度<span>{height}% 画面高度</span>
-                <input type="range" min="1" max="90" value={height} aria-label="目标高度" aria-valuetext={height+'% 画面高度'}
-                  onChange={e=>{setPlaying(false);setTrackingDemo(false);setHeight(Number(e.target.value));}}/></label>
-            </div>
-            <h3 className="position-title">相对准星的位置</h3>
-            {positions()}
-            <div className="preview-options scene-offsets">
-              {['水平偏差','垂直偏差'].map((label,i)=><OffsetInput key={label} label={label} value={relOffset[i]}
-                limit={(i?h:w)/2} onChange={v=>move(i?[offset[0],crosshair[1]+v]:[crosshair[0]+v,offset[1]])}/>)}
-            </div>
-            <details className="reference-settings">
-              <summary>手动参考点</summary>
-              <label className="pose-toggle"><input type="checkbox" checked={showPoints} onChange={e => setShowPoints(e.target.checked)} />显示并调整参考点</label>
-              {showPoints && <>
-                <p className="note">拖动参考点，或用方向键微调。</p>
-                <button className="quiet" onClick={() => setPoints(referencePoints(pose))}>恢复参考点</button>
-                <details className="reference-data">
-                  <summary>参考点数据</summary>
-                  <textarea readOnly aria-label="演示参考点 JSON" value={JSON.stringify({source:'manual-demo-points',pose,coordinate_space:'normalized-body-box',points},null,2)} />
-                </details>
-              </>}
-            </details>
-          </section>
-        </div>
-      </div>
-    </fieldset>
+      </fieldset>
+
+      {observing && g && (
+        <ActualSizeDialog
+          geometry={g}
+          dimensions={dimensions}
+          offset={relOffset}
+          move={(next) => {
+            setCrosshair([0, 0]);
+            move(next);
+          }}
+          mode={mode}
+          disabled={disabled}
+        />
+      )}
+    </Dialog.Root>
   );
-  if(!detailed)return <aside className="scenario-preview" {...material("card")}>
-    <h2>{rangeName}范围</h2>
-    {plot(false)}
-    {error ? <p className="inline-error" role="alert">{error}</p> : <div className="compact-force" aria-label="预计辅助输出">
-      <span>预计辅助输出</span>
-      {["横向","纵向"].map((axis,i)=><span key={axis}>{axis} <strong data-response-axis={i}>
-        {appliedResponse ? (appliedResponse[i]*100).toFixed(1)+"%" : "—"}
-      </strong></span>)}
-    </div>}
-    <button className="preview-details-link quiet" onClick={onOpenDetails}>查看详情 <span aria-hidden="true">→</span></button>
-  </aside>;
-  return <Dialog.Root open={observing} onOpenChange={open=>{
-    if(open){setPlaying(false);setTrackingDemo(false);}
-    setObserving(open);
-  }}>
-    <section className="algorithm-workspace">{details}</section>
-    {observing && g && <ActualSizeDialog geometry={g} dimensions={dimensions} offset={offset}
-      move={move} mode={mode} disabled={disabled} />}
-  </Dialog.Root>;
 });

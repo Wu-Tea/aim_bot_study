@@ -138,7 +138,7 @@ def main():
         expect(page.locator('.sectionnav button.active')).to_have_text('动作联动')
         advanced_input.fill(old)
         behavior_tab(page, '画面感知')
-        width=page.get_by_role('spinbutton',name='捕获宽度',exact=True)
+        width=page.get_by_role('spinbutton',name='采集宽度',exact=True)
         old_width=width.input_value();width.fill('1')
         behavior_tab(page, '目标规则');save.click()
         expect(width).to_be_visible();expect(width).to_be_focused()

@@ -8,56 +8,57 @@
   <style>
     #startup-screen {
       position: fixed; inset: 0; z-index: 1; pointer-events: none;
-      display: grid; grid-template: 56px minmax(0, 1fr) 39px / 224px minmax(0, 1fr);
-      overflow: hidden; background: var(--bg, #141414); color: #f2f2f2;
+      display: grid; grid-template: 52px minmax(0, 1fr) 34px / 216px minmax(0, 1fr);
+      overflow: hidden; background: var(--bg, #0e1116); color: #f1f4f9;
     }
     #startup-screen * { box-sizing: border-box; }
-    :where(#startup-screen) span { display: block; height: 12px; border-radius: 5px; background: #ffffff10; }
+    :where(#startup-screen) span { display: block; height: 12px; border-radius: 6px; background: rgba(255,255,255,0.065); }
     .startup-brand, .startup-bar {
-      display: flex; align-items: center; padding: 0 24px; border-bottom: 1px solid #ffffff0d;
+      display: flex; align-items: center; padding: 0 20px; border-bottom: 1px solid rgba(255,255,255,0.08);
     }
-    .startup-brand { font: 500 17px/24px "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI", sans-serif; }
-    .startup-bar span { width: 184px; height: 36px; border-radius: 10px; }
+    .startup-brand {
+      gap: 10px; border-right: 1px solid rgba(255,255,255,0.08);
+      font: 600 15px/22px "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI", sans-serif;
+    }
+    .startup-bar span { width: 192px; height: 32px; border-radius: 9px; }
     .startup-sidebar {
-      grid-row: 2 / 4; display: grid; align-content: start; gap: 22px; padding: 32px;
-      border-right: 1px solid #ffffff0d;
+      grid-row: 2 / 4; display: grid; align-content: start; gap: 18px; padding: 24px 16px;
+      border-right: 1px solid rgba(255,255,255,0.08);
     }
-    .startup-sidebar span { width: 82px; }
-    .startup-main { overflow: hidden; padding: 18px 32px 0 36px; }
-    .startup-main > span:first-child { width: 100px; height: 24px; margin: 4px 0 20px; }
-    .startup-main > span:nth-child(2) { width: min(332px, 100%); height: 40px; margin-bottom: 16px; }
-    .startup-panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 400px); gap: 16px; }
-    .startup-card { padding: 16px; background: var(--paper, #222223); border: 1px solid var(--material-edge, #ffffff16); border-radius: var(--radius-panel, 12px); }
-    .startup-card > span:first-child { width: 82px; height: 14px; margin-bottom: 15px; }
-    .startup-row { display: flex; align-items: center; justify-content: space-between; height: 46px; border-top: 1px solid #ffffff0d; }
+    .startup-sidebar span { width: 112px; height: 14px; }
+    .startup-main { overflow: hidden; padding: 20px 26px 0; }
+    .startup-main > span:first-child { width: 96px; height: 24px; margin-bottom: 16px; }
+    .startup-main > span:nth-child(2) { width: min(320px, 100%); height: 38px; border-radius: 10px; margin-bottom: 16px; }
+    .startup-panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(268px, 400px); gap: 14px; }
+    .startup-card { padding: 16px 18px; background: #161b22; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; }
+    .startup-card > span:first-child { width: 88px; height: 14px; margin-bottom: 14px; }
+    .startup-row { display: flex; align-items: center; justify-content: space-between; height: 46px; border-top: 1px solid rgba(255,255,255,0.055); }
     .startup-row > span:first-child { width: min(40%, 124px); }
-    .startup-row > span:last-child { width: 88px; height: 30px; border-radius: 9px; }
-    .startup-preview > span:last-child { height: 144px; margin: 0 auto; border: 1px dashed #ffffff16; background: none; }
-    .startup-footer { grid-column: 2; border-top: 1px solid #ffffff0d; }
+    .startup-row > span:last-child { width: 92px; height: 30px; border-radius: 9px; }
+    .startup-preview > span:last-child { height: 160px; margin: 0 auto; border: 1px dashed rgba(255,255,255,0.1); background: none; }
+    .startup-footer { grid-column: 2; border-top: 1px solid rgba(255,255,255,0.08); }
     @media (max-width: 1150px) {
-      #startup-screen { grid-template-columns: 176px minmax(0, 1fr); }
-      .startup-main { padding-inline: 28px; }
-      .startup-panels { grid-template-columns: minmax(0, 1fr) minmax(260px, .8fr); }
+      #startup-screen { grid-template-columns: 178px minmax(0, 1fr); }
+      .startup-main { padding-inline: 20px; }
     }
     @media (max-width: 900px) {
       #startup-screen { grid-template-columns: 60px minmax(0, 1fr); }
-      .startup-brand { width: 60px; overflow: hidden; padding: 0; justify-content: center; }
+      .startup-brand { padding: 0; justify-content: center; }
       .startup-brand strong { display: none; }
-      .startup-brand::after { content: ""; width: 20px; height: 14px; border: 2px solid #ffffff50; border-radius: 5px; }
-      .startup-sidebar { padding-inline: 19px; }
-      .startup-sidebar span { width: 20px; }
+      .startup-sidebar { padding-inline: 18px; }
+      .startup-sidebar span { width: 24px; }
     }
-    @media (max-width: 720px) {
+    @media (max-width: 820px) {
       .startup-panels { grid-template-columns: minmax(0, 1fr); }
       .startup-preview { display: none; }
     }
   </style>
 </head>
-<body style="margin: 0; background: var(--bg, #141414)">
+<body style="margin: 0; background: var(--bg, #0e1116)">
   <div id="startup-screen" role="status" aria-label="正在加载配置">
     <div class="startup-brand" aria-hidden="true"><strong>手柄助手</strong></div>
     <div class="startup-bar" aria-hidden="true"><span></span></div>
-    <div class="startup-sidebar" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+    <div class="startup-sidebar" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
     <div class="startup-main" aria-hidden="true">
       <span></span><span></span>
       <div class="startup-panels">
