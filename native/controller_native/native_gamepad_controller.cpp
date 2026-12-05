@@ -16,6 +16,26 @@ namespace {
 
 constexpr float kCueHoldReducedForceMaxTargetHeightRatio = 0.12f;
 
+pipeline_contract::Vec2f limit_assist_response(
+    pipeline_contract::Vec2f stick, pipeline_contract::Vec2f limits,
+    const AimResponseCurveConfig& curve) noexcept {
+    if (stick.x == 0.f && stick.y == 0.f) return stick;
+    auto response = forward_aim_response_curve(stick, curve);
+    const bool clear_x = limits.x <= 0.f && stick.x != 0.f;
+    const bool clear_y = limits.y <= 0.f && stick.y != 0.f;
+    if (clear_x) response.x = 0.f;
+    if (clear_y) response.y = 0.f;
+    const float fraction = std::hypot(limits.x > 0.f ? response.x / limits.x : 0.f,
+                                      limits.y > 0.f ? response.y / limits.y : 0.f);
+    if (fraction > 1.f) {
+        response.x /= fraction;
+        response.y /= fraction;
+    } else if (!clear_x && !clear_y) {
+        return stick;
+    }
+    return inverse_aim_response_curve(response, curve);
+}
+
 float cue_hold_bodylock_force_scale(
     const GamepadAiAimConfig& config,
     float normalized_target_height) noexcept {
@@ -1148,6 +1168,19 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
         shaping_request = normalized_aim_response_curve(response, controller_response_curve(config_), true);
     }
     shaped = dynamics_shaper_.shape(shaping_request, plan, dt);
+    const bool limit_assist = canonical_gamepad &&
+        plan.mode != pipeline_contract::ControlMode::Manual;
+    const auto& aim_curve = controller_response_curve(config_);
+    const auto& aim = config_.ai_aim;
+    const auto assist_limits = plan.mode == pipeline_contract::ControlMode::AdsAcquire
+        ? pipeline_contract::Vec2f{aim.ads_output_limit_x, aim.ads_output_limit_y}
+        : pipeline_contract::Vec2f{aim.bodylock_output_limit_x, aim.bodylock_output_limit_y};
+    if (limit_assist) {
+        // Slew and mode handoffs retain work in stick coordinates. Project
+        // that state back into the current profile's camera-response envelope.
+        shaped = limit_assist_response(shaped, assist_limits, aim_curve);
+        dynamics_shaper_.adopt(shaped);
+    }
     // Scale only AI, before arbitration. Physical input and recoil stay owned
     // independently; the physical ADS-ready signal selects full ADS strength.
     if (!canonical_gamepad && !last_tick_preparation_.scope.physical_ads_ready && hipfire_ratio != 1.0f) {
@@ -1287,6 +1320,12 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
             target_authoritative && !plan.observation_gap &&
                 !decision.handover_requested && !plan.manual_exit_requested,
             decision.target_changed);
+        // Independent axis ownership can change the radial curve's total
+        // response. Recheck an AI-only command before adding recoil.
+        if (limit_assist && manual_stick.x == 0.f && manual_stick.y == 0.f &&
+            (decision.stick.x != shaped.x || decision.stick.y != shaped.y)) {
+            decision.stick = limit_assist_response(decision.stick, assist_limits, aim_curve);
+        }
         decision.manual_passthrough_x = std::fabs(decision.stick.x-components.manual_stick.x) <= 1.e-6f;
         decision.manual_passthrough_y = std::fabs(decision.stick.y-components.manual_stick.y) <= 1.e-6f;
     }
@@ -1573,6 +1612,14 @@ void NativeGamepadController::observe_delivered_output(
         camera_response,
         {camera_response.x - recoil_response.x, camera_response.y - recoil_response.y},
         pending_response_ambiguous_, pending_unmodeled_disturbance_);
+}
+
+NativeGamepadController::DeliveredCameraResponse
+NativeGamepadController::delivered_camera_response() const noexcept {
+    if (aim_response_history_count_ == 0) return {};
+    const auto index = (aim_response_history_begin_ + aim_response_history_count_ - 1)
+        % kAimResponseHistoryCapacity;
+    return {aim_response_command_history_[index].stick, configured_response(config_, response_ads_)};
 }
 
 void NativeGamepadController::record_aim_response_command(

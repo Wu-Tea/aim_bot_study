@@ -48,7 +48,7 @@ def package(output, shared_bin=None):
             "tools/long_capture/validate.ps1", "tools/long_capture/README.txt",
         ):
             copy(relative)
-        for name in ("cod_native_runtime.exe", "fusion_canvas.exe", "SDL2.dll", "ViGEmClient.dll"):
+        for name in ("cod_native_runtime.exe", "canvas_preview.exe", "fusion_canvas.exe", "SDL2.dll", "ViGEmClient.dll"):
             copy(RELEASE / name)
         if shared_bin:
             marker = stage / "runtime_deps/tensorrt-bin.txt"

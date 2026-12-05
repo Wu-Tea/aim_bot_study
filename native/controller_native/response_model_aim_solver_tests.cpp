@@ -423,6 +423,47 @@ void register_response_model_aim_solver_tests(native_test::Registry& registry) {
         }
         require(ads&&body,"handoff fixture must exercise both phases");
     });
+    registry.add_case("BaseBodyLock", "smoothed_output_obeys_hot_profile_limits", [] {
+        auto cfg = incident_fixture::base_config(40, 190);
+        cfg.ai_aim.normalized_assist_parameters = true;
+        cfg.ai_aim.bodylock_output_limit_x = cfg.ai_aim.bodylock_output_limit_y = 1;
+        cfg.ai_aim.bodylock_response_time_x_ms = cfg.ai_aim.bodylock_response_time_y_ms = 10;
+        cfg.ai_aim.ads_completion_fresh_frames = 3;
+        cfg.aim_response_curve.algorithm = AimResponseCurveAlgorithm::CodDynamicLegacyLut;
+        double now = 10;
+        NativeGamepadController controller(cfg, &now);
+        incident_fixture::TargetSpec spec;
+        spec.observation_id = 1;
+        spec.selector_generation = 7;
+        spec.has_enemy_cue = spec.enemy_identity_confirmed = true;
+        int frame = 0;
+        auto physical = incident_fixture::ads_input();
+        const auto step = [&](float x, float y) {
+            now += .005;
+            controller.submit_vision_snapshot(incident_fixture::observed_snapshot(spec, ++frame, now, x, y));
+            controller.build_output(physical);
+            return controller.delivered_camera_response().fraction;
+        };
+        for (int i = 0; i < 12; ++i) step(0, 0);
+        pipeline_contract::Vec2f before;
+        for (int i = 0; i < 24; ++i) before = step(97, -97);
+        require(controller.last_target_plan().mode == pipeline_contract::ControlMode::BodyLockFollow,
+            "fixture must exercise follow");
+        require(std::fabs(before.x) > .3f && std::fabs(before.y) > .3f,
+            "fixture must preload the smoother above the new limits");
+
+        cfg.ai_aim.bodylock_output_limit_x = 0;
+        cfg.ai_aim.bodylock_output_limit_y = .3f;
+        controller.apply_hot_config(cfg);
+        const auto after = step(97, -97);
+        require_near(after.x, 0, .00001f, "revoked axis kept smoothed work");
+        require(std::fabs(after.y) <= .30001f, "smoothed work exceeded the new vertical ceiling");
+
+        physical.right_x = .9f;
+        step(97, -97);
+        require_near(controller.last_output_components().before_recoil_stick.x, .9f,
+            .00001f, "assist ceiling attenuated the manual axis");
+    });
     registry.add_case("BaseBodyLock","camera_gain_change_preserves_physical_target_motion", [] {
         BodylockTargetMotionObserver observer;
         for(int i=0;i<16;++i) {

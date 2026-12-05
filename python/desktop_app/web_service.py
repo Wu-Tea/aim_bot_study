@@ -81,6 +81,7 @@ class WorkspaceService:
         self.states = {}
         self.imports = {}
         self.policy = None
+        self.canvas = None
         self.upgrade_warning = ''
 
     def _validator(self, game):
@@ -201,7 +202,35 @@ class WorkspaceService:
         status.pop('output', None)
         return status
 
+    def close_canvas(self):
+        with self.lock:
+            if self.canvas is not None:
+                self.canvas.close()
+                self.canvas = None
+
     def _dispatch(self, command, p):
+        if command == 'canvas_begin':
+            from .canvas_preview import CanvasPreview
+            doc, _ = self._candidate(p['draft'])
+            self.close_canvas()
+            self.canvas = CanvasPreview(self.manager.executable.with_name('canvas_preview.exe'),
+                                        toml_text(projection(doc)), p['scene'])
+            return dict(id=self.canvas.id, hz=self.canvas.hz)
+        if command == 'canvas_end':
+            if self.canvas is not None and self.canvas.id == p['id']:
+                self.close_canvas()
+            return
+        if command == 'canvas_frames':
+            if self.canvas is None or self.canvas.id != p['id']:
+                raise ValueError('画布试算已结束。')
+            try:
+                # Four display frames per bridge crossing. Native time is independent
+                # of the 60 Hz presentation clock and retains fractional control ticks.
+                cruise = p.get('cruise', 'horizontal')
+                return [self.canvas.advance(1 / 60, p['speed'], cruise) for _ in range(4)]
+            except Exception:
+                self.close_canvas()
+                raise
         if command == 'capture':
             if type(p.get('enabled')) is not bool:
                 raise ValueError('性能采集必须是开关值。')
@@ -438,21 +467,34 @@ class WorkspaceService:
         if p['mode']=='acquire':
             limits=(n('gamepad.ads.output_limit_x'),n('gamepad.ads.output_limit_y'))
             horizon=n('gamepad.ads.response_time_ms')/1000
-            def response(px):
-                return acquisition_example(self.policy,g['normalized_height'],*limits,px,y,
+            def response(px, py=y):
+                return acquisition_example(self.policy,g['normalized_height'],*limits,px,py,
                     nominal_horizon=horizon,output_limits=True,**extra)
         else:
             times=(n('gamepad.bodylock.response_time_x_ms'),n('gamepad.bodylock.response_time_y_ms'))
             limits=(n('gamepad.bodylock.output_limit_x'),n('gamepad.bodylock.output_limit_y'))
-            def response(px):
-                return follow_response_example(self.policy,*times,*limits,px,y,**extra)
+            def response(px, py=y):
+                return follow_response_example(self.policy,*times,*limits,px,py,**extra)
         # The stationary scenario already supplies a measured point. Observation
         # noise handling in the runtime does not threshold the resulting stick.
-        def stick(px): return response(px)['stick']
+        def stick(px, py=y): return response(px, py)['stick']
         g.update(width=width,height=height,body_width=bw,body_height=bh,admission=admission(self.policy,bw,bh,width,height),
             stick=stick(x))
-        if p.get('motion') is True:
+        motion = p.get('motion')
+        if motion is True:
             # Bounded path samples reuse the exact static preview calculation.
             # Browser playback never sends a per-frame RPC or actuator command.
             g['samples']=[{'x':width*(i/160-.5),'stick':stick(width*(i/160-.5))} for i in range(161)]
+        elif motion == '2d':
+            # Compact 2D grid for standalone random-direction cruise (zero per-frame RPCs).
+            steps = 24
+            g['samples_2d'] = {
+                'cols': steps + 1,
+                'rows': steps + 1,
+                'sticks': [
+                    stick(width * (i / steps - .5), height * (j / steps - .5))
+                    for j in range(steps + 1)
+                    for i in range(steps + 1)
+                ],
+            }
         return g
