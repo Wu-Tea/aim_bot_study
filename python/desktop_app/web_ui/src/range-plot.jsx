@@ -2,7 +2,7 @@ import React, { useId, useRef } from "react";
 import { TargetSilhouette } from "./target-silhouette";
 
 // Coordinates stay in capture pixels, independently of the rendered size or DPI.
-export function RangePlot({ geometry: g, offset, setOffset, mode, width, height, disabled, observation = false, center=[0,0], detail=false, points, setPoints, actualWidth }) {
+export function RangePlot({ geometry: g, offset, setOffset, mode, width, height, disabled, observation = false, center=[0,0], detail=false, points, setPoints, actualWidth, crosshair = [0, 0], trail, response }) {
   const pattern = useId();
   const drag = useRef(null);
   const interactive = !disabled && !!g;
@@ -23,9 +23,10 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
     drag.current = null;
     delete event.currentTarget.dataset.dragging;
   };
+  const [cx, cy] = crosshair;
   const inView = Math.abs(offset[0]-center[0]) <= width / 2 && Math.abs(offset[1]-center[1]) <= height / 2;
-  const crosshairInView = Math.abs(center[0]) <= width / 2 && Math.abs(center[1]) <= height / 2;
-  const outsideCapture = g && (Math.abs(offset[0]) > g.width / 2 || Math.abs(offset[1]) > g.height / 2);
+  const crosshairInView = Math.abs(cx-center[0]) <= width / 2 && Math.abs(cy-center[1]) <= height / 2;
+  const outsideCapture = g && (Math.abs(offset[0]-cx) > g.width / 2 || Math.abs(offset[1]-cy) > g.height / 2);
   return (
     <div
       className={actualSize ? "observation-surface actual-size-surface" : observation ? "observation-surface" : "preview-surface"}
@@ -69,10 +70,10 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
         </defs>
         <rect x={center[0]-width / 2} y={center[1]-height / 2} width={width} height={height} fill={`url(#${pattern})`} />
         {g && <>
-          {observation&&!actualSize&&<rect className="observation-capture-frame" x={-g.width / 2} y={-g.height / 2} width={g.width} height={g.height}
+          {observation&&!actualSize&&<rect className="observation-capture-frame" x={cx-g.width / 2} y={cy-g.height / 2} width={g.width} height={g.height}
             fill="none" stroke="var(--muted)" strokeOpacity="0.65" strokeDasharray="5 7" vectorEffect="non-scaling-stroke" />}
           {[["radius", "acquire"], ["follow_radius", "follow"]].map(([key, stage]) => ((observation && !actualSize) || stage === mode) && (
-            <circle key={key} data-range={stage} r={g[key]} fill="none"
+            <circle key={key} data-range={stage} cx={cx} cy={cy} r={g[key]} fill="none"
               stroke={stage === mode ? "var(--accent)" : "var(--muted)"}
               strokeWidth={stage === mode ? 1.5 : 0.5} vectorEffect="non-scaling-stroke"
               strokeDasharray={stage === mode ? "7 7" : "2 8"} />
@@ -81,10 +82,15 @@ export function RangePlot({ geometry: g, offset, setOffset, mode, width, height,
             <TargetSilhouette geometry={g} points={points} setPoints={setPoints} disabled={disabled}
               stopMotion={()=>setOffset(offset)} />
           </g>
-          <path d={`M0 0L${offset.join(" ")}`} stroke="var(--muted)" strokeDasharray="4 6" vectorEffect="non-scaling-stroke" />
+          <path d={`M${cx} ${cy}L${offset.join(" ")}`} stroke="var(--muted)" strokeDasharray="4 6" vectorEffect="non-scaling-stroke" />
           {actualSize && <circle data-target-hit="true" cx={offset[0]} cy={offset[1]} r="12" fill="transparent" />}
           <circle data-target="true" cx={offset[0]} cy={offset[1]} r={Math.min(6,width/65)} fill="var(--accent)" />
-          <path data-crosshair="true" d="M-12 0H12M0-12V12" stroke="var(--ink)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          {trail?.length > 1 && <polyline points={trail.map(point => point.join(",")).join(" ")}
+            fill="none" stroke="var(--success)" strokeOpacity="0.55" strokeWidth="2" vectorEffect="non-scaling-stroke"/>}
+          {response && Math.hypot(...response) > .01 && <line x1={cx} y1={cy}
+            x2={cx+response[0]*120} y2={cy-response[1]*120} stroke="var(--success)"
+            strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>}
+          <path transform={`translate(${cx},${cy})`} data-crosshair="true" d="M-12 0H12M0-12V12" stroke="var(--ink)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
         </>}
       </svg>
       {observation && g && inView && <span className="preview-target-label" style={{

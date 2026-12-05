@@ -1138,7 +1138,7 @@ function App() {
                           </>}
                         </div>
                         <div hidden={page !== "scenario" && (page !== "tuning" || tab !== "target")}>
-                          <Preview key={selected} valuesJson={geometryValuesJson} disabled={!!busy}
+                          <Preview key={selected} draft={draft} valuesJson={geometryValuesJson} disabled={!!busy}
                             modelWidth={selectedModel ? draft.values["runtime.vision.tensor_width"] : null}
                             modelHeight={selectedModel ? draft.values["runtime.vision.tensor_height"] : null}
                             mode={previewMode} setMode={setPreviewMode}

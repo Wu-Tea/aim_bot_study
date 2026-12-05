@@ -16,6 +16,10 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_architecture}
 file(READ "${_architecture}" _architecture_json)
 string(JSON COD_CONTROL_ARCHITECTURE_VERSION GET "${_architecture_json}" version)
 
+add_executable(canvas_preview runtime_app/canvas_preview.cpp)
+cod_native_defaults(canvas_preview)
+target_link_libraries(canvas_preview PRIVATE controller_native_core)
+
 add_executable(cod_native_runtime
     runtime_app/main.cpp
     runtime_app/runtime_loop.cpp
@@ -52,6 +56,7 @@ target_compile_definitions(cod_native_runtime PRIVATE
     COD_CONTROL_ARCHITECTURE_VERSION=${COD_CONTROL_ARCHITECTURE_VERSION}
     COD_CONTROL_EVENT_SCHEMA_VERSION=2
     $<$<BOOL:${NATIVE_ENABLE_VIGEM}>:NATIVE_ENABLE_VIGEM>)
+add_dependencies(cod_native_runtime canvas_preview)
 target_link_libraries(cod_native_runtime PRIVATE
     vision_native_core
     controller_native_core

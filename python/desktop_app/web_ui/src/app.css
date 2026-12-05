@@ -169,7 +169,10 @@
   .scene-result dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 .algorithm-stage .scenario-motion select { flex: 0 1 120px; }
-.algorithm-stage .scenario-motion { margin-top: 12px; }
+.algorithm-stage .scenario-motion { margin-top: 12px; flex-wrap: wrap; }
+.scenario-cruise-speed { display: inline-flex; align-items: center; gap: 6px; font-size: var(--font-small); white-space: nowrap; }
+.scenario-cruise-speed input { width: 84px; }
+.scenario-cruise-speed span { min-width: 8ch; font-variant-numeric: tabular-nums; text-align: end; }
 .algorithm-stage .decision-panel, .scenario-setup .reference-settings { border-top: 1px solid var(--line-muted); padding-top: 10px; }
 .scenario-sidebar .preview-options { padding-inline: 0; }
 .reference-settings { margin-top: 16px; font-size: var(--font-small); }
