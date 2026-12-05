@@ -1,6 +1,7 @@
 import { Select } from "./controls";
 import React, { useState, useEffect, useRef, useMemo, memo } from "react";
 import { rpc } from "./bridge";
+import { useCanvasController } from "./use-canvas-controller";
 import { Dialog } from "radix-ui";
 import {
   X,
@@ -10,11 +11,46 @@ import {
   Crosshair,
   SlidersHorizontal,
   Maximize2,
-  Zap,
 } from "lucide-react";
 import { RangePlot } from "./range-plot";
 import { POSES, POSE_ASSETS, referencePoints } from "./pose-assets";
 import { material } from "./materials";
+
+function pickRandomHeading(state, initial) {
+  let angle = 0;
+  if (initial) {
+    do {
+      angle = Math.random() * Math.PI * 2;
+    } while (Math.abs(Math.sin(angle)) < 0.35);
+  } else {
+    const delta = 0.65 + Math.random() * (2.5 - 0.65);
+    const sign = Math.random() < 0.5 ? -1 : 1;
+    angle = Math.atan2(state.vy, state.vx) + sign * delta;
+  }
+  state.vx = Math.cos(angle);
+  state.vy = Math.sin(angle);
+  state.timer = 0.55 + Math.random() * (1.35 - 0.55);
+  state.active = true;
+}
+
+function sampleStick2D(grid, rx, ry, w, h) {
+  if (!grid || !w || !h) return null;
+  const { cols, rows, sticks } = grid;
+  const fx = Math.max(0, Math.min(cols - 1, (rx / w + 0.5) * (cols - 1)));
+  const fy = Math.max(0, Math.min(rows - 1, (ry / h + 0.5) * (rows - 1)));
+  const x0 = Math.floor(fx), x1 = Math.min(cols - 1, x0 + 1);
+  const y0 = Math.floor(fy), y1 = Math.min(rows - 1, y0 + 1);
+  const tx = fx - x0, ty = fy - y0;
+  const s00 = sticks[y0 * cols + x0];
+  const s10 = sticks[y0 * cols + x1];
+  const s01 = sticks[y1 * cols + x0];
+  const s11 = sticks[y1 * cols + x1];
+  if (!s00 || !s10 || !s01 || !s11) return null;
+  const mix = (i) =>
+    (s00[i] * (1 - tx) + s10[i] * tx) * (1 - ty) +
+    (s01[i] * (1 - tx) + s11[i] * tx) * ty;
+  return [mix(0), mix(1)];
+}
 
 function ActualSizeDialog({ geometry, dimensions, offset, move, mode, disabled }) {
   const readViewport = () => [window.innerWidth, window.innerHeight, window.devicePixelRatio];
@@ -95,6 +131,7 @@ function OffsetInput({ label, value, limit, onChange }) {
 }
 
 export const Preview = memo(function Preview({
+  draft,
   valuesJson,
   modelWidth,
   modelHeight,
@@ -123,7 +160,19 @@ export const Preview = memo(function Preview({
   const [observing, setObserving] = useState(false);
   const [focus, setFocus] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [cruiseMode, setCruiseMode] = useState("horizontal");
   const [speed, setSpeed] = useState(100);
+  const cruiseSpeed = useRef(speed);
+  const cruiseModeRef = useRef(cruiseMode);
+  const cruiseDirection = useRef(1);
+  const randomCruise = useRef({ active: false, vx: 1, vy: 0, timer: 0 });
+  const [controllerError, setControllerError] = useState("");
+  useEffect(() => { cruiseSpeed.current = speed; }, [speed]);
+  useEffect(() => {
+    cruiseModeRef.current = cruiseMode;
+    if (cruiseMode !== "random") randomCruise.current.active = false;
+  }, [cruiseMode]);
+  useEffect(() => { cruiseDirection.current = pose === "run_left" ? -1 : 1; }, [pose]);
   const [showPoints, setShowPoints] = useState(false);
   const [points, setPoints] = useState(() => referencePoints("standing"));
 
@@ -141,21 +190,26 @@ export const Preview = memo(function Preview({
     [offset, crosshair],
   );
   const [sampleOffset, setSampleOffset] = useState(relOffset);
-  const horizontalPlayback = playing && !trackingDemo;
-  const requestY = horizontalPlayback ? relOffset[1] : sampleOffset[1];
-  const requestX = horizontalPlayback ? 0 : sampleOffset[0];
+  const cruisePlayback = playing && !trackingDemo;
+  const horizontalPlayback = cruisePlayback && cruiseMode === "horizontal";
+  const randomPlayback = cruisePlayback && cruiseMode === "random";
+  const playbackMotion = !cruisePlayback ? false : randomPlayback ? "2d" : true;
+  const requestY = horizontalPlayback ? relOffset[1] : randomPlayback ? 0 : sampleOffset[1];
+  const requestX = cruisePlayback ? 0 : sampleOffset[0];
 
   const sceneKey = useMemo(
-    () => JSON.stringify([valuesJson, mode, height, pose, horizontalPlayback]),
-    [valuesJson, mode, height, pose, horizontalPlayback],
+    () => JSON.stringify([valuesJson, mode, height, pose]),
+    [valuesJson, mode, height, pose],
   );
-  const key = useMemo(() => sceneKey + "/" + requestX + "/" + requestY, [sceneKey, requestX, requestY]);
+  const key = useMemo(
+    () => [sceneKey, playbackMotion, requestX, requestY].join("/"),
+    [sceneKey, playbackMotion, requestX, requestY],
+  );
   const needsSample =
     active &&
-    !horizontalPlayback &&
+    !trackingDemo && !cruisePlayback &&
     (relOffset[0] !== sampleOffset[0] || relOffset[1] !== sampleOffset[1]) &&
     (geometry?.key === key || !!error);
-
   useEffect(() => {
     if (!needsSample) return;
     const timer = setTimeout(
@@ -178,7 +232,7 @@ export const Preview = memo(function Preview({
         pose,
         offset: [requestX, requestY],
         body_aspect: asset.crop[2] / asset.crop[3],
-        motion: horizontalPlayback,
+        motion: playbackMotion,
       })
         .then((g) => {
           if (alive && serial === request.current) {
@@ -204,89 +258,63 @@ export const Preview = memo(function Preview({
   const latestGeometry = useRef(geometry);
   latestGeometry.current = geometry;
   const ready = geometry?.sceneKey === sceneKey;
-  // Integrate the preview service’s signed stick sample in screen coordinates.
+  const [nativeFrame, resetController] = useCanvasController({
+    draft, sceneKey, visible: detailed && active && !disabled, running: trackingDemo && ready,
+    getScene: () => ({
+      target: currentOffset.current, crosshair: currentCrosshair.current,
+      size: [geometry.body_width, geometry.body_height], direction: cruiseDirection.current, mode,
+    }),
+    getSpeed: () => playing ? cruiseSpeed.current : 0,
+    getCruiseMode: () => cruiseModeRef.current,
+    onFrame: (frame) => {
+      cruiseDirection.current = frame.direction;
+      currentOffset.current = frame.target;
+      currentCrosshair.current = frame.crosshair;
+      setOffset(frame.target);
+      setCrosshair(frame.crosshair);
+      setTrail((points) => [...points.slice(-26), frame.crosshair]);
+    },
+    onError: (message) => { setTrackingDemo(false); setPlaying(false); setControllerError(message); },
+  });
+  // Target-only cruise needs neither a controller nor a per-frame bridge request.
   useEffect(() => {
-    if (!detailed || disabled || !active || !ready) return;
-    const shouldAnimate = playing || trackingDemo;
-    if (!shouldAnimate) return;
-
-    let frame;
-    let previous;
-    let strafeDir = pose === "run_left" ? -1 : 1;
-
+    if (!detailed || disabled || !active || !ready || !playing || trackingDemo) return;
+    resetController();
+    let frame, previous;
     const tick = (now) => {
-      const geometry = latestGeometry.current;
-      if (!geometry) return;
-      // Keep the local illustration at the existing 30 fps preview cadence.
-      if (previous !== undefined && now - previous < 1000 / 30 - 1) {
-        frame = requestAnimationFrame(tick);
-        return;
-      }
-      const dt = previous === undefined ? 0 : Math.min((now - previous) / 1000, 0.05);
-      previous = now;
-
-      let [tx, ty] = currentOffset.current;
-      let [cx, cy] = currentCrosshair.current;
-
-      // 1. Target motion when playing
-      if (playing && dt > 0) {
-        const bound = Math.min(geometry.width * 0.42, 340);
-        tx += strafeDir * speed * dt;
-        if (tx > bound) {
-          tx = bound;
-          strafeDir = -1;
-        } else if (tx < -bound) {
-          tx = -bound;
-          strafeDir = 1;
+      if (previous === undefined) previous = now;
+      const dt = (now - previous) / 1000;
+      if (dt >= 1 / 60 - .001) {
+        previous = now;
+        const boundX = Math.min(latestGeometry.current.width * .42, 340);
+        const [x, y] = currentOffset.current;
+        const stepDt = Math.min(dt, .05);
+        if (cruiseModeRef.current === "random") {
+          const boundY = Math.min(latestGeometry.current.height * .42, 240);
+          const r = randomCruise.current;
+          if (!r.active || r.timer <= 0) pickRandomHeading(r, !r.active);
+          let nx = x + r.vx * cruiseSpeed.current * stepDt;
+          let ny = y + r.vy * cruiseSpeed.current * stepDt;
+          r.timer -= stepDt;
+          if (nx > boundX) { nx = boundX; r.vx = -Math.abs(r.vx); }
+          if (nx < -boundX) { nx = -boundX; r.vx = Math.abs(r.vx); }
+          if (ny > boundY) { ny = boundY; r.vy = -Math.abs(r.vy); }
+          if (ny < -boundY) { ny = -boundY; r.vy = Math.abs(r.vy); }
+          cruiseDirection.current = r.vx < 0 ? -1 : 1;
+          currentOffset.current = [nx, ny];
+        } else {
+          const next = x + cruiseDirection.current * cruiseSpeed.current * stepDt;
+          if (next > boundX) cruiseDirection.current = -1;
+          if (next < -boundX) cruiseDirection.current = 1;
+          currentOffset.current = [Math.max(-boundX, Math.min(boundX, next)), y];
         }
-        currentOffset.current = [tx, ty];
-        setOffset([tx, ty]);
+        setOffset(currentOffset.current);
       }
-
-      // 2. Local crosshair movement simulation driven by current profile parameters
-      if (trackingDemo && dt > 0) {
-        const dx = tx - cx;
-        const dy = ty - cy;
-        const dist = Math.hypot(dx, dy);
-        const admitted = geometry.admission[mode === "acquire" ? "pickup" : "tracking"];
-        const activeRadius = mode === "acquire" ? geometry.radius : geometry.follow_radius;
-        const inWindow = Math.abs(dx) <= geometry.width / 2 && Math.abs(dy) <= geometry.height / 2;
-        if (!playing && (!admitted || !inWindow || dist > activeRadius)) {
-          setTrackingDemo(false);
-          return;
-        }
-        if (admitted && inWindow && dist <= activeRadius) {
-          const scale = geometry.preview_pixels_per_second * dt;
-          const step = (delta, command) => Math.sign(delta) === Math.sign(command)
-            ? Math.sign(delta) * Math.min(Math.abs(delta), Math.abs(command) * scale)
-            : 0;
-          const stepX = step(dx, geometry.stick[0]);
-          const stepY = step(dy, -geometry.stick[1]);
-          if (!stepX && !stepY) {
-            if (!playing && dx === geometry.sampledAt[0] && dy === geometry.sampledAt[1]) {
-              setTrackingDemo(false);
-              return;
-            }
-            frame = requestAnimationFrame(tick);
-            return;
-          }
-          cx += stepX;
-          cy += stepY;
-          currentCrosshair.current = [cx, cy];
-          setCrosshair([cx, cy]);
-          setTrail((prev) => {
-            const next = [...prev.slice(-26), [cx, cy]];
-            return next;
-          });
-        }
-      }
-
       frame = requestAnimationFrame(tick);
     };
-
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [detailed, playing, trackingDemo, disabled, active, ready, speed, pose, mode]);
+  }, [detailed, disabled, active, ready, playing, trackingDemo, resetController]);
 
   useEffect(() => {
     const hide = () => {
@@ -308,6 +336,8 @@ export const Preview = memo(function Preview({
   }, [detailed]);
 
   const move = (value) => {
+    resetController();
+    randomCruise.current.active = false;
     setPlaying(false);
     setTrackingDemo(false);
     setOffset(value);
@@ -318,20 +348,18 @@ export const Preview = memo(function Preview({
     setPoints(referencePoints(value));
   };
 
-  // One-click Snap Demo: positions crosshair away from target inside pickup ring and tracks in!
-  const runSnapDemo = () => {
-    const r = geometry ? (mode === "acquire" ? geometry.radius : geometry.follow_radius) : 140;
-    const startOffset = Math.min(r * 0.78, (geometry?.width ?? 640) * 0.32);
-    setPlaying(false);
-    setTrackingDemo(true);
-    setCrosshair([-startOffset * 0.5, 18]);
-    setOffset([startOffset * 0.5, -14]);
-    setTrail([[-startOffset * 0.5, 18]]);
+  const toggleTracking = () => {
+    setControllerError("");
+    setTrackingDemo(!trackingDemo);
   };
 
   const resetScene = () => {
+    resetController();
+    setControllerError("");
     setPlaying(false);
     setTrackingDemo(false);
+    cruiseDirection.current = pose === "run_left" ? -1 : 1;
+    randomCruise.current = { active: false, vx: 1, vy: 0, timer: 0 };
     setCrosshair([0, 0]);
     setOffset([96, -12]);
     setTrail([]);
@@ -348,7 +376,11 @@ export const Preview = memo(function Preview({
       : Number(parsedValues["gamepad.bodylock.arrival_radius_px"] ?? 0);
   const rangeName = mode === "acquire" ? "定位抓取" : "跟枪抓取";
   const sample = g?.samples?.[Math.max(0, Math.min(160, Math.round((relOffset[0] / w + 0.5) * 160)))];
-  const stick = horizontalPlayback ? sample?.stick : g?.stick;
+  const stick = horizontalPlayback
+    ? sample?.stick
+    : randomPlayback
+      ? sampleStick2D(g?.samples_2d, relOffset[0], relOffset[1], w, h)
+      : g?.stick;
   const admitted = g?.admission[mode === "acquire" ? "pickup" : "tracking"];
   const distance = Math.hypot(relOffset[0], relOffset[1]);
   const inCapture = Math.abs(relOffset[0]) <= w / 2 && Math.abs(relOffset[1]) <= h / 2;
@@ -357,17 +389,18 @@ export const Preview = memo(function Preview({
   const state = !g
     ? "正在计算"
     : !inCapture
-      ? "捕捉窗外"
+      ? "采集窗外"
     : !admitted
       ? "尺寸不符"
       : !inside
         ? "范围外"
         : settled
-          ? "已到收力范围"
+          ? "已入减速范围"
           : `${rangeName}中`;
 
   const demoHeight = Math.max(radius * 2.8, h, w * 0.75);
-  const appliedStick = g?.sceneKey === sceneKey ? (admitted && inside ? stick : [0, 0]) : null;
+  const appliedResponse = nativeFrame ? nativeFrame.response :
+    !trackingDemo && g?.sceneKey === sceneKey ? (admitted && inside ? stick : [0, 0]) : null;
   const detailSpan = Math.max(g?.body_width ?? 40, g?.body_height ?? 100) * 1.45;
 
   // Wide 16:9 simulated game viewport so capture window sits naturally inside the simulated screen!
@@ -379,15 +412,14 @@ export const Preview = memo(function Preview({
       : [0, 0];
 
   const setDistance = (next) => {
-    setCrosshair([0, 0]);
-    setTrail([]);
-    move(distance ? relOffset.map((value) => (value / distance) * next) : [next, 0]);
+    const delta = distance ? relOffset.map((value) => (value / distance) * next) : [next, 0];
+    move([crosshair[0] + delta[0], crosshair[1] + delta[1]]);
   };
 
   const dimensions = (
     <dl className="observation-dimensions" aria-label="场景尺寸">
       <div>
-        <dt>采集画面</dt>
+        <dt>采集窗口</dt>
         <dd>{g ? `${w} × ${h} px` : "—"}</dd>
       </div>
       <div>
@@ -428,22 +460,22 @@ export const Preview = memo(function Preview({
             {error}
           </p>
         ) : (
-          <div className="compact-force" aria-label="预计摇杆输出">
+          <div className="compact-force" aria-label="预计辅助输出">
             <div className="compact-force-row">
-              <span>预计摇杆输出</span>
+              <span>预计辅助输出</span>
               <span>
                 距准星 <strong>{distance.toFixed(1)} px</strong>
               </span>
             </div>
             <div className="force-meters">
               {["横向", "纵向"].map((axis, i) => {
-                const pct = appliedStick ? Math.min(100, Math.abs(appliedStick[i]) * 100) : 0;
+                const pct = appliedResponse ? Math.min(100, Math.abs(appliedResponse[i]) * 100) : 0;
                 return (
                   <div className="force-meter" key={axis}>
                     <div className="force-meter-head">
                       <span>{axis}</span>
                       <strong data-response-axis={i}>
-                        {appliedStick ? (appliedStick[i] * 100).toFixed(1) + "%" : "—"}
+                        {appliedResponse ? (appliedResponse[i] * 100).toFixed(1) + "%" : "—"}
                       </strong>
                     </div>
                     <div className="force-bar">
@@ -464,8 +496,8 @@ export const Preview = memo(function Preview({
   }
 
   // ── Full-Stage Interactive Scenario Simulator (场景试算) ─────────────────
-  const stickX = appliedStick ? appliedStick[0] * 100 : null;
-  const stickY = appliedStick ? appliedStick[1] * 100 : null;
+  const responseX = appliedResponse ? appliedResponse[0] * 100 : null;
+  const responseY = appliedResponse ? appliedResponse[1] * 100 : null;
 
   return (
     <Dialog.Root
@@ -494,14 +526,11 @@ export const Preview = memo(function Preview({
               setPoints={setPoints}
               crosshairPos={crosshair}
               trail={trail}
-              stickVector={appliedStick}
+              responseVector={appliedResponse}
               arrivalRadius={arrivalRadius}
               modelWidth={modelWidth}
               modelHeight={modelHeight}
-              onStageClick={(x, y) => {
-                setPlaying(false);
-                setOffset([x, y]);
-              }}
+              onStageClick={(x, y) => move([x, y])}
             />
           </div>
 
@@ -517,7 +546,7 @@ export const Preview = memo(function Preview({
                 value={focus ? "detail" : "overview"}
                 onChange={(e) => setFocus(e.target.value === "detail")}
               >
-                <option value="overview">完整捕捉窗</option>
+                <option value="overview">完整采集窗</option>
                 <option value="detail">放大目标</option>
               </Select>
               <Dialog.Trigger asChild>
@@ -533,21 +562,23 @@ export const Preview = memo(function Preview({
           <div className="hud-bar hud-top-right">
             <div className="hud-pill hud-telemetry" aria-label="试算结果">
               <span className="scenario-state" data-admitted={!!admitted} data-inside={inside}>
-                {pending && !trackingDemo ? "计算中" : state}
+                {trackingDemo
+                  ? nativeFrame ? ({ ads_snap: "定位抓取", body_lock: "跟枪抓取", manual: "手动直通" }[nativeFrame.mode] ?? nativeFrame.mode) + " · 控制 " + Number(nativeFrame.hz.toFixed(2)) + " Hz" : "正在启动试算"
+                  : pending ? "计算中" : state}
               </span>
               <span className="hud-metric">
                 距准星 <strong>{distance.toFixed(1)} px</strong>
               </span>
               <span className="hud-metric">
-                横向 <strong data-response-axis={0}>{stickX !== null ? stickX.toFixed(1) + "%" : "—"}</strong>
+                横向响应 <strong data-response-axis={0}>{responseX !== null ? responseX.toFixed(1) + "%" : "—"}</strong>
                 <span className="hud-mini-bar">
-                  <i style={{ width: `${Math.min(100, Math.abs(stickX ?? 0))}%` }} />
+                  <i style={{ width: `${Math.min(100, Math.abs(responseX ?? 0))}%` }} />
                 </span>
               </span>
               <span className="hud-metric">
-                纵向 <strong data-response-axis={1}>{stickY !== null ? stickY.toFixed(1) + "%" : "—"}</strong>
+                纵向响应 <strong data-response-axis={1}>{responseY !== null ? responseY.toFixed(1) + "%" : "—"}</strong>
                 <span className="hud-mini-bar">
-                  <i style={{ width: `${Math.min(100, Math.abs(stickY ?? 0))}%` }} />
+                  <i style={{ width: `${Math.min(100, Math.abs(responseY ?? 0))}%` }} />
                 </span>
               </span>
             </div>
@@ -557,7 +588,7 @@ export const Preview = memo(function Preview({
           <div className="hud-legend" aria-hidden="true">
             <span>
               <i className="lg-capture" />
-              捕捉窗口 {g ? `${w}×${h}` : "—"}
+              采集窗口 {g ? `${w}×${h}` : "—"}
             </span>
             <span>
               <i className="lg-ads" />
@@ -576,11 +607,12 @@ export const Preview = memo(function Preview({
                 type="button"
                 className="primary"
                 disabled={disabled || !g || !!error}
-                onClick={runSnapDemo}
-                title="将目标置于范围边缘，演示当前配置的准星拉枪与稳态过程"
+                aria-pressed={trackingDemo}
+                onClick={toggleTracking}
+                title="从当前准星位置追踪画布中的目标"
               >
-                <Zap size={13} />
-                <span>演示准星移动</span>
+                {trackingDemo ? <Pause size={13} /> : <Crosshair size={13} />}
+                <span>{trackingDemo ? "暂停准星移动" : "演示准星移动"}</span>
               </button>
               <button
                 type="button"
@@ -591,33 +623,21 @@ export const Preview = memo(function Preview({
                 {playing ? <Pause size={13} /> : <Play size={13} />}
                 <span>{playing ? "暂停巡航" : "目标巡航"}</span>
               </button>
-              <button
-                type="button"
-                className={trackingDemo ? "active-toggle" : "quiet"}
-                aria-pressed={trackingDemo}
-                onClick={() => {
-                  setTrackingDemo((v) => {
-                    if (v) {
-                      setCrosshair([0, 0]);
-                      setTrail([]);
-                    }
-                    return !v;
-                  });
-                }}
-                title="按当前配置的试算摇杆输出移动准星"
-              >
-                <Crosshair size={13} />
-                <span>准星追踪</span>
-              </button>
               <Select
-                aria-label="目标移动速度"
-                value={speed}
-                onChange={(e) => setSpeed(Number(e.target.value))}
+                aria-label="巡航方向"
+                value={cruiseMode}
+                onChange={(e) => setCruiseMode(e.target.value)}
               >
-                <option value="50">50 px/s</option>
-                <option value="100">100 px/s</option>
-                <option value="200">200 px/s</option>
+                <option value="horizontal">水平巡航</option>
+                <option value="random">随机方向</option>
               </Select>
+              <label className="hud-speed">
+                巡航速度
+                <input type="range" aria-label="目标巡航速度" min="1" max="400" step="1"
+                  value={speed} aria-valuetext={`${speed} px/s`}
+                  onChange={(e) => setSpeed(Number(e.target.value))} />
+                <span>{speed} px/s</span>
+              </label>
               <button
                 type="button"
                 className="icon-button quiet"
@@ -648,7 +668,7 @@ export const Preview = memo(function Preview({
             <aside className="logic-drawer" aria-label="算法逻辑与精确控制"
               onKeyDown={(event) => { if (event.key === "Escape") closeDrawer(); }}>
               <div className="logic-drawer-head">
-                <h3>算法判定链路</h3>
+                <h3>抓取过程</h3>
                 <button
                   type="button"
                   className="icon-button quiet"
@@ -693,30 +713,31 @@ export const Preview = memo(function Preview({
               <ol className="logic-pipeline">
                 <li className="logic-step" data-state={g && inCapture ? "pass" : "warn"}>
                   <div className="logic-step-top">
-                    <strong>1. 捕捉窗口与模型</strong>
+                    <strong>1. 采集窗口与模型</strong>
                     <span className="logic-step-badge">{g ? `${w}×${h}` : "—"}</span>
                   </div>
                   <div className="logic-step-detail">
                     模型输入 {modelWidth && modelHeight ? `${modelWidth}×${modelHeight} px` : "未绑定"}
-                    {g ? ` · 瞄点 (${g.aim[0].toFixed(1)}, ${g.aim[1].toFixed(1)})` : ""}
+                    {g ? ` · 瞄点距框左上角 (${g.aim[0].toFixed(1)}, ${g.aim[1].toFixed(1)}) px` : ""}
                   </div>
                 </li>
 
                 <li className="logic-step" data-state={admitted ? "pass" : "warn"}>
                   <div className="logic-step-top">
-                    <strong>2. 目标准入判定</strong>
+                    <strong>2. 人物框尺寸</strong>
                     <span className="logic-step-badge">
                       {!g ? "计算中" : admitted ? "符合条件" : "尺寸不符"}
                     </span>
                   </div>
                   <div className="logic-step-detail">
-                    模拟人物边框 {g ? `${g.body_width.toFixed(1)} × ${g.body_height.toFixed(1)} px` : "—"}
+                    模拟人物框 {g ? `${g.body_width.toFixed(1)} × ${g.body_height.toFixed(1)} px` : "—"}
+                    {draft?.values["runtime.vision.enemy_cue_enabled"] ? " · 模拟敌方标识已识别" : " · 敌方标识识别已关闭"}
                   </div>
                 </li>
 
                 <li className="logic-step" data-state={inside ? "pass" : "warn"}>
                   <div className="logic-step-top">
-                    <strong>3. 抓取半径判定</strong>
+                    <strong>3. 瞄点是否在抓取范围内</strong>
                     <span className="logic-step-badge">{inside ? "范围内" : "范围外"}</span>
                   </div>
                   <div className="logic-step-detail">
@@ -726,13 +747,19 @@ export const Preview = memo(function Preview({
 
                 <li className="logic-step" data-state={admitted && inside ? "pass" : undefined}>
                   <div className="logic-step-top">
-                    <strong>4. 推杆响应求解</strong>
+                    <strong>4. 镜头响应（占曲线满速）</strong>
                     <span className="logic-step-badge">
-                      {stickX !== null ? `${stickX.toFixed(1)}% / ${stickY.toFixed(1)}%` : "0%"}
+                      {responseX !== null ? `${responseX.toFixed(1)}% / ${responseY.toFixed(1)}%` : "—"}
                     </span>
                   </div>
                   <div className="logic-step-detail">
-                    抵达半径 {arrivalRadius.toFixed(1)} px · 轨迹按试算输出和预览标定速度绘制。
+                    近点减速范围 {arrivalRadius.toFixed(1)} px
+                    {nativeFrame && (
+                      <>
+                        <div>辅助请求 {nativeFrame.assist.map((axis) => (axis * 100).toFixed(1) + "%").join(" / ")}</div>
+                        <div>推杆行程 {nativeFrame.stick.map((axis) => (axis * 100).toFixed(1) + "%").join(" / ")}</div>
+                      </>
+                    )}
                   </div>
                 </li>
               </ol>
@@ -766,9 +793,7 @@ export const Preview = memo(function Preview({
                       value={relOffset[i]}
                       limit={(i ? h : w) / 2}
                       onChange={(v) => {
-                        setCrosshair([0, 0]);
-                        setTrail([]);
-                        move(i ? [relOffset[0], v] : [v, relOffset[1]]);
+                        move(i ? [offset[0], crosshair[1] + v] : [crosshair[0] + v, offset[1]]);
                       }}
                     />
                   ))}
@@ -818,13 +843,13 @@ export const Preview = memo(function Preview({
             </aside>
           )}
 
-          {error && (
+          {(controllerError || error) && (
             <div
               className="notice error"
               role="alert"
               style={{ position: "absolute", top: 64, left: 14, right: 14, zIndex: 20 }}
             >
-              <span>{error}</span>
+              <span>{controllerError || error}</span>
             </div>
           )}
         </section>

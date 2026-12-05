@@ -204,4 +204,7 @@ def launch(root, *, hidden=False, service=None, ready=None):
         bootstrap = initial_bootstrap = executor.submit(
             lambda: service_ready.result().dispatch('bootstrap', {'selected_only': True}))
         window.events.shown += warm_preview
-        webview.start(gui='edgechromium', private_mode=True)
+        try:
+            webview.start(gui='edgechromium', private_mode=True)
+        finally:
+            service_ready.result().close_canvas()

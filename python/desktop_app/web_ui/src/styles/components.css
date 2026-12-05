@@ -621,7 +621,7 @@
 }
 .actual-size-window .observation-dimensions { margin-top: 12px; }
 .actual-size-window .actual-size-scale { text-align: center; color: var(--muted); font-size: var(--font-caption); }
-.actual-size-surface.observation-surface { max-width: 100%; max-height: none; }
+.actual-size-surface.observation-surface { max-width: 100%; max-height: none; border: 0; }
 .actual-size-surface > svg[tabindex] { cursor: default; }
 .actual-size-surface svg[tabindex] :is([data-target-position], [data-target], [data-target-hit]) { cursor: grab; }
 

@@ -185,6 +185,12 @@ public:
     const NativeControllerStageTraceBuffer& last_pipeline_traces() const;
     const NativeControllerAcquisitionTrace& last_acquisition_trace() const noexcept;
     const NativeControllerOutputComponents& last_output_components() const;
+    struct DeliveredCameraResponse {
+        pipeline_contract::Vec2f fraction;
+        float full_speed_px_per_second;
+    };
+    // Right/up response of the last acknowledged output, in the current camera mode.
+    DeliveredCameraResponse delivered_camera_response() const noexcept;
     const NativeControllerVisionState& last_frame_vision_state() const;
     const pipeline_contract::TargetPlan& last_target_plan() const;
     std::uint64_t ads_epoch() const noexcept;

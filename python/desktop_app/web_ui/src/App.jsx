@@ -1447,6 +1447,7 @@ export function App() {
                           >
                             <Preview
                               key={selected}
+                              draft={draft}
                               valuesJson={geometryValuesJson}
                               disabled={!!busy}
                               modelWidth={

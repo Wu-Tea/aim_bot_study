@@ -54,6 +54,142 @@ class TestRuntime:
 
 
 class WebServiceTests(unittest.TestCase):
+    def test_canvas_distinguishes_assist_limit_from_mapped_stick_travel(self):
+        draft = deepcopy(self.profile)
+        draft['values'].update({
+            'runtime.vision.capture_fps': 40,
+            'runtime.vision.enemy_cue_enabled': True,
+            'gamepad.ai_aim.ads_free_initial_scale': 3400,
+            'gamepad.bodylock.output_limit_y': .3,
+            'gamepad.output_transfer.enabled': True,
+            'gamepad.output_transfer.response_model': 'output_lut',
+            'gamepad.output_transfer.custom_points': '0:0;0.3:0.6;1:1',
+        })
+        scene = dict(target=[0, -140], crosshair=[0, 0], size=[42, 112], direction=1, mode='follow')
+        self.addCleanup(self.service.close_canvas)
+        session = self.call('canvas_begin', dict(draft=draft, scene=scene))
+        frames = [f for _ in range(15) for f in self.call('canvas_frames', dict(id=session['id'], speed=0))]
+        self.assertEqual(session['hz'], 32)
+        self.assertTrue(all(f['mode'] == 'body_lock' for f in frames))
+        self.assertAlmostEqual(max(f['assist'][1] for f in frames), .3, places=5)
+        self.assertGreater(max(f['stick'][1] for f in frames), .46)
+
+    def test_canvas_cruise_modes_move_the_target_at_requested_speed(self):
+        scene = dict(target=[0, 0], crosshair=[0, 0], size=[42, 112], direction=1, mode='follow')
+        session = self.call('canvas_begin', dict(draft=self.profile, scene=scene))
+        self.addCleanup(self.service.close_canvas)
+        def advance(cruise, speed):
+            return self.call('canvas_frames', dict(id=session['id'], cruise=cruise, speed=speed))
+        start = advance('horizontal', 60)[-1]['target']
+        self.assertAlmostEqual(start[0], 4)
+        self.assertEqual(start[1], 0)
+        previous = start
+        for frame in advance('random', 120):
+            x, y = frame['target']
+            self.assertAlmostEqual((x - previous[0]) ** 2 + (y - previous[1]) ** 2, 4)
+            self.assertNotEqual(y, previous[1])
+            previous = [x, y]
+        self.assertTrue(all(f['target'] == previous for f in advance('random', 0)))
+        self.assertTrue(all(f['target'][1] == previous[1] for f in advance('horizontal', 200)))
+
+    def test_canvas_follow_uses_profile_limit_for_identified_demo_target(self):
+        draft = deepcopy(self.profile)
+        draft['values'].update({
+            'runtime.vision.capture_fps': 200,
+            'gamepad.ai_aim.ads_free_initial_scale': 3400,
+            'gamepad.bodylock.minimum_position_stick': 1,
+            'gamepad.bodylock.arrival_radius_px': 2,
+            'gamepad.bodylock.response_time_x_ms': 10,
+            'gamepad.bodylock.response_time_y_ms': 10,
+        })
+        scene = dict(target=[140, 0], crosshair=[0, 0], size=[42, 112], direction=1, mode='follow')
+        self.addCleanup(self.service.close_canvas)
+        def peak(limit, check_enemy):
+            draft['values']['gamepad.bodylock.output_limit_x'] = limit
+            draft['values']['runtime.vision.enemy_cue_enabled'] = check_enemy
+            session = self.call('canvas_begin', dict(draft=draft, scene=scene))
+            frames = [f for _ in range(15) for f in self.call('canvas_frames', dict(id=session['id'], speed=0))]
+            self.assertTrue(all(f['mode'] == 'body_lock' for f in frames))
+            return max(abs(f['stick'][0]) for f in frames)
+        self.assertGreater(peak(1, True), .36)
+        self.assertLessEqual(peak(.35, True), .35001)
+        self.assertLessEqual(peak(1, False), .35001)
+
+    def test_canvas_motion_uses_draft_ads_camera_calibration(self):
+        draft = deepcopy(self.profile)
+        draft['curve']['algorithm'] = 'linear'
+        draft['values'].update({'runtime.vision.capture_fps': 30, 'gamepad.output_transfer.enabled': False})
+        self.addCleanup(self.service.close_canvas)
+        for gain in (500, 3400):
+            with self.subTest(gain=gain):
+                draft['values']['gamepad.ai_aim.ads_free_initial_scale'] = gain
+                scene = dict(target=[140, 0], crosshair=[0, 0], size=[42, 112], direction=1, mode='acquire')
+                session = self.call('canvas_begin', dict(draft=draft, scene=scene))
+                frame = self.call('canvas_frames', dict(id=session['id'], speed=0))[0]
+                self.assertEqual(frame['ticks'], 1)
+                self.assertGreater(frame['stick'][0], 0)
+                self.assertAlmostEqual(frame['crosshair'][0], frame['stick'][0] * gain / 60)
+
+    def test_canvas_runs_unsaved_profile_at_target_capture_rate_times_point_eight(self):
+        draft = deepcopy(self.profile)
+        draft['values']['runtime.vision.capture_fps'] = 120
+        scene = dict(target=[105, 15], crosshair=[0, 0], size=[42, 112], direction=1, mode='acquire')
+        def simulate():
+            session = self.call('canvas_begin', dict(draft=draft, scene=scene))
+            try:
+                return [f for _ in range(15) for f in self.call('canvas_frames', dict(id=session['id'], speed=0))]
+            finally:
+                self.call('canvas_end', session)
+        self.addCleanup(self.service.close_canvas)
+        normal = simulate()
+        self.assertEqual(normal[-1]['hz'], 96)
+        self.assertLessEqual(abs(normal[-1]['ticks'] - 96), 1)
+        self.assertEqual({f['mode'] for f in normal}, {'ads_snap', 'body_lock'})
+        self.assertTrue(all(f['target'] == scene['target'] for f in normal))
+        self.assertGreater(normal[-1]['crosshair'][0], 80)
+        draft['curve']['algorithm'] = 'custom_lut'
+        draft['curve']['definition']['points'] = [[0, 0], [.5, .04], [1, 1]]
+        curved = simulate()
+        self.assertNotAlmostEqual(normal[5]['crosshair'][0], curved[5]['crosshair'][0], places=2)
+        draft['values']['runtime.vision.capture_fps'] = 137
+        draft['values']['gamepad.ads.output_limit_x'] = draft['values']['gamepad.bodylock.output_limit_x'] = 0
+        limited = simulate()
+        self.assertAlmostEqual(limited[-1]['hz'], 109.6)
+        self.assertLessEqual(abs(limited[-1]['ticks'] - 109.6), 1)
+        self.assertTrue(all(f['crosshair'][0] == f['stick'][0] == 0 for f in limited))
+        self.assertGreater(limited[-1]['crosshair'][1], 0)
+        draft['values']['runtime.vision.enabled'] = False
+        self.assertTrue(all(f['mode'] == 'manual' and f['crosshair'] == [0, 0] for f in simulate()))
+        self.assertEqual(self.runtime.starts, 0)
+        self.assertEqual(self.call('reload', self.profile)['values'], self.profile['values'])
+
+    def test_canvas_cruise_supports_horizontal_and_random_direction(self):
+        draft = deepcopy(self.profile)
+        draft['values']['runtime.vision.capture_fps'] = 120
+        scene = dict(target=[40, 15], crosshair=[0, 0], size=[42, 112], direction=1, mode='follow')
+        self.addCleanup(self.service.close_canvas)
+        session = self.call('canvas_begin', dict(draft=draft, scene=scene))
+        horizontal = [f for _ in range(5) for f in self.call('canvas_frames', dict(id=session['id'], speed=120, cruise='horizontal'))]
+        self.assertTrue(all(abs(f['target'][1] - 15) < 1e-6 for f in horizontal))
+        self.assertGreater(abs(horizontal[-1]['target'][0] - 40), 10)
+        stopped = self.call('canvas_frames', dict(id=session['id'], speed=0, cruise='random'))
+        self.assertTrue(all(f['target'] == horizontal[-1]['target'] for f in stopped))
+        random_frames = [f for _ in range(25) for f in self.call('canvas_frames', dict(id=session['id'], speed=150, cruise='random'))]
+        xs = [f['target'][0] for f in random_frames]
+        ys = [f['target'][1] for f in random_frames]
+        edge_x = min(draft['values']['runtime.vision.capture_width'] * .42, 340) + 1e-6
+        edge_y = min(draft['values']['runtime.vision.capture_height'] * .42, 240) + 1e-6
+        self.assertTrue(all(-edge_x <= x <= edge_x and -edge_y <= y <= edge_y for x, y in zip(xs, ys)))
+        self.assertGreater(max(ys) - min(ys), 5)
+        self.assertGreater(max(xs) - min(xs), 5)
+        self.assertFalse(self.service.dispatch('canvas_frames', dict(id=session['id'], speed=100, cruise='diagonal'))['ok'])
+        grid = self.call('geometry', dict(
+            values={k: draft['values'][k] for k in self.call('bootstrap')['geometry_fields']},
+            mode='acquire', height=22, pose='standing', offset=[0, 0], motion='2d'))
+        self.assertEqual((grid['samples_2d']['cols'], grid['samples_2d']['rows']), (25, 25))
+        self.assertEqual(len(grid['samples_2d']['sticks']), 625)
+        self.assertEqual(tuple(grid['samples_2d']['sticks'][12 * 25 + 12]), tuple(grid['stick']))
+
     def test_touch_sequences_are_ordered_and_profile_local(self):
         upper, lower, gap = ('gamepad.touch_sequence.' + key for key in ('upper', 'lower', 'gap_ms'))
         draft = deepcopy(self.profile)

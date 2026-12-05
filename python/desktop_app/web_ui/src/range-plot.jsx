@@ -18,7 +18,7 @@ export function RangePlot({
   actualWidth,
   crosshairPos = [0, 0],
   trail = null,
-  stickVector = null,
+  responseVector = null,
   arrivalRadius = 0,
   modelWidth = null,
   modelHeight = null,
@@ -77,11 +77,11 @@ export function RangePlot({
       ? "M" + trail.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")
       : "";
 
-  // Stick output vector arrow from crosshair toward aim point
-  const vecMag = stickVector ? Math.hypot(stickVector[0], stickVector[1]) : 0;
+  // Camera response vector anchored at the crosshair.
+  const vecMag = responseVector ? Math.hypot(responseVector[0], responseVector[1]) : 0;
   const vecScale = g ? Math.min(g.radius * 0.85, 130) : 90;
-  const vecEndX = cx + (stickVector ? stickVector[0] * vecScale : 0);
-  const vecEndY = cy - (stickVector ? stickVector[1] * vecScale : 0);
+  const vecEndX = cx + (responseVector ? responseVector[0] * vecScale : 0);
+  const vecEndY = cy - (responseVector ? responseVector[1] * vecScale : 0);
 
   return (
     <div
@@ -223,7 +223,7 @@ export function RangePlot({
                     fontSize={Math.max(11, width / 90)}
                     style={{ fontVariantNumeric: "tabular-nums" }}
                   >
-                    捕捉窗口 {g.width}×{g.height}
+                    采集窗口 {g.width}×{g.height}
                     {modelWidth && modelHeight ? ` · 模型 ${modelWidth}×${modelHeight}` : ""}
                   </text>
                 </g>
@@ -296,7 +296,7 @@ export function RangePlot({
               />
             )}
 
-            {/* Expected Stick Output Vector */}
+            {/* Camera response vector */}
             {observation && !actualSize && vecMag > 0.01 && (
               <g>
                 <line
@@ -373,7 +373,7 @@ export function RangePlot({
         </span>
       )}
       {observation && outsideCapture ? (
-        <span className="observation-outside">目标超出当前捕捉窗口</span>
+        <span className="observation-outside">目标超出采集窗口</span>
       ) : (
         detail &&
         !crosshairInView && (

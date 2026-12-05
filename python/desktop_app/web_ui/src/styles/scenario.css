@@ -99,6 +99,15 @@
   min-width: 28px;
   padding: 0;
 }
+.hud-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-caption);
+  white-space: nowrap;
+}
+.hud-speed input[type="range"] { width: clamp(64px, 7vw, 100px); }
+.hud-speed span { min-width: 8ch; text-align: end; font-variant-numeric: tabular-nums; }
 .hud-pill button.active-toggle {
   background: var(--accent-soft);
   border-color: var(--accent-border);

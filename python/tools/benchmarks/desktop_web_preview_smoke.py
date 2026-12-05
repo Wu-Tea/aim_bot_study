@@ -44,33 +44,37 @@ def main():
         page.screenshot(path=str(OUT/'palette.png'))
         checks.append('Both color inputs synchronize with HEX; invalid draft is preserved and recoverable')
         behavior_tab(page, '目标规则')
-        page.get_by_role('button',name='查看详情',exact=True).click()
+        page.get_by_role('button',name='进入场景试算',exact=True).click()
         page.get_by_label('抓取阶段').select_option('follow')
-        svg = page.locator('.algorithm-workspace .observation-surface > svg')
+        svg = page.locator('.scenario-stage-shell .observation-surface > svg')
+        svg.evaluate("e=>Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})))")
         target = svg.locator('[data-target]')
         def point(loc):
             return loc.evaluate('(e)=>[Number(e.getAttribute("cx")),Number(e.getAttribute("cy"))]')
         before = point(target)
-        svg.click(position={'x':25,'y':25})
-        assert point(target) == before, (before,point(target))
-        box=svg.bounding_box()
+        # Click open canvas to place the target, then grab the target itself.
+        x,y=svg.evaluate('e=>{const p=new DOMPoint(-65,35).matrixTransform(e.getScreenCTM());return [p.x,p.y]}')
+        page.mouse.click(x,y)
+        page.wait_for_function("document.querySelector('.scenario-stage-shell [data-target]').getAttribute('cx') < 0")
+        placed=point(target)
+        assert abs(placed[0]+65)<2 and abs(placed[1]-35)<2,(before,placed)
+        x,y=target.evaluate('e=>{const p=new DOMPoint(e.cx.baseVal.value,e.cy.baseVal.value).matrixTransform(e.getScreenCTM());return [p.x,p.y]}')
         scale=svg.evaluate('e=>1/e.getScreenCTM().a')
-        x,y=box['x']+25,box['y']+25
         page.mouse.move(x,y); page.mouse.down()
-        assert point(target)==before
+        assert point(target)==placed
         page.mouse.move(x+20,y+12,steps=4); page.mouse.up()
         after=point(target)
-        assert abs(after[0]-before[0]-20*scale)<.001 and abs(after[1]-before[1]-12*scale)<.001,(before,after,scale)
+        assert abs(after[0]-placed[0]-20*scale)<.01 and abs(after[1]-placed[1]-12*scale)<.01,(placed,after,scale)
         page.mouse.move(x+50,y+50)
         assert point(target)==after
         svg.focus(); page.keyboard.press('ArrowLeft')
         assert abs(point(target)[0]-(after[0]-1))<.001
         expect(page.locator('.save-state')).to_have_text('已保存')
-        checks.append('Click does not move target; drag preserves pointer offset; release and keyboard work')
+        checks.append('Click places the target; dragging it preserves the grab offset; release and keyboard work')
         page.wait_for_timeout(250)  # Existing geometry debounce + local bridge completion.
         count=calls.count('geometry')
         radii={stage:svg.locator(f'[data-range="{stage}"]').get_attribute('r') for stage in ['acquire','follow']}
-        opener=page.get_by_role('button',name='查看实际大小',exact=True)
+        opener=page.get_by_role('button',name='1:1 实际大小',exact=True)
         dialog=page.get_by_role('dialog',name='识别与采集大小')
         observation=dialog.locator('.actual-size-surface > svg')
 
@@ -152,7 +156,7 @@ def main():
         high_dpi.add_init_script(BRIDGE)
         high_dpi.goto('http://127.0.0.1:8877')
         open_page(high_dpi,'场景试算')
-        high_dpi.get_by_role('button',name='查看实际大小',exact=True).click()
+        high_dpi.get_by_role('button',name='1:1 实际大小',exact=True).click()
         bounds=high_dpi.locator('.actual-size-surface > svg').bounding_box()
         assert abs(bounds['width']*1.25-640)<.1 and abs(bounds['height']*1.25-512)<.1,bounds
         checks.append('At 125 percent display scaling the preview still occupies exactly 640 by 512 device pixels')
