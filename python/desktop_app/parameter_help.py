@@ -1,6 +1,10 @@
 """Desktop explanations. $value uses the same draft formatter as its input."""
 
 HELP_TEXT = {
+    'gamepad.touch_sequence.upper': '触碰触摸板右上区会依次执行这里的按键，每步按设定的时长等待。',
+    'gamepad.touch_sequence.lower': '触碰触摸板右下区会依次执行这里的按键，每步按设定的时长等待。',
+    'gamepad.touch_sequence.upper_repeat': '开启后，持续触碰右上区会循环执行该区的按键序列。',
+    'gamepad.touch_sequence.lower_repeat': '开启后，持续触碰右下区会循环执行该区的按键序列。',
     'gamepad.ads.output_limit_x': '定位抓取的左右辅助最多使用 AI 曲线满响应的 $value。设为 0% 只关闭左右辅助。',
     'gamepad.ads.output_limit_y': '定位抓取的上下辅助最多使用 AI 曲线满响应的 $value。设为 0% 只关闭上下辅助。',
     'gamepad.ads.response_time_ms': '按 $value 规划首次纠偏。调短会拉得更快，实际到达时间还受输出上限和游戏响应影响。',

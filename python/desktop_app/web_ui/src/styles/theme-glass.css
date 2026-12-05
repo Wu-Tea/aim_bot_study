@@ -1,0 +1,224 @@
+/* Adaptive Liquid Glass, Light-Structure (轻结构), and Palette-Aware Chrome System
+ * Every menu, rail, topbar, card, and popover harmonizes dynamically with all 20+ themes.
+ */
+
+:root {
+  --chrome-alpha: 54%;
+  --card-alpha: 58%;
+  --menu-alpha: 78%;
+  --glass-blur: 12px;
+  --adaptive-tint: color-mix(in srgb, var(--paper) var(--chrome-alpha), transparent);
+  --adaptive-card: color-mix(in srgb, var(--material-card-fill, var(--paper)) var(--card-alpha), transparent);
+  --adaptive-menu: color-mix(in srgb, var(--floating) var(--menu-alpha), transparent);
+  --adaptive-accent-wash: color-mix(in srgb, var(--accent) 13%, transparent);
+  --adaptive-accent-edge: color-mix(in srgb, var(--accent) 34%, rgba(255, 255, 255, 0.14));
+}
+
+/* ── Palette-Adaptive Chrome (Shared across all glass styles) ─────────── */
+.brand,
+.sidebar {
+  background: var(--adaptive-tint);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.22);
+}
+
+.topbar {
+  background: color-mix(in srgb, var(--paper) calc(var(--chrome-alpha) * 0.78), transparent);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
+}
+
+.runtime-strip {
+  background: color-mix(in srgb, var(--paper) calc(var(--chrome-alpha) * 0.85), transparent);
+  backdrop-filter: blur(var(--glass-blur));
+}
+
+.profile-pill {
+  background: color-mix(in srgb, var(--paper) calc(var(--card-alpha) * 0.9), transparent);
+  border-color: color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.sectionnav {
+  background: color-mix(in srgb, var(--paper) calc(var(--card-alpha) * 0.88), transparent);
+  border-color: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.7));
+}
+
+.sectionnav button.active {
+  background: color-mix(in srgb, var(--selected) 82%, var(--adaptive-accent-wash));
+  border-color: var(--adaptive-accent-edge);
+}
+
+/* Adaptive Menus, Popovers, Select Pickers */
+[data-material="overlay"][data-material-frosted],
+.popup-menu,
+.field-help {
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.03) 42%, transparent 72%),
+    var(--adaptive-menu);
+  backdrop-filter: blur(calc(var(--glass-blur) + 4px)) saturate(1.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
+    0 18px 42px -12px rgba(0, 0, 0, 0.56);
+}
+
+.menu-item[data-highlighted] {
+  background: color-mix(in srgb, var(--accent) 20%, rgba(255, 255, 255, 0.08));
+}
+
+@supports (appearance: base-select) {
+  @media (forced-colors: none) {
+    select[data-material-picker]::picker(select) {
+      background:
+        linear-gradient(155deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 45%, transparent 75%),
+        var(--adaptive-menu);
+      backdrop-filter: blur(calc(var(--glass-blur) + 4px)) saturate(1.3);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.2),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+        0 16px 38px -10px rgba(0, 0, 0, 0.52);
+    }
+    select option:checked {
+      background: color-mix(in srgb, var(--accent) 22%, rgba(255, 255, 255, 0.08));
+    }
+    select option:hover, select option:focus-visible {
+      background: color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, 0.06));
+    }
+  }
+}
+
+/* ── Mode 1: Liquid Glass (液态玻璃 · Specular Refraction) ────────────── */
+:root[data-glass-style="liquid"] [data-material="card"] {
+  background:
+    linear-gradient(148deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.03) 34%, transparent 66%),
+    radial-gradient(ellipse 90% 80% at 12% -10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 68%),
+    var(--material-card-image) var(--adaptive-card);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 1px 0 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 14px 34px -14px rgba(0, 0, 0, 0.48);
+}
+
+:root[data-glass-style="liquid"] .nav button.active {
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, rgba(255, 255, 255, 0.08)), rgba(255, 255, 255, 0.04));
+  border-color: var(--adaptive-accent-edge);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 6px 18px -8px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+:root[data-glass-style="liquid"] .sidebar-tools .theme-trigger {
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* ── Mode 2: Airy Light-Structure (轻结构通透 · Borderless Open Canvas) ─ */
+:root[data-glass-style="airy"] .brand,
+:root[data-glass-style="airy"] .sidebar,
+:root[data-glass-style="airy"] .topbar,
+:root[data-glass-style="airy"] .runtime-strip {
+  background: color-mix(in srgb, var(--paper) calc(var(--chrome-alpha) * 0.42), transparent);
+  border-color: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.65));
+}
+
+:root[data-glass-style="airy"] [data-material="card"] {
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.065) 0%, transparent 55%),
+    var(--material-card-image) color-mix(in srgb, var(--adaptive-card) 72%, transparent);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.8));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.065);
+}
+
+:root[data-glass-style="airy"] .nav button.active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-glass-style="airy"] .profile-pill,
+:root[data-glass-style="airy"] .sectionnav {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.065);
+  box-shadow: none;
+}
+
+/* ── Mode 3: Classic Frosted (经典磨砂 · Studio Contrast) ─────────────── */
+:root[data-glass-style="frosted"] [data-material="card"] {
+  background:
+    var(--material-card-image),
+    color-mix(in srgb, var(--material-card-fill) calc(var(--card-alpha) * 1.12), transparent);
+  backdrop-filter: blur(var(--glass-blur));
+  box-shadow: var(--panel-shadow);
+}
+
+/* ── Theme Editor Glass Controls ──────────────────────────────────────── */
+.theme-glass-section {
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.glass-style-pills {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--field) 82%, transparent);
+  border: var(--border);
+}
+.glass-style-pills button {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-caption);
+  color: var(--muted);
+}
+.glass-style-pills button:hover:not(:disabled) {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+  transform: none;
+}
+.glass-style-pills button.active {
+  background: var(--adaptive-accent-wash);
+  border-color: var(--adaptive-accent-edge);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.translucency-readout {
+  min-width: 38px;
+  text-align: right;
+  font-size: var(--font-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+}
+
+@media (prefers-reduced-transparency: no-preference) {
+  :root[data-material-finish="custom"]:not([data-custom-theme-frosted]) .theme-editor {
+    backdrop-filter: var(--custom-theme-smooth-filter);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root[data-glass-style] :is(.topbar, .brand, .sidebar, .runtime-strip, .hud-pill, .logic-drawer, [data-material="card"], [data-material="overlay"]) {
+    background: var(--paper);
+    backdrop-filter: none;
+  }
+  :root {
+    --chrome-alpha: 96% !important;
+    --card-alpha: 96% !important;
+    --menu-alpha: 98% !important;
+    --glass-blur: 0px !important;
+  }
+}

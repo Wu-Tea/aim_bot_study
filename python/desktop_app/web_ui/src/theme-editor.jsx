@@ -7,6 +7,7 @@ import {
   DEFAULT_CUSTOM_THEME,
   DEFAULT_THEME,
   frostedMaterial,
+  GLASS_STYLES,
   MATERIAL_THEMES,
   publishMaterialTheme,
   SURFACE_MATERIALS,
@@ -29,7 +30,7 @@ export function ThemeEditor({ appearance, saving, onSave }) {
   const [editSession, setEditSession] = useState(0);
   const changeOpen = (next) => {
     if (saving) return;
-    if (next) setEditSession(session => session + 1);
+    if (next) setEditSession((session) => session + 1);
     else publishMaterialTheme(appearance.theme, appearance.custom_theme);
     setOpen(next);
   };
@@ -38,20 +39,34 @@ export function ThemeEditor({ appearance, saving, onSave }) {
     <Popover.Root open={open} onOpenChange={changeOpen}>
       <Popover.Trigger asChild>
         <IconButton className="theme-trigger" label="主题" disabled={saving}>
-          <Palette aria-hidden size={16} /><span>主题</span>
+          <Palette aria-hidden size={16} />
+          <span>外观与主题</span>
         </IconButton>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content {...frostedMaterial()} className="dialog-content theme-editor" aria-label="主题设置"
-          side="right" align="end" sideOffset={10} collisionPadding={12}
-          onKeyDown={event => {
+        <Popover.Content
+          {...frostedMaterial()}
+          className="dialog-content theme-editor"
+          aria-label="主题设置"
+          side="right"
+          align="end"
+          sideOffset={10}
+          collisionPadding={12}
+          onKeyDown={(event) => {
             if ((event.ctrlKey || event.metaKey) && event.key === "s") {
               event.preventDefault();
               event.currentTarget.querySelector("form").requestSubmit();
             }
-          }}>
-          <ThemeEditorPanel key={editSession} appearance={appearance} saving={saving} onSave={onSave}
-            onCancel={() => changeOpen(false)} onSaved={() => setOpen(false)} />
+          }}
+        >
+          <ThemeEditorPanel
+            key={editSession}
+            appearance={appearance}
+            saving={saving}
+            onSave={onSave}
+            onCancel={() => changeOpen(false)}
+            onSaved={() => setOpen(false)}
+          />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -61,7 +76,7 @@ export function ThemeEditor({ appearance, saving, onSave }) {
 function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
   const [theme, setTheme] = useState(appearance.theme);
   const [draft, setDraft] = useState(appearance.custom_theme ?? DEFAULT_CUSTOM_THEME);
-  const [surfaceChanged, setSurfaceChanged] = useState(false);
+  const [optionsChanged, setOptionsChanged] = useState(false);
   const [error, setError] = useState("");
   const options = draft ? { ...DEFAULT_CUSTOM_THEME, ...draft } : DEFAULT_CUSTOM_THEME;
   const texture = TEXTURE_PRESETS.find(({ value }) => value === theme);
@@ -70,35 +85,56 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
   const preview = (nextTheme, nextOptions) => {
     setTheme(nextTheme);
     setError("");
-    if (nextTheme !== "custom" || isValid(nextOptions)) publishMaterialTheme(nextTheme, nextOptions);
+    if (nextTheme !== "custom" || isValid(nextOptions)) {
+      publishMaterialTheme(nextTheme, nextOptions);
+    }
   };
-  const edit = (key, value) => {
+  const editCustom = (key, value) => {
     const next = { ...options, [key]: value };
-    if (next.pattern !== "multi" && !isFieldValid(color3, next.color3)) next.color3 = DEFAULT_CUSTOM_THEME.color3;
+    if (next.pattern !== "multi" && !isFieldValid(color3, next.color3)) {
+      next.color3 = DEFAULT_CUSTOM_THEME.color3;
+    }
     setDraft(next);
     preview("custom", next);
   };
-  const changeSurface = (nextSurface) => {
-    const next = { ...options, surface: nextSurface };
+  const editChrome = (key, value) => {
+    const next = { ...options, [key]: value };
     setDraft(next);
-    setSurfaceChanged(true);
+    setOptionsChanged(true);
     preview(theme, next);
   };
   const reset = () => {
     setDraft(null);
-    setSurfaceChanged(false);
+    setOptionsChanged(false);
     preview(DEFAULT_THEME, DEFAULT_CUSTOM_THEME);
   };
+
+  const hasCustomChrome =
+    optionsChanged ||
+    options.surface !== "auto" ||
+    options.glass !== "liquid" ||
+    options.translucency !== 45;
+
+  const isDefaultState =
+    theme === DEFAULT_THEME &&
+    draft === null &&
+    options.surface === "auto" &&
+    options.glass === "liquid" &&
+    options.translucency === 45;
+
   const save = async (event) => {
     event.preventDefault();
     if (saving || !valid) return;
     setError("");
     try {
       const custom =
-        theme === "custom" ? options
-        : draft === null ? null
-        : surfaceChanged || options.surface !== "auto" ? options
-        : undefined;
+        theme === "custom"
+          ? options
+          : draft === null
+            ? null
+            : hasCustomChrome
+              ? options
+              : undefined;
       await onSave(theme, custom);
       onSaved();
     } catch (reason) {
@@ -108,35 +144,118 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
 
   return (
     <>
-        <h2>主题设置</h2>
-        <IconButton className="dialog-close icon-button" label="关闭主题设置" onClick={onCancel} disabled={saving}>
-          <X size={18} />
-        </IconButton>
-        <form onSubmit={save}>
-          <fieldset className="modal-fields" disabled={saving}>
+      <h2>外观与主题</h2>
+      <IconButton
+        className="dialog-close icon-button"
+        label="关闭主题设置"
+        onClick={onCancel}
+        disabled={saving}
+      >
+        <X size={18} />
+      </IconButton>
+      <form onSubmit={save}>
+        <div className="theme-scroll">
+        <fieldset className="modal-fields" disabled={saving}>
+          {/* Glass / Structure Finish Dimension */}
+          <div className="theme-glass-section">
             <div className="row field-row">
-              <div className="field-label"><label htmlFor="theme-preset">主题预设</label></div>
-              <Select id="theme-preset" className="theme-preset" value={texture ? "textures" : theme}
-                onChange={({ target }) => preview(target.value === "textures" ? TEXTURE_PRESETS[0].value : target.value, options)}>
-                {MATERIAL_THEMES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-                <option value="textures">配色库（20 色）</option>
-                <option value="custom">自定义</option>
-              </Select>
+              <div className="field-label">
+                <span>界面质感</span>
+              </div>
+              <div className="glass-style-pills" role="radiogroup" aria-label="界面质感">
+                {GLASS_STYLES.map(({ value, label }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={options.glass === value}
+                    className={options.glass === value ? "active" : ""}
+                    onClick={() => editChrome("glass", value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
+
             <div className="row field-row">
-              <div className="field-label"><label htmlFor="theme-surface">背景材质</label></div>
-              <Select id="theme-surface" className="theme-preset" value={options.surface}
-                onChange={({ target }) => changeSurface(target.value)}>
-                {SURFACE_MATERIALS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-              </Select>
+              <div className="field-label">
+                <label htmlFor="theme-translucency">界面通透度</label>
+              </div>
+              <div className="rowcontrol">
+                <input
+                  id="theme-translucency"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={options.translucency}
+                  style={{
+                    background: `linear-gradient(to right, var(--accent) ${options.translucency}%, var(--line) 0)`,
+                  }}
+                  onChange={(e) => editChrome("translucency", Number(e.target.value))}
+                />
+                <span className="translucency-readout">{Math.round(options.translucency)}%</span>
+              </div>
             </div>
-            {texture ? <fieldset className="texture-gallery">
+          </div>
+
+          <div className="row field-row">
+            <div className="field-label">
+              <label htmlFor="theme-preset">主题预设</label>
+            </div>
+            <Select
+              id="theme-preset"
+              className="theme-preset"
+              value={texture ? "textures" : theme}
+              onChange={({ target }) =>
+                preview(
+                  target.value === "textures" ? TEXTURE_PRESETS[0].value : target.value,
+                  options,
+                )
+              }
+            >
+              {MATERIAL_THEMES.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+              <option value="textures">配色库（20 色）</option>
+              <option value="custom">自定义</option>
+            </Select>
+          </div>
+
+          <div className="row field-row">
+            <div className="field-label">
+              <label htmlFor="theme-surface">背景材质</label>
+            </div>
+            <Select
+              id="theme-surface"
+              className="theme-preset"
+              value={options.surface}
+              onChange={({ target }) => editChrome("surface", target.value)}
+            >
+              {SURFACE_MATERIALS.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          {texture ? (
+            <fieldset className="texture-gallery">
               <legend>配色方案</legend>
               <div className="texture-grid">
                 {TEXTURE_PRESETS.map(({ value, label }) => (
                   <label className="texture-choice" key={value}>
-                    <input type="radio" name="texture-background" value={value} checked={value === theme}
-                      onChange={() => preview(value, options)} />
+                    <input
+                      type="radio"
+                      name="texture-background"
+                      value={value}
+                      checked={value === theme}
+                      onChange={() => preview(value, options)}
+                    />
                     <span className="texture-sample" aria-hidden="true">
                       {value === theme && <Check size={14} />}
                     </span>
@@ -144,32 +263,72 @@ function ThemeEditorPanel({ appearance, saving, onSave, onCancel, onSaved }) {
                   </label>
                 ))}
               </div>
-            </fieldset> : <>
+            </fieldset>
+          ) : (
+            <>
               <div className="row field-row">
-                <div className="field-label"><label htmlFor="theme-pattern">背景样式</label></div>
+                <div className="field-label">
+                  <label htmlFor="theme-pattern">背景样式</label>
+                </div>
                 <div className="theme-pattern">
-                  {options.pattern === "mottled" && <IconButton type="button" className="icon-button quiet" label="重新分布色块"
-                    onClick={() => edit("seed", Math.floor(Math.random() * 0x100000000))}><Shuffle size={16} /></IconButton>}
-                  <Select id="theme-pattern" className="theme-preset" value={options.pattern}
-                    onChange={(event) => edit("pattern", event.target.value)}>
+                  {options.pattern === "mottled" && (
+                    <IconButton
+                      type="button"
+                      className="icon-button quiet"
+                      label="重新分布色块"
+                      onClick={() => editCustom("seed", Math.floor(Math.random() * 0x100000000))}
+                    >
+                      <Shuffle size={16} />
+                    </IconButton>
+                  )}
+                  <Select
+                    id="theme-pattern"
+                    className="theme-preset"
+                    value={options.pattern}
+                    onChange={(event) => editCustom("pattern", event.target.value)}
+                  >
                     <option value="linear">线性渐变</option>
                     <option value="mottled">随机斑驳</option>
                     <option value="multi">三色叠加</option>
                   </Select>
                 </div>
               </div>
-              {fields.filter(field => field !== color3 || options.pattern === "multi").map((field) => (
-                <Field key={field.path} field={field} value={options[field.path]} onChange={(value) => edit(field.path, value)} />
-              ))}
-            </>}
-          </fieldset>
-          {error && <p className="inline-error" role="alert">{error}</p>}
-          <div className="actions">
-            <button type="button" className="quiet theme-reset" onClick={reset} disabled={saving || (theme === DEFAULT_THEME && draft === null && options.surface === "auto")}><span>恢复默认</span></button>
-            <button type="button" onClick={onCancel} disabled={saving}><span>取消</span></button>
-            <button type="submit" className="primary" disabled={saving || !valid}><span>保存主题</span></button>
-          </div>
-        </form>
+              {fields
+                .filter((field) => field !== color3 || options.pattern === "multi")
+                .map((field) => (
+                  <Field
+                    key={field.path}
+                    field={field}
+                    value={options[field.path]}
+                    onChange={(value) => editCustom(field.path, value)}
+                  />
+                ))}
+            </>
+          )}
+        </fieldset>
+        </div>
+        {error && (
+          <p className="inline-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="actions">
+          <button
+            type="button"
+            className="quiet theme-reset"
+            onClick={reset}
+            disabled={saving || isDefaultState}
+          >
+            <span>恢复默认</span>
+          </button>
+          <button type="button" onClick={onCancel} disabled={saving}>
+            <span>取消</span>
+          </button>
+          <button type="submit" className="primary" disabled={saving || !valid}>
+            <span>保存主题</span>
+          </button>
+        </div>
+      </form>
     </>
   );
 }

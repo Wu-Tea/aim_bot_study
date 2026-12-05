@@ -30,12 +30,13 @@ def main():
         page.locator('.profile-select').select_option(label='交互验证')
         expect(page.locator('.target-silhouette')).to_have_attribute('data-pose', 'standing')
         page.screenshot(path=str(OUT/'workspace.png'))
-        page.get_by_role('button',name='查看详情').click()
+        page.get_by_role('button',name='进入场景试算').click()
+        page.get_by_role('button',name='算法逻辑').click()
         height = page.get_by_role('slider', name='目标高度', exact=False)
         for mode in ('acquire', 'follow'):
             page.get_by_label('抓取阶段').select_option(mode)
             for posture in ('standing','crouching','wide'):
-                page.locator(f'.scene-poses input[value="{posture}"]').check()
+                page.locator(f'.hud-poses button[data-pose="{posture}"]').click()
                 for size in (1,22,90):
                     height.fill(str(size))
                     page.wait_for_function("([pose,height,mode])=>window.lastGeometry?.request.pose===pose && window.lastGeometry.request.height===height && window.lastGeometry.request.mode===mode", arg=[posture,size,mode])
@@ -65,28 +66,30 @@ def main():
         checks.append('18 pose/height/stage cases preserve native aim, body dimensions, region and radii')
         page.get_by_role('button',name='编辑跟枪抓取参数').click()
         behavior_tab(page, '目标规则')
-        page.get_by_role('button',name='查看详情',exact=True).click()
+        page.get_by_role('button',name='进入场景试算',exact=True).click()
         for posture in ('standing','crouching','wide'):
             page.get_by_role('slider',name='目标高度',exact=False).fill('22')
-            page.locator(f'.scene-poses input[value="{posture}"]').check()
-            expect(page.locator('.algorithm-workspace .target-silhouette')).to_have_attribute('data-pose',posture)
-            page.get_by_role('button',name='查看实际大小',exact=True).click()
+            page.locator(f'.hud-poses button[data-pose="{posture}"]').click()
+            expect(page.locator('.scenario-stage-shell .target-silhouette')).to_have_attribute('data-pose',posture)
+            page.get_by_role('button',name='1:1 实际大小',exact=True).click()
             dialog=page.get_by_role('dialog',name='识别与采集大小')
             expect(dialog.locator('.target-silhouette')).to_have_attribute('data-pose',posture)
             identifiers=page.locator('svg [id]').evaluate_all('(es)=>es.map(e=>e.id)')
             assert len(identifiers)==len(set(identifiers)),identifiers
             dialog.screenshot(path=str(OUT/(posture+'.png')))
             page.keyboard.press('Escape')
-            expect(page.locator('.algorithm-workspace .target-silhouette')).to_have_attribute('data-pose',posture)
+            expect(page.locator('.scenario-stage-shell .target-silhouette')).to_have_attribute('data-pose',posture)
         checks.append('Expanded diagrams have unique SVG definitions and preserve the pose on return')
-        svg=page.locator('.algorithm-workspace .observation-surface > svg')
+        svg=page.locator('.scenario-stage-shell .observation-surface > svg')
         svg.focus()
         start=svg.locator('[data-target]').evaluate('(e)=>Number(e.getAttribute("cx"))')
         page.keyboard.press('Shift+ArrowRight')
         expect(svg.locator('[data-target]')).to_have_attribute('cx',str(int(start+10)))
         box=svg.bounding_box()
         client=page.context.new_cdp_session(page)
-        touch={'x':box['x']+30,'y':box['y']+30,'id':1}
+        page.get_by_role('button',name='关闭算法面板').click()
+        target_box=svg.locator('[data-target]').bounding_box()
+        touch={'x':target_box['x']+target_box['width']/2,'y':target_box['y']+target_box['height']/2,'id':1}
         client.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[touch]})
         client.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{**touch,'x':touch['x']+20}]})
         client.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
@@ -103,8 +106,8 @@ def main():
           }));
         }""")
         assert all(row['ratio']>=4.5 for row in contrast),contrast
-        assert page.locator('*').evaluate_all('(es)=>es.every(e=>getComputedStyle(e).backdropFilter==="none")')
-        checks.append('Eight core text/surface contrast pairs exceed 4.5:1; no backdrop filters')
+        assert page.locator('.runtime-fps strong').evaluate_all('(items)=>items.every(e=>getComputedStyle(e).filter==="none")')
+        checks.append('Eight core text/surface contrast pairs exceed 4.5:1; FPS text has no foreground filter')
         for width,tall in [(1360,900),(824,600)]:
             page.set_viewport_size({'width':width,'height':tall})
             for index,name in enumerate(PRIMARY_PAGES):

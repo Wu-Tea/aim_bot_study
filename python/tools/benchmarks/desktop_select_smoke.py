@@ -51,7 +51,7 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT/'points-open.png'));page.keyboard.press('Escape')
     open_page(page, '行为设置')
     behavior_tab(page, '目标规则')
-    page.get_by_role('button',name='查看详情',exact=True).click()
+    page.get_by_role('button',name='进入场景试算',exact=True).click()
     stage=page.get_by_label('抓取阶段',exact=True);stage.click()
     cdp=page.context.new_cdp_session(page)
     def set_transparency(value):
@@ -76,7 +76,7 @@ with sync_playwright() as p:
             assert stage.evaluate("e=>getComputedStyle(e,'::picker(select)').backdropFilter")==expected_blur
     page.evaluate("document.documentElement.dataset.materialFinish='frosted'")
     stage.locator('option[value="follow"]').click();expect(stage).to_have_value('follow')
-    page.get_by_role('button',name='查看实际大小',exact=True).click()
+    page.get_by_role('button',name='1:1 实际大小',exact=True).click()
     dialog=page.get_by_role('dialog',name='识别与采集大小')
     expect(dialog).to_have_attribute('data-material','overlay')
     assert dialog.evaluate("e=>getComputedStyle(e).backdropFilter")=='none'
@@ -110,14 +110,14 @@ with sync_playwright() as p:
         page.set_viewport_size({'width':width,'height':height})
         page.wait_for_function("""()=>{const t=document.querySelector('.theme-trigger').getBoundingClientRect(),
             r=document.querySelector('.theme-editor').getBoundingClientRect();
-            return t.top>innerHeight/2 && Math.abs(r.left-t.right-10)<2 && Math.abs(r.bottom-t.bottom)<2
+            return t.top>innerHeight/2 && Math.abs(r.left-t.right-10)<2 && r.bottom<=innerHeight && r.bottom>=t.top-12
                 && r.right<=innerWidth && r.top>=0;}""")
     page.set_viewport_size({'width':1348,'height':928})
     expect(preset).to_have_value('frosted')
     page.screenshot(path=str(OUT/'themes-open.png'))
     assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/assets/texture-'))")
     preset.select_option('textures')
-    samples = editor.get_by_role('radio')
+    samples = editor.locator('.texture-choice input')
     expect(samples).to_have_count(20)
     foundation = page.locator('.app')
     def background():

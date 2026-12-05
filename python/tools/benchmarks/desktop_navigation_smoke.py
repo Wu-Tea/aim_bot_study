@@ -58,7 +58,7 @@ def main():
         entry = page.evaluate('contentAnimations.at(-1)')
         assert 'tuning-layout' in entry['target'] and entry['heading'] == '定位抓取', entry
         assert .5 < entry['opacity'][0] < entry['opacity'][-1] == 1, entry
-        assert page.locator('.nav > button, .sectionnav > button').evaluate_all(
+        assert page.locator('.nav-group > button, .sectionnav > button').evaluate_all(
             'buttons=>buttons.every(button=>getComputedStyle(button).transitionDuration==="0s")'
         )
         page.evaluate("""() => {
@@ -89,13 +89,13 @@ def main():
         selected_id = profile.input_value()
         nav('配置管理')
         heading('配置管理')
-        expect(page.get_by_role('cell', name='交互验证', exact=True)).to_be_visible()
+        expect(page.get_by_role('table').get_by_role('button', name='交互验证', exact=True)).to_be_visible()
         expect(page.get_by_role('button', name='编辑配置：', exact=False)).to_have_count(0)
         expect(profile).to_have_value(selected_id)
         button('返回行为设置').click()
         expect(value).to_have_value('47'); value.fill(old)
         button('目标规则').click()
-        expect(button('查看详情')).to_be_enabled()
+        expect(button('进入场景试算')).to_be_enabled()
         page.screenshot(path=str(OUT/'profile-return.png'))
         nav('配置管理')
         button('新建配置').click()
@@ -146,10 +146,10 @@ def main():
         page.screenshot(path=str(OUT/'composition-return.png'))
         checks.append('The curve library preserves fusion inputs, result, name and probe across pages')
 
-        nav('行为设置');button('目标规则').click();button('查看详情').click();button('查看实际大小').click()
+        nav('行为设置');button('目标规则').click();button('进入场景试算').click();button('1:1 实际大小').click()
         expect(page.get_by_role('dialog',name='识别与采集大小')).to_be_visible()
         button('关闭实际大小窗口').click();expect(page.get_by_role('dialog')).to_have_count(0)
-        expect(button('查看实际大小')).to_be_focused()
+        expect(button('1:1 实际大小')).to_be_focused()
         nav('运行反馈');button('查看运行日志').click()
         expect(dialog).to_be_visible();dialog.get_by_role('button',name='关闭',exact=True).click()
         expect(dialog).to_have_count(0);heading('运行反馈')
