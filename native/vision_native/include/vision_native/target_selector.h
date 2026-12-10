@@ -136,6 +136,11 @@ private:
     };
     std::optional<MotionBodyReference> motion_body_reference_;
     void apply_motion_body_reference(VisionResult& result,const Detection& detection);
+    std::optional<float> refine_cue_hold_lateral_x(
+        const ColorFrameView* frame,
+        float nominal_x,
+        float nominal_y,
+        float body_width) const;
     pipeline_contract::MarkerPalette marker_palette_{};
     bool friendly_filter_enabled_ = true;
     float target_height_ratio_ = 0.40f;

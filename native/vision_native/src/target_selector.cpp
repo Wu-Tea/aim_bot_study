@@ -1005,6 +1005,64 @@ void VisionTargetSelector::reset_motion_anchor() {
     has_motion_template_ = false;
 }
 
+std::optional<float> VisionTargetSelector::refine_cue_hold_lateral_x(
+    const ColorFrameView* frame,
+    float nominal_x,
+    float nominal_y,
+    float body_width) const {
+    if (frame == nullptr || frame->data == nullptr || !has_motion_template_ ||
+        !std::isfinite(nominal_x) || !std::isfinite(nominal_y) ||
+        !std::isfinite(body_width) || body_width < 12.0f) {
+        return std::nullopt;
+    }
+    const int max_dx = std::clamp(
+        static_cast<int>(std::lround(body_width * 0.40f)), 6, kMotionSearchRadiusMax);
+    const MotionPatchWindow window(
+        *frame, nominal_x, nominal_y, max_dx, motion_template_spacing_);
+    const MotionPatchReference reference(motion_template_);
+    std::array<float, kMotionPatchSamples> patch{};
+    float nominal_score = -1.0f;
+    if (window.sample(nominal_x, nominal_y, patch)) {
+        nominal_score = normalized_patch_correlation(reference, patch);
+    }
+
+    float best_score = nominal_score;
+    int best_dx = 0;
+    int best_dy = 0;
+    for (int dy : {-2, 0, 2}) {
+        const float sy = nominal_y + static_cast<float>(dy);
+        for (int dx = -max_dx; dx <= max_dx; dx += 2) {
+            if (!window.sample(nominal_x + static_cast<float>(dx), sy, patch)) {
+                continue;
+            }
+            const float score = normalized_patch_correlation(reference, patch);
+            if (score > best_score) {
+                best_score = score;
+                best_dx = dx;
+                best_dy = dy;
+            }
+        }
+    }
+    // 1 px local refinement around the coarse lateral peak.
+    const int coarse_dx = best_dx;
+    const float best_y = nominal_y + static_cast<float>(best_dy);
+    for (int dx : {coarse_dx - 1, coarse_dx + 1}) {
+        if (dx < -max_dx || dx > max_dx) continue;
+        if (!window.sample(nominal_x + static_cast<float>(dx), best_y, patch)) {
+            continue;
+        }
+        const float score = normalized_patch_correlation(reference, patch);
+        if (score > best_score) {
+            best_score = score;
+            best_dx = dx;
+        }
+    }
+    if (best_dx == 0 || best_score < 0.72f || best_score < nominal_score + 0.08f) {
+        return std::nullopt;
+    }
+    return nominal_x + static_cast<float>(best_dx);
+}
+
 void VisionTargetSelector::apply_motion_body_reference(VisionResult& result,const Detection& detection) {
     if (!result.has_target || !selection_.active() || !detection.has_motion_anchor) return;
     const auto& current=*selection_.active();

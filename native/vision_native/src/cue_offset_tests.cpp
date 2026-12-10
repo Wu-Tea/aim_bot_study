@@ -258,6 +258,115 @@ void unpaired_scaled_person_does_not_discard_recovered_cue(){
  require(r.has_target&&r.aim_authority&&!r.fire_authority,
      "an unpaired coherent body must not discard cue continuity without independent contradiction");
 }
+void cue_scale_and_elevation_compensation() {
+ Scene s(.30f);
+ const int x = 320, y = 180;
+ auto draw_disc = [&](int cx, int cy, int r) {
+  for (int j = -r; j <= r; ++j)
+   for (int i = -r; i <= r; ++i)
+    if (i * i + j * j <= r * r) {
+     auto* p = &s.pixels[((cy + j) * 640 + cx + i) * 4];
+     p[0] = p[2] = 255;
+    }
+ };
+ // Seed at reference distance with 9x9 disc (r=4) and full upright body (50x100)
+ s.batch.captured_at_ns += 10000000; ++s.batch.frame_id; s.batch.detections.clear();
+ std::fill(s.pixels.begin(), s.pixels.end(), 0);
+ draw_disc(x, y, 4);
+ s.body(x, y, 1.f);
+ const auto seeded = s.run();
+ require(seeded.has_selected_detection, "seed full person with cue");
+ const float ref_dy = seeded.target_y - y;
+
+ // 1. World-space cue grows during cue_hold (closer target: r=4 -> r=7, i.e. 9px -> 15px)
+ // Offset must scale proportionally downward while staying below marker.
+ float closer_dy = ref_dy;
+ for (int i = 0; i < 8; ++i) {
+  s.batch.captured_at_ns += 10000000; ++s.batch.frame_id; s.batch.detections.clear();
+  std::fill(s.pixels.begin(), s.pixels.end(), 0);
+  draw_disc(x, y, 7);
+  const auto held = s.run();
+  require(held.has_target && !held.fire_authority, "cue_hold maintains aim-only target while scaling closer");
+  require(held.target_y > y + 7.5f, "scaled cue_hold stays below marker");
+  closer_dy = held.target_y - y;
+ }
+ require(closer_dy > ref_dy * 1.25f, "closer world-space cue scales aim offset downward proportionally");
+
+ // 2. World-space cue shrinks during cue_hold (farther target: r=7 -> r=3, i.e. 7px)
+ // Offset must contract proportionally upward relative to closer_dy.
+ float farther_dy = closer_dy;
+ for (int i = 0; i < 12; ++i) {
+  s.batch.captured_at_ns += 10000000; ++s.batch.frame_id; s.batch.detections.clear();
+  std::fill(s.pixels.begin(), s.pixels.end(), 0);
+  draw_disc(x, y, 3);
+  const auto held = s.run();
+  require(held.has_target && !held.fire_authority, "cue_hold maintains aim-only target while scaling farther");
+  require(held.target_y > y + 3.5f, "contracted cue_hold stays below marker");
+  farther_dy = held.target_y - y;
+ }
+ require(farther_dy < ref_dy * 0.90f, "farther world-space cue contracts aim offset proportionally");
+}
+void cue_side_turn_and_template_lateral_snap() {
+ Scene s(.30f);
+ const int x = 320, y = 180;
+ auto draw_disc = [&](int cx, int cy, int r) {
+  for (int j = -r; j <= r; ++j)
+   for (int i = -r; i <= r; ++i)
+    if (i * i + j * j <= r * r) {
+     auto* p = &s.pixels[((cy + j) * 640 + cx + i) * 4];
+     p[0] = p[2] = 255;
+    }
+ };
+ auto draw_textured_torso = [&](int cx, int cy) {
+  for (int j = -20; j <= 20; ++j)
+   for (int i = -16; i <= 16; ++i) {
+    const int px = cx + i, py = cy + j;
+    if (px < 0 || px >= 640 || py < 0 || py >= 512) continue;
+    // Non-periodic coat + bright shirt + dark tie silhouette for unique ZNCC peak.
+    unsigned char v = 55;
+    if (std::abs(i) <= 1) v = 30;
+    else if (std::abs(i) <= 5) v = 225;
+    else if (std::abs(i) <= 11) v = static_cast<unsigned char>(120 - std::abs(i) * 4);
+    auto* p = &s.pixels[(py * 640 + px) * 4];
+    p[0] = p[1] = p[2] = v;
+   }
+ };
+ // Seed frontal body (50x100) centered at x=320 under cue at (320,180)
+ s.batch.captured_at_ns += 10000000; ++s.batch.frame_id; s.batch.detections.clear();
+ std::fill(s.pixels.begin(), s.pixels.end(), 0);
+ draw_disc(x, y, 4);
+ draw_textured_torso(x, y + 45);
+ Detection frontal;
+ frontal.x1 = x - 25.f; frontal.x2 = x + 25.f;
+ frontal.y1 = y + 15.f; frontal.y2 = frontal.y1 + 100.f; frontal.conf = .95f;
+ s.batch.detections.push_back(frontal);
+ const auto r0 = s.run();
+ require(r0.has_selected_detection && std::abs(r0.target_x - x) < .5f, "frontal seed centered");
+
+ // 1. Side turn: height stays 100, width narrows 50 -> 32, torso shifts +10 px right of cue.
+ s.batch.captured_at_ns += 10000000; ++s.batch.frame_id; s.batch.detections.clear();
+ std::fill(s.pixels.begin(), s.pixels.end(), 0);
+ draw_disc(x, y, 4);
+ draw_textured_torso(x + 10, y + 45);
+ Detection side;
+ side.x1 = (x + 10) - 16.f; side.x2 = (x + 10) + 16.f;
+ side.y1 = y + 15.f; side.y2 = side.y1 + 100.f; side.conf = .95f;
+ s.batch.detections.push_back(side);
+ const auto r1 = s.run();
+ require(r1.has_selected_detection, "height-preserving side turn stays person-owned");
+ require(std::abs(r1.target_x - (x + 10.f)) < .5f, "side turn updates lateral aim offset immediately");
+
+ // 2. Enter cue_hold (no YOLO box) while torso shifts another +10 px right (to x+20) relative to cue.
+ // Local template lateral snap must pull target_x from nominal (x+10) onto real torso (x+20).
+ s.batch.captured_at_ns += 10000000; ++s.batch.frame_id; s.batch.detections.clear();
+ std::fill(s.pixels.begin(), s.pixels.end(), 0);
+ draw_disc(x, y, 4);
+ draw_textured_torso(x + 20, y + 45);
+ const auto r2 = s.run();
+ require(r2.has_target && !r2.fire_authority, "cue_hold stays active and aim-only");
+ require(std::abs(r2.target_x - (x + 20.f)) <= 2.f,
+     "cue_hold lateral template snap pulls aim onto shifted side torso");
+}
 #ifndef CUE_OFFSET_STANDALONE
 void cue_gap_manual_output(bool reverse) {
  using namespace controller_native;
@@ -457,6 +566,8 @@ void register_cue_offset_tests(native_test::Registry& registry){
  registry.add_case("BaseVisionSelection","cue_offset_gap_recovery_coordinates",cue_recovery_keeps_anatomy_and_search_coordinates_separate);
  registry.add_case("BaseVisionSelection","cue_cold_partial_body_recovery",cold_partial_reference_yields_to_returning_body);
  registry.add_case("BaseVisionSelection","cue_recovered_unpaired_scale_continuity",unpaired_scaled_person_does_not_discard_recovered_cue);
+ registry.add_case("BaseVisionSelection","cue_scale_and_elevation_compensation",cue_scale_and_elevation_compensation);
+ registry.add_case("BaseVisionSelection","cue_side_turn_and_template_lateral_snap",cue_side_turn_and_template_lateral_snap);
 #ifndef CUE_OFFSET_STANDALONE
  registry.add_case("BaseEndToEnd","cue_offset_person_ads_occlusion_chain",cue_offset_survives_complete_controller_chain);
  registry.add_case("BaseEndToEnd","cue_gap_continue_manual_output",[]{cue_gap_manual_output(false);});

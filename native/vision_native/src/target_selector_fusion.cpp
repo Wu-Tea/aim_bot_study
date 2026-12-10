@@ -232,7 +232,7 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
             const auto reference=cue_body_reference_ && cue_body_reference_->simultaneous_pair ?
                 cue_body_reference_->calibrated_box : (has_body ? owned->candidate.body_box : Rect{});
             const bool coherent=has_body && boxes_match(body,owned->candidate.body_box) &&
-                coherent_person_extent(body.right-body.left,body.bottom-body.top,
+                side_turned_person_extent(body.right-body.left,body.bottom-body.top,
                     reference.right-reference.left,reference.bottom-reference.top);
             const auto weights=weigh_person_cue({true,
                 pipeline_contract::PersonTargetPolicy::admits(person.conf,true),coherent,person.conf,
@@ -310,7 +310,7 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
             std::strcmp(transition->candidate.source,"observed")==0 &&
             compatible_body_extent(body,active,ref.calibrated_box,ref.calibrated_cue,ref.calibrated_aspect) &&
             recovered_body(body,projected);
-        const bool coherent=coherent_person_extent(body.right-body.left,body.bottom-body.top,
+        const bool coherent=side_turned_person_extent(body.right-body.left,body.bottom-body.top,
             ref.calibrated_box.right-ref.calibrated_box.left,ref.calibrated_box.bottom-ref.calibrated_box.top);
         const auto weights=weigh_person_cue({true,
             std::strcmp(transition->candidate.source,"observed")==0,coherent || recovered_reference,
@@ -357,7 +357,7 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
                 result.aim_region_y2-result.aim_region_y1>1.f;
         }
         if (result.selector_target_changed) {
-            cue_body_reference_.reset(); cue_identity_.reset();
+            cue_body_reference_.reset(); cue_identity_.reset(); reset_motion_anchor();
         }
         if (result.has_selected_detection && selection_.active()) {
             const auto& target=*selection_.active();
@@ -412,11 +412,14 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
                     std::make_pair(target.candidate.target_x-cue->x,target.candidate.target_y-cue->y);
                 auto reference_size=calibrated ? cue_body_reference_->aim_reference_size :
                     std::make_pair(box.right-box.left,box.bottom-box.top);
-                if (!calibrated || coherent_person_extent(box.right-box.left,box.bottom-box.top,
+                if (!calibrated || side_turned_person_extent(box.right-box.left,box.bottom-box.top,
                     calibrated_box.right-calibrated_box.left,calibrated_box.bottom-calibrated_box.top)) {
                     offset={target.candidate.target_x-cue->x,target.candidate.target_y-cue->y};
                     reference_size={box.right-box.left,box.bottom-box.top};
                     diagnostics_.cue_reason="person_cue_reference_recorded";
+                    if (frame && frame->data) {
+                        update_selected_motion_anchor(evidence.detections[result.selected_detection_index], *frame);
+                    }
                 } else {
                     diagnostics_.cue_reason="person_preserves_calibrated_cue_offset";
                 }
@@ -470,16 +473,29 @@ VisionResult VisionTargetSelector::select_cue_identity(const DetectionBatch& bat
     if (reference_matches && cue_identity_.fresh()) {
         const auto& cue=*cue_identity_.active();
         const auto& reference=*cue_body_reference_;
-        const float dx=cue.x-reference.cue.x,dy=cue.y-reference.cue.y;
+        const float cue_scale=reference.simultaneous_pair
+            ? cue_distance_scale(cue.size, reference.cue.size)
+            : 1.f;
+        const float scaled_offset_x=reference.aim_offset.first*cue_scale;
+        const float scaled_offset_y=reference.aim_offset.second*cue_scale;
         TargetState held=reference.target;
         auto& candidate=held.candidate;
-        candidate.target_x=cue.x+reference.aim_offset.first;
-        candidate.target_y=cue.y+reference.aim_offset.second;
-        candidate.body_box=translated(candidate.body_box,dx,dy);
-        candidate.aim_region=translated(candidate.aim_region,
-            candidate.target_x-reference.target.candidate.target_x,
-            candidate.target_y-reference.target.candidate.target_y);
-        candidate.fire_zone=translated(candidate.fire_zone,dx,dy);
+        candidate.target_x=cue.x+scaled_offset_x;
+        candidate.target_y=cue.y+scaled_offset_y;
+        if (reference.simultaneous_pair && frame && frame->data) {
+            const float ref_w = reference.aim_reference_size.first > 0.f
+                ? reference.aim_reference_size.first * cue_scale
+                : (candidate.body_box.right - candidate.body_box.left);
+            if (const auto snapped_x = refine_cue_hold_lateral_x(
+                    frame, candidate.target_x, candidate.target_y, ref_w)) {
+                candidate.target_x = *snapped_x;
+            }
+        }
+        const float shift_x=candidate.target_x-reference.target.candidate.target_x;
+        const float shift_y=candidate.target_y-reference.target.candidate.target_y;
+        candidate.body_box=translated(candidate.body_box,shift_x,shift_y);
+        candidate.aim_region=translated(candidate.aim_region,shift_x,shift_y);
+        candidate.fire_zone=translated(candidate.fire_zone,shift_x,shift_y);
         candidate.has_source_detection=false;
         candidate.has_cue=true; candidate.cue_x=cue.x; candidate.cue_y=cue.y; candidate.cue_score=cue.score;
         candidate.source="cue_hold";
