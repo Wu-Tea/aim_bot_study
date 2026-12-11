@@ -250,8 +250,8 @@ bool is_known_key(const std::string& section, const std::string& key) {
         "body_lock_max_ai_force", "body_lock_max_ai_force_y",
         "body_lock_box_tolerance_px", "body_lock_activation_box_px",
         "aim_response_effect_delay_ms", "aim_response_initial_scale",
-        "body_free_initial_scale", "body_slow_initial_scale", "aim_response_learning_enabled",
-        "ads_free_initial_scale", "ads_slow_initial_scale",
+        "body_free_initial_scale", "body_vertical_initial_scale", "body_slow_initial_scale", "aim_response_learning_enabled",
+        "ads_free_initial_scale", "ads_vertical_initial_scale", "ads_slow_initial_scale",
         "desired_point_traversal_ms", "desired_point_boundary_exit_ms",
         "visual_authority_enabled"};
 #define NATIVE_EDITABLE_FLOAT(SECTION, KEY, MEMBER, NAME, DEFAULT, MIN, MAX, HOT, RETAIN) if (section == SECTION && key == KEY) return true;
@@ -467,8 +467,12 @@ void apply_gamepad_ai_aim_value(
         config.aim_response_initial_scale = parse_float_value(value);
     } else if (key == "body_free_initial_scale") {
         config.body_free_initial_scale = parse_float_value(value);
+    } else if (key == "body_vertical_initial_scale") {
+        config.body_vertical_initial_scale = parse_float_value(value);
     } else if (key == "ads_free_initial_scale") {
         config.ads_free_initial_scale = parse_float_value(value);
+    } else if (key == "ads_vertical_initial_scale") {
+        config.ads_vertical_initial_scale = parse_float_value(value);
     } else if (key == "body_slow_initial_scale" || key == "ads_slow_initial_scale" || key == "aim_response_learning_enabled") {
         // Retired: old profile data is accepted but never used for control.
     } else if (key == "desired_point_traversal_ms") {
@@ -913,7 +917,9 @@ void validate_runtime_config(RuntimeConfig& config) {
         (initial_response != 0.0f && initial_response < 80.0f))
         invalid("gamepad.ai_aim.aim_response_initial_scale", "0 inherits calibration; otherwise finite >=80");
     for (const auto& prior : {
+            std::make_pair("body_vertical_initial_scale", config.gamepad.ai_aim.body_vertical_initial_scale),
             std::make_pair("body_free_initial_scale", config.gamepad.ai_aim.body_free_initial_scale),
+            std::make_pair("ads_vertical_initial_scale", config.gamepad.ai_aim.ads_vertical_initial_scale),
             std::make_pair("ads_free_initial_scale", config.gamepad.ai_aim.ads_free_initial_scale)}) {
         if (!std::isfinite(prior.second) ||
             (prior.second != 0.0f && prior.second < 80.0f))

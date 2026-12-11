@@ -20,23 +20,12 @@ config.toml
 /config _higher-.toml
 training_data/
 models/train/
-models/*.engine
-models/*.onnx
-models/*.pt
-models/candidates/
-models/20*/
-# Organized long-lived model assets; keep human-readable directory guides tracked.
-/models/general/**/*.engine
-/models/general/**/*.onnx
-/models/general/**/*.pt
-/models/archive/**/*.engine
-/models/archive/**/*.onnx
-/models/archive/**/*.pt
-# Preserved per-game model binaries and copied historical export reports stay local.
-/models/apex/**/*.engine
-/models/apex/**/*.onnx
-/models/apex/**/*.pt
-/models/apex/**/*.json
+# Local model assets, including game-specific and archived exports.
+/models/**/*.engine
+/models/**/*.onnx
+/models/**/*.pt
+/models/archive/candidates/
+/models/archive/apex/**/*.json
 yolo26n*.pt
 runs/
 # Generated captures, local diagnostics and temporary build/research outputs.

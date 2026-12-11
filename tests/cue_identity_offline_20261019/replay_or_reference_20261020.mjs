@@ -14,7 +14,7 @@ function done(p){let err='';p.stderr.on('data',x=>err+=x);return new Promise((re
 if(!process.argv.includes('--summarize-only')) for(const clip of clips) {
   const file=path.join(out,`${clip.id}-or-reference.jsonl`);
   const decoder=spawn('ffmpeg',['-v','error','-ss',String(clip.start),'-i',clip.file,'-t',String(clip.duration),'-vf','crop=640:512:640:284','-fps_mode','passthrough','-pix_fmt','bgra','-f','rawvideo','pipe:1'],{windowsHide:true,stdio:['ignore','pipe','pipe']});
-  const native=spawn(path.join(root,'native/build/Release/vision_cue_video_review.exe'),[path.join(root,'models/general/cod-body-20260604/best_480x384.engine'),file,'120','190','.2','.65','1','cue-owned'],{env,windowsHide:true,stdio:['pipe','ignore','pipe']});
+  const native=spawn(path.join(root,'native/build/Release/vision_cue_video_review.exe'),[path.join(root,'models/archive/general/cod-body-20260604/best_480x384.engine'),file,'120','190','.2','.65','1','cue-owned'],{env,windowsHide:true,stdio:['pipe','ignore','pipe']});
   const pending=Promise.all([done(decoder),done(native)]);
   native.stdin.on('error',e=>{if(e.code!=='EPIPE')console.error(e);});decoder.stdout.pipe(native.stdin);
   try{await pending;}catch(e){decoder.kill();native.kill();throw e;}

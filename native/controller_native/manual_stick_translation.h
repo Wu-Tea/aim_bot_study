@@ -4,17 +4,24 @@
 
 namespace controller_native {
 
-// Physical intent always consumes the raw sample. Prepared mappings use a
-// virtual command domain shared with the independently selected AI model.
-// Older profiles retain their original input-shaping semantics.
+// A user-supplied stick curve shapes the manual proposal before arbitration.
+// The physical sample remains available separately for intent and handover.
+inline bool has_manual_stick_mapping(const GamepadRuntimeConfig& config) noexcept {
+    return config.output_transfer.response_model == GameStickResponseModel::OutputLut &&
+           !config.ai_aim.adapter_direct_mouse_manual;
+}
+
+// Legacy output compensation still encodes the final report and decodes its
+// feedback. A manual-only mapping has already been applied at input.
+inline const GameStickTransferConfig& final_stick_transfer(const GamepadRuntimeConfig& config) noexcept {
+    static const GameStickTransferConfig passthrough{};
+    return has_manual_stick_mapping(config) ? passthrough : config.output_transfer;
+}
+
 inline pipeline_contract::Vec2f translate_manual_stick(
     pipeline_contract::Vec2f stick, const GamepadRuntimeConfig& config) noexcept {
-    if (config.output_transfer.enabled && config.output_transfer.response_model == GameStickResponseModel::OutputLut &&
-        !config.ai_aim.adapter_direct_mouse_manual) {
-        // C maps both virtual manual and AI commands at the output boundary.
-        // Opting manual input out converts raw wire coordinates back into the
-        // virtual domain first, preserving exact passthrough after C.
-        return config.follow_response_curve ? stick : transfer_game_stick(stick, config.output_transfer, true);
+    if (has_manual_stick_mapping(config)) {
+        return config.follow_response_curve ? transfer_game_stick(stick, config.output_transfer) : stick;
     }
     if (!config.follow_response_curve || config.ai_aim.adapter_direct_mouse_manual ||
         config.aim_response_curve.algorithm == AimResponseCurveAlgorithm::Linear)

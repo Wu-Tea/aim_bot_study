@@ -207,4 +207,5 @@ def launch(root, *, hidden=False, service=None, ready=None):
         try:
             webview.start(gui='edgechromium', private_mode=True)
         finally:
+            service_ready.result().close_orbit()
             service_ready.result().close_canvas()

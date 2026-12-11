@@ -82,6 +82,7 @@ class WorkspaceService:
         self.imports = {}
         self.policy = None
         self.canvas = None
+        self.orbit = None
         self.upgrade_warning = ''
 
     def _validator(self, game):
@@ -202,6 +203,12 @@ class WorkspaceService:
         status.pop('output', None)
         return status
 
+    def close_orbit(self):
+        with self.lock:
+            if self.orbit:
+                self.orbit.close()
+                self.orbit = None
+
     def close_canvas(self):
         with self.lock:
             if self.canvas is not None:
@@ -209,6 +216,24 @@ class WorkspaceService:
                 self.canvas = None
 
     def _dispatch(self, command, p):
+        if command == 'orbit_begin':
+            if self.orbit or self.manager.active(scan_now=True):
+                raise ValueError('请先停止正在运行的助手或标定，再开始测量。')
+            self.orbit = self.manager.begin_orbit(p)
+            return {'id': self.orbit.id}
+        if command in ('orbit_poll', 'orbit_end'):
+            if self.orbit is None or self.orbit.id != p.get('id'):
+                if command == 'orbit_end': return
+                raise ValueError('本次标定已结束。')
+            try:
+                state = self.orbit.status() if command == 'orbit_poll' else {'running': False}
+            except Exception:
+                self.close_orbit()
+                raise
+            if not state['running']: self.close_orbit()
+            return state
+        if command == 'start' and self.orbit:
+            raise ValueError('请先结束满杆转速标定，再启动助手。')
         if command == 'canvas_begin':
             from .canvas_preview import CanvasPreview
             doc, _ = self._candidate(p['draft'])

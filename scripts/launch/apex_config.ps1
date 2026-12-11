@@ -1,7 +1,7 @@
 # Derive an Apex config without changing the shared user configuration.
 function ConvertTo-ApexConfigText([string]$Text) {
     $overrides = @(
-        @('runtime.vision', 'model_path', 'models/apex/specialist-20260914/apex_480x384.engine'),
+        @('runtime.vision', 'model_path', 'models/archive/apex/specialist-20260914/apex_480x384.engine'),
         @('gamepad.aim_response_curve', 'algorithm', 'linear')
     )
     foreach ($entry in $overrides) {

@@ -1,4 +1,6 @@
 tier	areas	suite	case
+daily	capture,devices,config	BaseContracts	full_stick_orbit_calibration
+daily	desktop,devices	web_service.WebServiceTests	orbit_measurement_owns_output_until_finished
 daily	core	BaseContracts	capture_transition_tick_contract
 daily	manual,config	BaseContracts	custom_curve_keeps_manual_passthrough
 daily	config	BaseContracts	editable_catalog_boundaries_and_relationships

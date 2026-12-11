@@ -45,12 +45,12 @@ keepwarm_when_idle = true
 # authority. 0 restores immediate idle cadence; allowed range: 0..5000 ms.
 aim_release_hold_ms = 1000
 color_readback_mode = "pageable" # pinned remains opt-in until the A/B gate passes
-model_path = "models/general/cod-body-20260604/best_480x384.engine"
+model_path = "models/archive/general/cod-body-20260604/best_480x384.engine"
 gpu_service_enabled = true
 
 # Historical static alternatives (change all size/path lines together):
-# near:     capture 640x440, tensor 512x352, model models/general/cod-body-20260604/best_512x352.engine
-# latency:  capture 630x462, tensor 480x352, model models/general/cod-body-20260604/best_480x352.engine
+# near:     capture 640x440, tensor 512x352, model models/archive/general/cod-body-20260604/best_512x352.engine
+# latency:  capture 630x462, tensor 480x352, model models/archive/general/cod-body-20260604/best_480x352.engine
 
 [runtime.telemetry]
 enabled = false
@@ -196,7 +196,7 @@ feedback_min_amount = 0.14
 feedback_max_amount = 0.34
 
 [games.apex.runtime.vision]
-model_path = "models/apex/specialist-20260914/apex_480x384.engine"
+model_path = "models/archive/apex/specialist-20260914/apex_480x384.engine"
 
 [games.apex.gamepad.aim_response_curve]
 algorithm = "linear"

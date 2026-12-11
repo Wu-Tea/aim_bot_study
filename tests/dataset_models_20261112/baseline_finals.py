@@ -13,7 +13,7 @@ with (OUT/'evaluation.bgra').open('wb') as dst:
 tree=ast.parse((Path(__file__).parent/'score.py').read_text());ns={}
 exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ['iou','match']],type_ignores=[]),'metrics','exec'),ns)
 env=os.environ.copy();env['PATH']=str(ROOT/'native/build/Release')+';D:/env/TensorRT-10.15.1.29/lib;C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.1/bin;'+env['PATH']
-models={'cod':ROOT/'models/general/cod-body-20260604/best_480x384.engine','apex':ROOT/'models/apex/expanded-20261005/apex_expanded_480x384.engine'};result={}
+models={'cod':ROOT/'models/archive/general/cod-body-20260604/best_480x384.engine','apex':ROOT/'models/archive/apex/expanded-20261005/apex_expanded_480x384.engine'};result={}
 for name,model in models.items():
     path=OUT/(name+'.jsonl')
     with (OUT/(name+'.log')).open('w') as log:

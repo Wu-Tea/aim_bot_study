@@ -211,6 +211,10 @@ class RuntimeManager:
             values[path] = value
         return values
 
+    def begin_orbit(self, options):
+        from .orbit_calibration import OrbitCalibration
+        return OrbitCalibration(self.executable, options)
+
     def active(self, *, scan_now=False):
         paths = [self.state_path] + [self.state_path.parent / game / self.state_path.name for game in ('apex', 'bo3')]
         for path in paths:

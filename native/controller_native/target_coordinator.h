@@ -56,6 +56,7 @@ struct TargetCoordinatorConfig {
 struct TargetControlFeedback {
     pipeline_contract::Vec2f previous_delivered_stick{};
     float aim_response_px_per_stick_second = 500.0f;
+    float aim_response_y_px_per_stick_second = 0.f;
     float aim_response_confidence = 0.0f;
     bool firing_recently = false;
     // Capture-to-now displacement from actual delivered camera history.

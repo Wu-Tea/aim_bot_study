@@ -43,10 +43,12 @@ struct BodylockTargetMotionObservation {
     bool account_for_frame_phase = false;
     bool scene_motion_x_valid = false;
     float scene_relative_x_px_per_sec = 0.f;
+    float response_y_px_per_stick_second = 0.f;
 };
 
 struct BodylockTargetMotionEstimate {
     float response_px_per_stick_second = 500.f;
+    float response_y_px_per_stick_second = 500.f;
     // Total camera command that would make the selected target stationary on
     // screen. This is target motion, not residual screen motion and not an AI
     // delta to add to the user's stick.
@@ -97,6 +99,7 @@ private:
     double last_capture_seconds_ = 0.0;
     float confidence_ = 0.0f;
     float response_scale_ = 500.f;
+    float response_scale_y_ = 500.f;
     std::uint32_t accepted_samples_ = 0;
     bool initialized_ = false;
     bool last_observation_was_cue_ = false;

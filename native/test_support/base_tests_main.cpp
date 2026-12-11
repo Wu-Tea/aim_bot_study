@@ -1,4 +1,5 @@
 #include "test_support/native_test_registry.h"
+void register_orbit_calibration_tests(native_test::Registry&);
 void register_pulse_regression_tests(native_test::Registry&);
 void register_state_machine_replay_tests(native_test::Registry&);
 void register_state_machine_contract_tests(native_test::Registry&);
@@ -107,6 +108,7 @@ int main(int argc, char** argv) {
     register_ds4_output_report_tests(registry);
     register_sdl_gamepad_reader_tests(registry);
     register_vision_service_tests(registry);
+    register_orbit_calibration_tests(registry);
     register_pulse_regression_tests(registry);
     register_runtime_timing_tests(registry);
     register_bodylock_high_frequency_incident_regression(registry);

@@ -22,6 +22,7 @@ target_link_libraries(canvas_preview PRIVATE controller_native_core)
 
 add_executable(cod_native_runtime
     runtime_app/main.cpp
+    runtime_app/orbit_calibration.cpp
     runtime_app/runtime_loop.cpp
     runtime_app/physical_input_selection.cpp
     runtime_app/dse_haptics.cpp

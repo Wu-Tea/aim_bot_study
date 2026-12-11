@@ -42,8 +42,8 @@ struct VisionRuntimeConfig {
     bool keepwarm_when_idle = true;
     int aim_release_hold_ms = 0;
     std::string color_readback_mode = "pageable";
-    std::string model_path = "models/general/cod-body-20260604/best_480x384.engine";
-    std::string fallback_model_path = "models/general/cod-body-20260604/best.pt";
+    std::string model_path = "models/archive/general/cod-body-20260604/best_480x384.engine";
+    std::string fallback_model_path = "models/archive/general/cod-body-20260604/best.pt";
     // Compatibility-only config field. Native runtime termination is window-only.
     std::string quit_key;
     bool native_cue_sidecar = false;
@@ -120,7 +120,9 @@ struct GamepadAiAimConfig {
     float aim_response_initial_scale = 0.0f;
     // Physical hipfire/ADS priors. Historical *_free keys stay readable; zero inherits calibration.
     float body_free_initial_scale = 0.0f;
+    float body_vertical_initial_scale = 0.0f;
     float ads_free_initial_scale = 0.0f;
+    float ads_vertical_initial_scale = 0.0f;
     // Device adapters with a calibrated linear response disable stick learning.
     // Native device-adapter units; ordinary gamepad configuration keeps 500.
     float adapter_response_px_per_second = 500.0f;

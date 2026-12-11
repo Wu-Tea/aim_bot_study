@@ -854,7 +854,8 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
             screen_velocity.x -
                 feedback.previous_delivered_stick.x * response_scale,
             screen_velocity.y +
-                feedback.previous_delivered_stick.y * response_scale,
+                feedback.previous_delivered_stick.y * (feedback.aim_response_y_px_per_stick_second > 0.f
+                    ? feedback.aim_response_y_px_per_stick_second : response_scale),
     };
     plan.predicted_terminal_error_px = add_scaled(
         plan.error_px, residual_error_rate, config_.handoff_prediction_seconds);
@@ -1005,6 +1006,8 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
             : std::min(configured_authority, bodylock_visual_authority);
     plan.response_scale = std::max(
         50.0f, feedback.aim_response_px_per_stick_second);
+    plan.response_scale_y = feedback.aim_response_y_px_per_stick_second > 0.f
+        ? feedback.aim_response_y_px_per_stick_second : plan.response_scale;
     plan.response_confidence = std::clamp(
         feedback.aim_response_confidence, 0.0f, 1.0f);
     plan.error_rate_px_per_sec = capture_error_rate_;

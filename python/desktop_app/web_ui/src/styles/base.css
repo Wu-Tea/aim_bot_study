@@ -225,6 +225,7 @@ select:disabled { opacity: 0.58; }
 @supports (appearance: base-select) {
   @media (forced-colors: none) {
     select, .stack select, select::picker(select) { appearance: base-select; }
+    select:open:not(:disabled) { border-color: var(--state-edge); }
     select > button { all: unset; display: block; flex: 1; min-width: 0; }
     select .select-current-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     select::picker-icon { display: none; }
@@ -249,11 +250,50 @@ select:disabled { opacity: 0.58; }
       white-space: normal;
       overflow-wrap: anywhere;
       cursor: pointer;
+      transition: background var(--t-fast) var(--ease-out);
     }
     select option:checked { background: var(--selected); font-weight: 500; }
     select option:hover, select option:focus-visible { background: var(--tint); outline: none; }
     select option::checkmark { order: 1; margin-inline-start: auto; color: var(--accent); }
     select option:disabled { color: var(--disabled); cursor: not-allowed; }
+  }
+}
+@supports (appearance: base-select) and (transition-behavior: allow-discrete) {
+  @media (forced-colors: none) and (prefers-reduced-motion: no-preference) {
+    select::picker(select) {
+      opacity: 0;
+      scale: 0.97;
+      translate: 0 -3px;
+      transform-origin: 50% 0%;
+      pointer-events: none;
+      transition:
+        opacity 75ms ease-in,
+        scale 75ms ease-in,
+        translate 75ms ease-in,
+        display 75ms,
+        overlay 75ms;
+      transition-behavior: allow-discrete;
+    }
+    select:open::picker(select) {
+      opacity: 1;
+      scale: 1;
+      translate: 0 0;
+      pointer-events: auto;
+      transition:
+        opacity 100ms ease-out,
+        scale 120ms var(--ease-out),
+        translate 120ms var(--ease-out),
+        display 120ms,
+        overlay 120ms;
+      transition-behavior: allow-discrete;
+    }
+    @starting-style {
+      select:open::picker(select) {
+        opacity: 0;
+        scale: 0.97;
+        translate: 0 -3px;
+      }
+    }
   }
 }
 @media (forced-colors: active) {

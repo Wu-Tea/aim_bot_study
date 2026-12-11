@@ -7,7 +7,7 @@ const root=path.resolve(here,'../..');
 const out=path.join(root,'runs/cue-person-offline-20261019');
 fs.mkdirSync(out,{recursive:true});
 const exe=path.join(out,'build/Release/cue_person_offline.exe');
-const model=path.join(root,'models/general/cod-body-20260604/best_480x384.engine');
+const model=path.join(root,'models/archive/general/cod-body-20260604/best_480x384.engine');
 const env={...process.env};
 const pk=Object.keys(env).find(k=>k.toLowerCase()==='path');
 env[pk]=`${root}/native/build/Release;D:/env/TensorRT-10.15.1.29/lib;C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.1/bin;${env[pk]}`;

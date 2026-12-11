@@ -221,10 +221,12 @@ float initial_response_scale(const GamepadRuntimeConfig& config) {
         : config.ai_aim.adapter_response_px_per_second;
 }
 
-float configured_response(const GamepadRuntimeConfig& config, bool ads) {
+pipeline_contract::Vec2f configured_response(const GamepadRuntimeConfig& config, bool ads) {
     const float value = ads ? config.ai_aim.ads_free_initial_scale : config.ai_aim.body_free_initial_scale;
-    return !config.ai_aim.adapter_direct_mouse_manual && value > 0.f
+    const float x = !config.ai_aim.adapter_direct_mouse_manual && value > 0.f
         ? value : initial_response_scale(config);
+    const float y = ads ? config.ai_aim.ads_vertical_initial_scale : config.ai_aim.body_vertical_initial_scale;
+    return {x, !config.ai_aim.adapter_direct_mouse_manual && y > 0.f ? y : x};
 }
 
 AimDynamicsShaperConfig dynamics_config(const GamepadRuntimeConfig& config) {
@@ -368,7 +370,9 @@ void NativeGamepadController::apply_hot_config(const GamepadRuntimeConfig& confi
     intent_filter_.reconfigure(intent_filter_config(config_));
     config_.ai_aim.aim_response_initial_scale = config.ai_aim.aim_response_initial_scale;
     config_.ai_aim.body_free_initial_scale = config.ai_aim.body_free_initial_scale;
+    config_.ai_aim.body_vertical_initial_scale = config.ai_aim.body_vertical_initial_scale;
     config_.ai_aim.ads_free_initial_scale = config.ai_aim.ads_free_initial_scale;
+    config_.ai_aim.ads_vertical_initial_scale = config.ai_aim.ads_vertical_initial_scale;
     config_.ai_aim.hipfire_multiplier = config.ai_aim.hipfire_multiplier;
     config_.ai_aim.ads_snap_max_ai_force = config.ai_aim.ads_snap_max_ai_force;
     config_.ai_aim.ads_snap_max_ai_force_y = config.ai_aim.ads_snap_max_ai_force_y;
@@ -677,7 +681,7 @@ GamepadOutputState NativeGamepadController::build_output(
 
 GamepadOutputState NativeGamepadController::build_output_from_sampled_input() {
     ControlFrame frame = resolve_control_frame();
-    OutputComposer composer(config_.output_transfer, config_.ai_aim.adapter_direct_mouse_manual
+    OutputComposer composer(final_stick_transfer(config_), config_.ai_aim.adapter_direct_mouse_manual
         ? AimResponseCurveConfig{} : controller_response_curve(config_));
     if (composer.compose(frame) != OutputComposeStatus::Ok ||
         composer.finalized_output() == nullptr) {
@@ -756,8 +760,9 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
         bodylock_target_motion_observer_.begin_target(0);
         aim_response_effect_delay_seconds_ = std::clamp(config_.ai_aim.aim_response_effect_delay_ms,0.f,30.f)*.001;
     }
-    const float active_response = configured_response(config_, response_ads);
-    control_feedback.aim_response_px_per_stick_second = active_response;
+    const auto active_response = configured_response(config_, response_ads);
+    control_feedback.aim_response_px_per_stick_second = active_response.x;
+    control_feedback.aim_response_y_px_per_stick_second = active_response.y;
     control_feedback.aim_response_confidence = 0.f;
     constexpr double kFiringDisturbanceWindowSeconds = 0.075;
     control_feedback.firing_recently =
@@ -789,7 +794,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
             const float seconds=static_cast<float>(continuation_seconds);
             const float scale=std::max(50.f,last_target_plan_.response_scale)*seconds;
             control_feedback.continuation_offset_px={target.x*seconds-tracking.x*scale,
-                                                    target.y*seconds+tracking.y*scale};
+                                                    target.y*seconds+tracking.y*(std::max(50.f,last_target_plan_.response_scale_y)*seconds)};
             control_feedback.continuation_valid=true;
         }
     }
@@ -798,7 +803,8 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     const bool canonical_gamepad = config_.ai_aim.normalized_assist_parameters &&
         !config_.ai_aim.adapter_direct_mouse_manual;
     if (plan.target_id != 0) {
-        plan.response_scale = std::max(50.0f, active_response);
+        plan.response_scale = std::max(50.0f, active_response.x);
+        plan.response_scale_y = std::max(50.f,active_response.y);
         plan.response_confidence = 0.f;
     }
     if (plan.cue_continuation) {
@@ -961,8 +967,8 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
                     capture_evidence_.align_interval(motion_anchor.capture_seconds);
                     capture_evidence_.update(plan.target_id,plan.cue_continuation,pixel_pair,
                         capture_seconds,source_error_px,
-                        {-tracking.x*camera_scale,tracking.y*camera_scale},
-                        plan.response_scale,config_.ai_aim.ai_input_deadzone);
+                        {-tracking.x*camera_scale,tracking.y*(plan.response_scale_y*float(motion_interval))},
+                        plan.response_scale,config_.ai_aim.ai_input_deadzone,plan.response_scale_y);
                 }
                 const auto& scene=observations.scene_motion;
                 const bool scene_valid=canonical_gamepad && response_ads &&
@@ -977,7 +983,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
                     tracking, plan.response_scale, plan.reliability, plan.direct_person_observation,
                     motion_cue_id!=0 || plan.current_cue_observation,
                     canonical_gamepad ? plan.ads_target_size_px.y : 0.f,
-                    canonical_gamepad && response_ads, components.scene_motion_x_used, relative_x});
+                    canonical_gamepad && response_ads, components.scene_motion_x_used, relative_x, plan.response_scale_y});
             }
         }
         if (advance_motion_anchor) {
@@ -1102,7 +1108,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
             const float response = std::max(50.0f, target_motion.response_px_per_stick_second);
             plan.bodylock_target_motion_px_per_sec = {
                 target_motion.target_motion_stick.x * response,
-                -target_motion.target_motion_stick.y * response,
+                -target_motion.target_motion_stick.y * target_motion.response_y_px_per_stick_second,
             };
         }
     }
@@ -1125,17 +1131,18 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
         if(average_aim_response_command(now-elapsed,now,&actual,&tracking,&ambiguous)) {
             const auto target=plan.bodylock_target_motion_valid
                 ? plan.bodylock_target_motion_px_per_sec : pipeline_contract::Vec2f{};
-            const pipeline_contract::Vec2f sustaining{target.x/response,-target.y/response};
+            const pipeline_contract::Vec2f sustaining{target.x/response,-target.y/plan.response_scale_y};
             const auto tail=dynamics_shaper_.stopping_work(sustaining,controller_response_curve(config_));
             plan.position_stopping_reserve_px={
                 (tracking.x-sustaining.x)*response*elapsed+tail.x*response,
-                -(tracking.y-sustaining.y)*response*elapsed-tail.y*response};
+                -(tracking.y-sustaining.y)*plan.response_scale_y*elapsed-tail.y*plan.response_scale_y};
             plan.camera_effect_delay_seconds=float(aim_response_effect_delay_seconds_);
         }
     }
     components.closing_rate_px_per_sec={plan.error_rate_px_per_sec.x,plan.error_rate_px_per_sec.y};
     components.stopping_reserve_px={plan.position_stopping_reserve_px.x,plan.position_stopping_reserve_px.y};
     components.camera_response_scale=plan.response_scale;
+    components.camera_response_scale_y=plan.response_scale_y;
     components.camera_effect_delay_ms=float(aim_response_effect_delay_seconds_*1000);
     last_target_plan_ = plan;
     resolved_visual_source_seconds_ = now - static_cast<double>(plan.source_capture_age_ms) * .001;
@@ -1585,7 +1592,7 @@ void NativeGamepadController::observe_delivered_output(
         return;
     }
     const auto delivered_stick = transfer_game_stick(
-        {output.right_x, output.right_y}, config_.output_transfer, true);
+        {output.right_x, output.right_y}, final_stick_transfer(config_), true);
     // Recoil was added in response coordinates. Remove its realized response
     // increment F(composed) - F(before), not F(stick_delta): a radial curve
     // makes that stick delta depend on the pre-recoil command. Keep delivery
@@ -1619,7 +1626,8 @@ NativeGamepadController::delivered_camera_response() const noexcept {
     if (aim_response_history_count_ == 0) return {};
     const auto index = (aim_response_history_begin_ + aim_response_history_count_ - 1)
         % kAimResponseHistoryCapacity;
-    return {aim_response_command_history_[index].stick, configured_response(config_, response_ads_)};
+    const auto speed = configured_response(config_, response_ads_);
+    return {aim_response_command_history_[index].stick, speed.x, speed.y};
 }
 
 void NativeGamepadController::record_aim_response_command(
@@ -1752,7 +1760,7 @@ void NativeGamepadController::observe_composed_output(
     if (!composed_output_pending_) return;
     const auto before_recoil = last_output_components_.before_recoil_stick;
     const auto internal = transfer_game_stick(
-        {output.right_x, output.right_y}, config_.output_transfer, true);
+        {output.right_x, output.right_y}, final_stick_transfer(config_), true);
     last_output_components_.recoil_stick = {
         internal.x - before_recoil.x,
         internal.y - before_recoil.y};

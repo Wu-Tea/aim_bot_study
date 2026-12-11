@@ -118,7 +118,7 @@ tensor_height = 384
 require_isotropic_resize = true
 capture_fps = 160
 idle_capture_fps = 20
-model_path = "models/general/cod-body-20260604/best_480x384.engine"
+model_path = "models/archive/general/cod-body-20260604/best_480x384.engine"
 gpu_service_enabled = true
 ```
 

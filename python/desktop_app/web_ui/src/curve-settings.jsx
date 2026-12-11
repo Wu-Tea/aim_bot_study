@@ -1,4 +1,5 @@
 import { Select } from "./controls";
+import { OrbitCalibration } from "./orbit-calibration";
 import React, { useMemo, useState } from "react";
 import { copy } from "./bridge";
 import { FieldHelp, fieldNumber } from "./field-help";
@@ -71,6 +72,15 @@ const inputSnapshot = (profile, seeds) => {
 
 export function CurveSettings({ draft, seeds, library, ready, fields, setValue, onStage }) {
   const [probe, setProbe] = useState(50);
+  const verticalFields = fields.filter((f) => f.path.endsWith("_vertical_initial_scale"));
+  const horizontalFields = fields.filter((f) => f.path.endsWith("_free_initial_scale"));
+  const [showVertical, setShowVertical] = useState(false);
+  const splitAxes = showVertical || verticalFields.some((f) => draft.values[f.path] > 0);
+  const calibrationFields = splitAxes ? [...horizontalFields, ...verticalFields] : horizontalFields;
+  const toggleAxes = (enabled) => {
+    setShowVertical(enabled);
+    if (!enabled) onStage(draft.curve, Object.fromEntries(verticalFields.map((f) => [f.path, 0])));
+  };
   const aiSnapshot = draft.curve.definition;
   const manualSnapshot = inputSnapshot(draft, seeds);
   const catalog = useMemo(
@@ -277,24 +287,28 @@ export function CurveSettings({ draft, seeds, library, ready, fields, setValue, 
       <section className="curve-calibration" {...material("card")}>
         <div className="tuning-panel-header">
           <h2>响应标定</h2>
+          <label><input type="checkbox" checked={splitAxes}
+            onChange={(event) => toggleAxes(event.target.checked)} />分别设置水平和垂直</label>
         </div>
         <div className="curve-prior-grid">
-          {fields
-            .filter((f) => f.path.endsWith("_initial_scale"))
-            .map((f) => (
+          {calibrationFields.map((f) => {
+              const vertical = verticalFields.includes(f);
+              const label = splitAxes && !vertical ? f.label + "水平" : f.label;
+              const horizontalValue = draft.values[f.path.replace("_vertical_initial_scale", "_free_initial_scale")];
+              return (
               <div className="stack" key={f.path}>
                 <div className="field-label">
-                  <label htmlFor={"f-" + f.path}>{f.label}</label>
+                  <label htmlFor={"f-" + f.path}>{label}</label>
                   <FieldHelp field={f} value={draft.values[f.path]} />
                 </div>
                 <span className="number">
                   <input
                     id={"f-" + f.path}
-                    aria-label={f.label}
+                    aria-label={label}
                     type="number"
                     min="0"
                     step="any"
-                    placeholder="默认值"
+                    placeholder={vertical ? String(horizontalValue || "跟随水平") : "默认值"}
                     aria-invalid={
                       draft.values[f.path] !== 0 &&
                       (!Number.isFinite(draft.values[f.path]) || draft.values[f.path] < 80)
@@ -307,8 +321,13 @@ export function CurveSettings({ draft, seeds, library, ready, fields, setValue, 
                   <span>px/s</span>
                 </span>
               </div>
-            ))}
+              );
+            })}
         </div>
+        <OrbitCalibration onApply={(mode, x, y) => {
+          const prefix = "gamepad.ai_aim." + (mode === "ads" ? "ads" : "body");
+          onStage(draft.curve, { [prefix + "_free_initial_scale"]: x, [prefix + "_vertical_initial_scale"]: y });
+        }} />
       </section>
     </>
   );

@@ -80,7 +80,7 @@ public:
                 const auto camera = controller_.delivered_camera_response();
                 response_ = camera.fraction;
                 camera_velocity_ = {response_.x * camera.full_speed_px_per_second,
-                                    response_.y * camera.full_speed_px_per_second};
+                                    response_.y * camera.full_speed_y_px_per_second};
                 ++ticks_;
                 next_control_ += 1.0 / control_rate();
             }

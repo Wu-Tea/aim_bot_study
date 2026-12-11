@@ -98,7 +98,7 @@ inline void manual_axis_motion_simulation(const native_test::TestContext& contex
             invalid+=!incident_fixture::finite_unit(output.right_x)||!incident_fixture::finite_unit(output.right_y);
             expired+=missing&&(now-last_capture)>.040001&&plan.aim_authority>0;
             const auto manual=translate_manual_stick({physical.right_x,physical.right_y},config);
-            const auto internal=transfer_game_stick({output.right_x,output.right_y},config.output_transfer,true);
+            const auto internal=transfer_game_stick({output.right_x,output.right_y},final_stick_transfer(config),true);
             if(release)passthrough+=std::abs(internal.x-manual.x)>1e-5f||std::abs(internal.y-manual.y)>1e-5f;
             if(tick>=200&&!release){
                 float sx=plan.target_id?(plan.desired_point_normalized.x-.5f)*spec.body_width:0;

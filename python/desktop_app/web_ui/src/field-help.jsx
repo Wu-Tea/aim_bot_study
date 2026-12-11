@@ -6,6 +6,7 @@ import { frostedMaterial } from './materials';
 
 export const fieldNumber = (field, value) => typeof value === 'number' ? fmt(value * (field.scale ?? 1)) : value;
 export function fieldDisplayValue(field, value) {
+  if (field.path?.endsWith('_vertical_initial_scale') && value === 0) return '跟随水平';
   if (field.path?.endsWith('_initial_scale') && value === 0) return '默认值';
   if (value === '' || value == null || (typeof value === 'number' && !Number.isFinite(value))) return '未填写';
   if (field.kind === 'bool') return value ? '开启' : '关闭';

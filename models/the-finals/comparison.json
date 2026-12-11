@@ -1,0 +1,875 @@
+{
+  "thresholds": [
+    0.35,
+    0.4
+  ],
+  "iou": 0.5,
+  "small_height_lt_px": 24,
+  "capture_wh": [
+    640,
+    512
+  ],
+  "gpu": "RTX 4070 SUPER",
+  "gpu_compute_ms": {
+    "june480": {
+      "shape_wh": [
+        480,
+        384
+      ],
+      "round_p50": [
+        0.664551,
+        0.666748
+      ],
+      "p50": 0.666504,
+      "p95": 0.8785156,
+      "N": 11505
+    },
+    "optimized480": {
+      "shape_wh": [
+        480,
+        384
+      ],
+      "round_p50": [
+        0.518066,
+        0.518066
+      ],
+      "p50": 0.518066,
+      "p95": 0.716797,
+      "N": 14772
+    },
+    "june640": {
+      "shape_wh": [
+        640,
+        512
+      ],
+      "round_p50": [
+        0.590942,
+        0.59082
+      ],
+      "p50": 0.59082,
+      "p95": 0.797852,
+      "N": 12939
+    },
+    "nov480": {
+      "shape_wh": [
+        480,
+        384
+      ],
+      "round_p50": [
+        0.510986,
+        0.510986
+      ],
+      "p50": 0.510986,
+      "p95": 0.709717,
+      "N": 14987
+    },
+    "dec480": {
+      "shape_wh": [
+        480,
+        384
+      ],
+      "round_p50": [
+        0.537598,
+        0.537598
+      ],
+      "p50": 0.537598,
+      "p95": 0.738281,
+      "N": 14223
+    },
+    "dec640": {
+      "shape_wh": [
+        640,
+        512
+      ],
+      "round_p50": [
+        0.782227,
+        0.782227
+      ],
+      "p50": 0.782227,
+      "p95": 1.13867,
+      "N": 9770
+    }
+  },
+  "results": {
+    "june480": {
+      "test": {
+        "0.35": {
+          "frames": 327,
+          "objects": 355,
+          "hits": 210,
+          "tiny": 24,
+          "tiny_hits": 1,
+          "empty": 0,
+          "empty_fp": 0,
+          "pred": 282,
+          "fp": 72,
+          "normal_hits": 209,
+          "normal_total": 331,
+          "empty_frame_rate": null,
+          "unmatched_per_prediction": 0.2553191489361702
+        },
+        "0.4": {
+          "frames": 327,
+          "objects": 355,
+          "hits": 208,
+          "tiny": 24,
+          "tiny_hits": 1,
+          "empty": 0,
+          "empty_fp": 0,
+          "pred": 278,
+          "fp": 70,
+          "normal_hits": 207,
+          "normal_total": 331,
+          "empty_frame_rate": null,
+          "unmatched_per_prediction": 0.2517985611510791
+        }
+      },
+      "recording-background": {
+        "0.35": {
+          "frames": 20,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 0,
+          "fp": 0,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": null
+        },
+        "0.4": {
+          "frames": 20,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 0,
+          "fp": 0,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": null
+        }
+      },
+      "UI-outline-or-figurine": {
+        "0.35": {
+          "frames": 4,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 4,
+          "empty_fp": 3,
+          "pred": 3,
+          "fp": 3,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.75,
+          "unmatched_per_prediction": 1.0
+        },
+        "0.4": {
+          "frames": 4,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 4,
+          "empty_fp": 3,
+          "pred": 3,
+          "fp": 3,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.75,
+          "unmatched_per_prediction": 1.0
+        }
+      },
+      "all": {
+        "0.35": {
+          "frames": 347,
+          "objects": 355,
+          "hits": 210,
+          "tiny": 24,
+          "tiny_hits": 1,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 282,
+          "fp": 72,
+          "normal_hits": 209,
+          "normal_total": 331,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": 0.2553191489361702
+        },
+        "0.4": {
+          "frames": 347,
+          "objects": 355,
+          "hits": 208,
+          "tiny": 24,
+          "tiny_hits": 1,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 278,
+          "fp": 70,
+          "normal_hits": 207,
+          "normal_total": 331,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": 0.2517985611510791
+        }
+      }
+    },
+    "optimized480": {
+      "test": {
+        "0.35": {
+          "frames": 327,
+          "objects": 355,
+          "hits": 208,
+          "tiny": 24,
+          "tiny_hits": 1,
+          "empty": 0,
+          "empty_fp": 0,
+          "pred": 281,
+          "fp": 73,
+          "normal_hits": 207,
+          "normal_total": 331,
+          "empty_frame_rate": null,
+          "unmatched_per_prediction": 0.2597864768683274
+        },
+        "0.4": {
+          "frames": 327,
+          "objects": 355,
+          "hits": 207,
+          "tiny": 24,
+          "tiny_hits": 1,
+          "empty": 0,
+          "empty_fp": 0,
+          "pred": 276,
+          "fp": 69,
+          "normal_hits": 206,
+          "normal_total": 331,
+          "empty_frame_rate": null,
+          "unmatched_per_prediction": 0.25
+        }
+      },
+      "recording-background": {
+        "0.35": {
+          "frames": 20,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 0,
+          "fp": 0,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": null
+        },
+        "0.4": {
+          "frames": 20,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 0,
+          "fp": 0,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": null
+        }
+      },
+      "UI-outline-or-figurine": {
+        "0.35": {
+          "frames": 4,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 4,
+          "empty_fp": 3,
+          "pred": 3,
+          "fp": 3,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.75,
+          "unmatched_per_prediction": 1.0
+        },
+        "0.4": {
+          "frames": 4,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 4,
+          "empty_fp": 3,
+          "pred": 3,
+          "fp": 3,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.75,
+          "unmatched_per_prediction": 1.0
+        }
+      },
+      "all": {
+        "0.35": {
+          "frames": 347,
+          "objects": 355,
+          "hits": 208,
+          "tiny": 24,
+          "tiny_hits": 1,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 281,
+          "fp": 73,
+          "normal_hits": 207,
+          "normal_total": 331,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": 0.2597864768683274
+        },
+        "0.4": {
+          "frames": 347,
+          "objects": 355,
+          "hits": 207,
+          "tiny": 24,
+          "tiny_hits": 1,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 276,
+          "fp": 69,
+          "normal_hits": 206,
+          "normal_total": 331,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": 0.25
+        }
+      }
+    },
+    "june640": {
+      "test": {
+        "0.35": {
+          "frames": 327,
+          "objects": 355,
+          "hits": 223,
+          "tiny": 24,
+          "tiny_hits": 2,
+          "empty": 0,
+          "empty_fp": 0,
+          "pred": 304,
+          "fp": 81,
+          "normal_hits": 221,
+          "normal_total": 331,
+          "empty_frame_rate": null,
+          "unmatched_per_prediction": 0.26644736842105265
+        },
+        "0.4": {
+          "frames": 327,
+          "objects": 355,
+          "hits": 220,
+          "tiny": 24,
+          "tiny_hits": 2,
+          "empty": 0,
+          "empty_fp": 0,
+          "pred": 293,
+          "fp": 73,
+          "normal_hits": 218,
+          "normal_total": 331,
+          "empty_frame_rate": null,
+          "unmatched_per_prediction": 0.24914675767918087
+        }
+      },
+      "recording-background": {
+        "0.35": {
+          "frames": 20,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 0,
+          "fp": 0,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": null
+        },
+        "0.4": {
+          "frames": 20,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 0,
+          "fp": 0,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": null
+        }
+      },
+      "UI-outline-or-figurine": {
+        "0.35": {
+          "frames": 4,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 4,
+          "empty_fp": 4,
+          "pred": 4,
+          "fp": 4,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 1.0,
+          "unmatched_per_prediction": 1.0
+        },
+        "0.4": {
+          "frames": 4,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 4,
+          "empty_fp": 3,
+          "pred": 3,
+          "fp": 3,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.75,
+          "unmatched_per_prediction": 1.0
+        }
+      },
+      "all": {
+        "0.35": {
+          "frames": 347,
+          "objects": 355,
+          "hits": 223,
+          "tiny": 24,
+          "tiny_hits": 2,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 304,
+          "fp": 81,
+          "normal_hits": 221,
+          "normal_total": 331,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": 0.26644736842105265
+        },
+        "0.4": {
+          "frames": 347,
+          "objects": 355,
+          "hits": 220,
+          "tiny": 24,
+          "tiny_hits": 2,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 293,
+          "fp": 73,
+          "normal_hits": 218,
+          "normal_total": 331,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": 0.24914675767918087
+        }
+      }
+    },
+    "nov480": {
+      "test": {
+        "0.35": {
+          "frames": 327,
+          "objects": 355,
+          "hits": 252,
+          "tiny": 24,
+          "tiny_hits": 2,
+          "empty": 0,
+          "empty_fp": 0,
+          "pred": 300,
+          "fp": 48,
+          "normal_hits": 250,
+          "normal_total": 331,
+          "empty_frame_rate": null,
+          "unmatched_per_prediction": 0.16
+        },
+        "0.4": {
+          "frames": 327,
+          "objects": 355,
+          "hits": 246,
+          "tiny": 24,
+          "tiny_hits": 2,
+          "empty": 0,
+          "empty_fp": 0,
+          "pred": 287,
+          "fp": 41,
+          "normal_hits": 244,
+          "normal_total": 331,
+          "empty_frame_rate": null,
+          "unmatched_per_prediction": 0.14285714285714285
+        }
+      },
+      "recording-background": {
+        "0.35": {
+          "frames": 20,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 20,
+          "empty_fp": 1,
+          "pred": 1,
+          "fp": 1,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.05,
+          "unmatched_per_prediction": 1.0
+        },
+        "0.4": {
+          "frames": 20,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 20,
+          "empty_fp": 1,
+          "pred": 1,
+          "fp": 1,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.05,
+          "unmatched_per_prediction": 1.0
+        }
+      },
+      "UI-outline-or-figurine": {
+        "0.35": {
+          "frames": 4,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 4,
+          "empty_fp": 4,
+          "pred": 5,
+          "fp": 5,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 1.0,
+          "unmatched_per_prediction": 1.0
+        },
+        "0.4": {
+          "frames": 4,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 4,
+          "empty_fp": 4,
+          "pred": 4,
+          "fp": 4,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 1.0,
+          "unmatched_per_prediction": 1.0
+        }
+      },
+      "all": {
+        "0.35": {
+          "frames": 347,
+          "objects": 355,
+          "hits": 252,
+          "tiny": 24,
+          "tiny_hits": 2,
+          "empty": 20,
+          "empty_fp": 1,
+          "pred": 301,
+          "fp": 49,
+          "normal_hits": 250,
+          "normal_total": 331,
+          "empty_frame_rate": 0.05,
+          "unmatched_per_prediction": 0.16279069767441862
+        },
+        "0.4": {
+          "frames": 347,
+          "objects": 355,
+          "hits": 246,
+          "tiny": 24,
+          "tiny_hits": 2,
+          "empty": 20,
+          "empty_fp": 1,
+          "pred": 288,
+          "fp": 42,
+          "normal_hits": 244,
+          "normal_total": 331,
+          "empty_frame_rate": 0.05,
+          "unmatched_per_prediction": 0.14583333333333334
+        }
+      }
+    },
+    "dec480": {
+      "test": {
+        "0.35": {
+          "frames": 327,
+          "objects": 355,
+          "hits": 251,
+          "tiny": 24,
+          "tiny_hits": 2,
+          "empty": 0,
+          "empty_fp": 0,
+          "pred": 287,
+          "fp": 36,
+          "normal_hits": 249,
+          "normal_total": 331,
+          "empty_frame_rate": null,
+          "unmatched_per_prediction": 0.1254355400696864
+        },
+        "0.4": {
+          "frames": 327,
+          "objects": 355,
+          "hits": 243,
+          "tiny": 24,
+          "tiny_hits": 2,
+          "empty": 0,
+          "empty_fp": 0,
+          "pred": 275,
+          "fp": 32,
+          "normal_hits": 241,
+          "normal_total": 331,
+          "empty_frame_rate": null,
+          "unmatched_per_prediction": 0.11636363636363636
+        }
+      },
+      "recording-background": {
+        "0.35": {
+          "frames": 20,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 0,
+          "fp": 0,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": null
+        },
+        "0.4": {
+          "frames": 20,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 0,
+          "fp": 0,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": null
+        }
+      },
+      "UI-outline-or-figurine": {
+        "0.35": {
+          "frames": 4,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 4,
+          "empty_fp": 3,
+          "pred": 3,
+          "fp": 3,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.75,
+          "unmatched_per_prediction": 1.0
+        },
+        "0.4": {
+          "frames": 4,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 4,
+          "empty_fp": 2,
+          "pred": 2,
+          "fp": 2,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.5,
+          "unmatched_per_prediction": 1.0
+        }
+      },
+      "all": {
+        "0.35": {
+          "frames": 347,
+          "objects": 355,
+          "hits": 251,
+          "tiny": 24,
+          "tiny_hits": 2,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 287,
+          "fp": 36,
+          "normal_hits": 249,
+          "normal_total": 331,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": 0.1254355400696864
+        },
+        "0.4": {
+          "frames": 347,
+          "objects": 355,
+          "hits": 243,
+          "tiny": 24,
+          "tiny_hits": 2,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 275,
+          "fp": 32,
+          "normal_hits": 241,
+          "normal_total": 331,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": 0.11636363636363636
+        }
+      }
+    },
+    "dec640": {
+      "test": {
+        "0.35": {
+          "frames": 327,
+          "objects": 355,
+          "hits": 264,
+          "tiny": 24,
+          "tiny_hits": 6,
+          "empty": 0,
+          "empty_fp": 0,
+          "pred": 302,
+          "fp": 38,
+          "normal_hits": 258,
+          "normal_total": 331,
+          "empty_frame_rate": null,
+          "unmatched_per_prediction": 0.12582781456953643
+        },
+        "0.4": {
+          "frames": 327,
+          "objects": 355,
+          "hits": 256,
+          "tiny": 24,
+          "tiny_hits": 4,
+          "empty": 0,
+          "empty_fp": 0,
+          "pred": 288,
+          "fp": 32,
+          "normal_hits": 252,
+          "normal_total": 331,
+          "empty_frame_rate": null,
+          "unmatched_per_prediction": 0.1111111111111111
+        }
+      },
+      "recording-background": {
+        "0.35": {
+          "frames": 20,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 0,
+          "fp": 0,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": null
+        },
+        "0.4": {
+          "frames": 20,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 0,
+          "fp": 0,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": null
+        }
+      },
+      "UI-outline-or-figurine": {
+        "0.35": {
+          "frames": 4,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 4,
+          "empty_fp": 3,
+          "pred": 3,
+          "fp": 3,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.75,
+          "unmatched_per_prediction": 1.0
+        },
+        "0.4": {
+          "frames": 4,
+          "objects": 0,
+          "hits": 0,
+          "tiny": 0,
+          "tiny_hits": 0,
+          "empty": 4,
+          "empty_fp": 2,
+          "pred": 2,
+          "fp": 2,
+          "normal_hits": 0,
+          "normal_total": 0,
+          "empty_frame_rate": 0.5,
+          "unmatched_per_prediction": 1.0
+        }
+      },
+      "all": {
+        "0.35": {
+          "frames": 347,
+          "objects": 355,
+          "hits": 264,
+          "tiny": 24,
+          "tiny_hits": 6,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 302,
+          "fp": 38,
+          "normal_hits": 258,
+          "normal_total": 331,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": 0.12582781456953643
+        },
+        "0.4": {
+          "frames": 347,
+          "objects": 355,
+          "hits": 256,
+          "tiny": 24,
+          "tiny_hits": 4,
+          "empty": 20,
+          "empty_fp": 0,
+          "pred": 288,
+          "fp": 32,
+          "normal_hits": 252,
+          "normal_total": 331,
+          "empty_frame_rate": 0.0,
+          "unmatched_per_prediction": 0.1111111111111111
+        }
+      }
+    }
+  }
+}

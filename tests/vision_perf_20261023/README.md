@@ -9,7 +9,7 @@ cmake -S tests/vision_perf_20261023 -B runs/vision-perf-20261023/build -DOLD=D:/
 cmake --build runs/vision-perf-20261023/build --config Release -- /m:2 /nr:false
 $env:PATH='D:/env/TensorRT-10.15.1.29/lib;C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.1/bin;'+$env:PATH
 foreach($variant in @('current','previous')) {
-  & "runs/vision-perf-20261023/build/Release/profile_$variant.exe" D:/work/AI/yolo-study-001-clean/models/best_480x384.engine runs/vision-perf-20261023/clip.bgra "runs/vision-perf-20261023/$variant-ecores.csv" 1 3
+  & "runs/vision-perf-20261023/build/Release/profile_$variant.exe" D:/work/AI/yolo-study-001-clean/models/archive/general/cod-body-20260604/best_480x384.engine runs/vision-perf-20261023/clip.bgra "runs/vision-perf-20261023/$variant-ecores.csv" 1 3
 }
 python tests/vision_perf_20261023/summarize.py
 ```
