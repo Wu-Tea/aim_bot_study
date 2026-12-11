@@ -41,6 +41,24 @@ def main():
                 assert window.native.Controls.Find('startupSkeleton', False).Length == 0
                 picker=window.evaluate_js("({supported:CSS.supports('appearance','base-select'),appearance:getComputedStyle(document.querySelector('select')).appearance})")
                 assert picker == {'supported':True,'appearance':'base-select'}, picker
+                wait_for('.sectionnav button.active')
+                motion_contract=window.evaluate_js('''(() => {
+                    const nav=document.querySelector('.sectionnav');
+                    const indicator=getComputedStyle(nav,'::after');
+                    const active=nav.querySelector(':scope > button.active');
+                    const select=document.getElementById('launch-mode');
+                    const selectPicker=getComputedStyle(select,'::picker(select)');
+                    return {
+                        anchor:CSS.supports('position-anchor','--behavior-selection'),
+                        discrete:CSS.supports('transition-behavior','allow-discrete'),
+                        indicator:indicator.content!=='none' && parseFloat(indicator.transitionDuration)>0,
+                        activeBg:getComputedStyle(active).backgroundColor,
+                        pickerBehavior:selectPicker.transitionBehavior,
+                    };
+                })()''')
+                assert motion_contract['anchor'] and motion_contract['discrete'] and motion_contract['indicator'], motion_contract
+                assert motion_contract['activeBg']=='rgba(0, 0, 0, 0)', motion_contract
+                assert 'allow-discrete' in motion_contract['pickerBehavior'], motion_contract
                 window.run_js('''(() => {
                     const image=new Image(); image.onload=()=>window.poseAsset={width:image.naturalWidth,height:image.naturalHeight};
                     image.onerror=()=>window.poseAsset={error:true};
@@ -193,6 +211,7 @@ def main():
                 window.evaluate_js('Array.from(document.querySelectorAll("[role=dialog] button")).find(e=>e.textContent==="取消").click()')
                 print(json.dumps({'webview2_bootstrap':True,'title':state['title'],'bridge':state['bridge'],
                     'profile_loaded':True,'native_close_guard':True,'directional_haptics_saved':True,'styled_select':picker,
+                    'motion_contract':motion_contract,
                     'capture_toggle_and_running_guard':True,'palette_and_observation':True,'layouts':layouts}),flush=True)
             except Exception as error:failure.append(error)
             finally:window.run_js('window.pywebview.api.dispatch("window_close")')

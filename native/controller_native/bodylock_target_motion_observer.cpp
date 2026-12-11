@@ -10,7 +10,10 @@ BodylockTargetMotionObserver::BodylockTargetMotionObserver(
 
 bool BodylockTargetMotionObserver::update(
     const BodylockTargetMotionObservation& observation) noexcept {
-    if (observation.target_id == 0 ||
+    const float response_y = observation.response_y_px_per_stick_second == 0.f
+        ? observation.response_px_per_stick_second : observation.response_y_px_per_stick_second;
+    if (!std::isfinite(response_y) || response_y < config_.minimum_response_px_per_stick_second ||
+        response_y > config_.maximum_response_px_per_stick_second || observation.target_id == 0 ||
         (!observation.direct_person_observation && !observation.current_cue_observation) ||
         !std::isfinite(observation.capture_seconds) ||
         !std::isfinite(observation.interval_seconds) ||
@@ -40,12 +43,14 @@ bool BodylockTargetMotionObserver::update(
     // Carry physical target velocity across camera calibration / mode changes.
     // Stored normalized values cannot silently acquire a new px/s meaning.
     const float transport = response_scale_ / response;
+    const float transport_y = response_scale_y_ / response_y;
     for (auto& sample : measurements_) {
         sample.measured.x *= transport;
-        sample.measured.y *= transport;
+        sample.measured.y *= transport_y;
         sample.phase_adjustment_x *= transport;
     }
-    filtered_motion_stick_.x*=transport;filtered_motion_stick_.y*=transport;
+    filtered_motion_stick_.x*=transport;filtered_motion_stick_.y*=transport_y;
+    response_scale_y_=response_y;
     response_scale_=response;
     // Screen Y grows downward while positive XInput Y moves the camera up.
     // Removing the causally aligned camera work therefore uses opposite signs
@@ -56,7 +61,7 @@ bool BodylockTargetMotionObserver::update(
         observation.average_delivered_stick.x +
             observation.observed_screen_rate_px_per_sec.x / response,
         observation.average_delivered_stick.y -
-            observation.observed_screen_rate_px_per_sec.y / response,
+            observation.observed_screen_rate_px_per_sec.y / response_y,
     };
     float phase_adjustment_x = 0.f;
     if (observation.account_for_frame_phase && measurement_count_ != 0 &&
@@ -77,7 +82,7 @@ bool BodylockTargetMotionObserver::update(
             last_aligned_delivered_stick_.x * transport, observation.average_delivered_stick.x,
             published_motion_x_ * transport) - measured_motion_stick.x;
         measured_motion_stick.y = after_deceleration(measured_motion_stick.y,
-            last_aligned_delivered_stick_.y * transport, observation.average_delivered_stick.y,
+            last_aligned_delivered_stick_.y * transport_y, observation.average_delivered_stick.y,
             filtered_motion_stick_.y);
     }
     // Keep raw displacement evidence until opposite increments have cancelled.
@@ -112,6 +117,7 @@ bool BodylockTargetMotionObserver::update(
     const bool sized = std::isfinite(observation.target_height_px) &&
         observation.target_height_px > 0.f && config_.maximum_hold_seconds > 0.f;
     float rise = std::max(0.f, config_.rise_slew_stick_per_second);
+    float rise_y = rise;
     if (sized) {
         // A new acceleration estimate may displace prediction by at most one
         // observed body height over its existing hold horizon: d = a*t*t/2.
@@ -121,6 +127,7 @@ bool BodylockTargetMotionObserver::update(
         const float hold = config_.maximum_hold_seconds;
         rise = std::min(rise, 2.f * observation.target_height_px /
             (response * hold * hold));
+        rise_y = std::min(rise_y, 2.f * observation.target_height_px / (response_y * hold * hold));
     }
     float elapsed = observation.interval_seconds;
     if (!initialized_) {
@@ -147,7 +154,7 @@ bool BodylockTargetMotionObserver::update(
     filtered_motion_stick_.y = slew_axis(
         filtered_motion_stick_.y,
         robust.y,
-        elapsed, rise);
+        elapsed, rise_y);
     return true;
 }
 
@@ -156,6 +163,7 @@ BodylockTargetMotionEstimate BodylockTargetMotionObserver::estimate(
     double now_seconds) const noexcept {
     BodylockTargetMotionEstimate result{};
     result.response_px_per_stick_second = response_scale_;
+    result.response_y_px_per_stick_second = response_scale_y_;
     result.accepted_samples = accepted_samples_;
     if (!initialized_ || target_id == 0 || target_id != target_id_ ||
         !std::isfinite(now_seconds) || last_capture_seconds_ <= 0.0 ||

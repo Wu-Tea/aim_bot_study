@@ -17,7 +17,7 @@ for(const clip of clips){
  const metadata=file+'.json';
  if(fs.existsSync(metadata)){const item=JSON.parse(fs.readFileSync(metadata,'utf8'));completed.push(item);fs.writeFileSync(path.join(out,'sources.json'),JSON.stringify(completed,null,2));console.log('cached '+clip.id);continue;}
  const decoder=spawn('ffmpeg',['-v','error','-i',clip.file,'-vf','crop=640:512','-fps_mode','passthrough','-pix_fmt','bgra','-f','rawvideo','pipe:1'],{windowsHide:true,stdio:['ignore','pipe','pipe']});
- const native=spawn(path.join(root,'runs/vision-controller-study-20261020/build/Release/export_vision.exe'),[path.join(root,'models/general/cod-body-20260604/best_480x384.engine'),file,String(clip.fps)],{env,windowsHide:true,stdio:['pipe','ignore','pipe']});
+ const native=spawn(path.join(root,'runs/vision-controller-study-20261020/build/Release/export_vision.exe'),[path.join(root,'models/archive/general/cod-body-20260604/best_480x384.engine'),file,String(clip.fps)],{env,windowsHide:true,stdio:['pipe','ignore','pipe']});
  const pending=Promise.all([done(decoder),done(native)]);native.stdin.on('error',e=>{if(e.code!=='EPIPE')console.error(e);});decoder.stdout.pipe(native.stdin);
  let message;try{message=(await pending)[1].trim();}catch(e){decoder.kill();native.kill();throw e;}
  const match=message.match(/frames=(\d+) targets=(\d+) cues=(\d+)/);if(!match||Math.abs(+match[1]-clip.frames)>1)throw Error('frame count mismatch '+clip.id+' '+message);

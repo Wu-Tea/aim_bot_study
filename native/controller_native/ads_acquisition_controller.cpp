@@ -56,6 +56,7 @@ pipeline_contract::Vec2f AdsAcquisitionController::compute(
     request.relative_velocity_px_per_sec.x += plan.measurement_rate_offset_px_per_sec.x;
     request.relative_velocity_px_per_sec.y += plan.measurement_rate_offset_px_per_sec.y;
     request.response_px_per_stick_second = response;
+    request.response_y_px_per_stick_second = plan.response_scale_y;
     request.arrival_horizon_seconds = horizon;
     request.arrival_horizon_y_seconds = plan.error_px.y < 0.0f
         ? horizon * std::clamp(
@@ -105,6 +106,7 @@ pipeline_contract::Vec2f AdsAcquisitionController::cooperative_manual_work(
         -remaining(plan.error_px.y+plan.measurement_error_offset_px.y,plan.position_stopping_reserve_px.y)};
     const float response = std::isfinite(plan.response_scale) && plan.response_scale >= 50.f
         ? plan.response_scale : config_.fallback_response_px_per_stick_second;
+    const float response_y = plan.response_scale_y >= 50.f ? plan.response_scale_y : response;
     const float distance = std::hypot(error.x,error.y);
     const float taper = distance > 0.f ? distance/std::hypot(distance,plan.position_arrival_radius_px) : 0.f;
     const auto motion = plan.bodylock_target_motion_valid && pipeline_contract::finite(plan.bodylock_target_motion_px_per_sec)
@@ -113,7 +115,7 @@ pipeline_contract::Vec2f AdsAcquisitionController::cooperative_manual_work(
     // work are already in the reserve; no timer or authority extension here.
     const pipeline_contract::Vec2f limit{
         (motion.x+error.x*taper/kVelocityFeedbackMinimumSeconds)/response,
-        (-motion.y+error.y*taper/kVelocityFeedbackMinimumSeconds)/response};
+        (-motion.y+error.y*taper/kVelocityFeedbackMinimumSeconds)/response_y};
     const auto contribution = [](float m,float a,float e,bool correction) {
         return !correction && m*e>0.f && m*a>=0.f && std::fabs(m)>std::fabs(a) ? m-a : 0.f;
     };

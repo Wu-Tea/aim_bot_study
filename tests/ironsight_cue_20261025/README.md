@@ -11,7 +11,7 @@ cmake -S tests/ironsight_cue_20261025 -B runs/ironsight-cue-drift-20261025/build
 cmake --build runs/ironsight-cue-drift-20261025/build --config Release -- /m:1 /nr:false
 ```
 
-先在修复前构建并保存 `before.exe`，再用修改后的生产库重新链接。原始检测由 `vision_cue_video_review` 从原录像和 `models/general/cod-body-20260604/best_480x384.engine` 导出，不能拿 selector 修正后的身体框替代模型输出。该工具是 `EXCLUDE_FROM_ALL`，每次生产库改变后必须显式构建 `--target vision_cue_video_review`，全量默认构建不会刷新它。回放默认使用 `ffprobe` 的实际 PTS；需要复现旧 GPU review 的固定时钟时可指定 `--uniform-fps 120`。参数与当前 Profile 相同：640×512、pickup 190、目标高度 0.2、宽低框 0.65、默认洋红/青色。
+先在修复前构建并保存 `before.exe`，再用修改后的生产库重新链接。原始检测由 `vision_cue_video_review` 从原录像和 `models/archive/general/cod-body-20260604/best_480x384.engine` 导出，不能拿 selector 修正后的身体框替代模型输出。该工具是 `EXCLUDE_FROM_ALL`，每次生产库改变后必须显式构建 `--target vision_cue_video_review`，全量默认构建不会刷新它。回放默认使用 `ffprobe` 的实际 PTS；需要复现旧 GPU review 的固定时钟时可指定 `--uniform-fps 120`。参数与当前 Profile 相同：640×512、pickup 190、目标高度 0.2、宽低框 0.65、默认洋红/青色。
 
 ```powershell
 python tests/ironsight_cue_20261025/run.py VIDEO REVIEW_JSONL OUTPUT_DIR BEFORE_EXE AFTER_EXE

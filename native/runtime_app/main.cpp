@@ -26,6 +26,10 @@
 #include <stdexcept>
 #include <string>
 
+namespace runtime_app {
+int measure_orbit(const std::string& mode, const std::string& axis, double fov, double ratio);
+}
+
 namespace {
 
 std::atomic<runtime_app::RuntimeLoop*> active_runtime_loop{nullptr};
@@ -238,7 +242,9 @@ void dump_effective_config(const controller_native::RuntimeConfig& config, std::
     line("gamepad.bodylock.vertical_strength", aim.body_lock_max_ai_force_y);
     line("gamepad.ai_aim.aim_response_initial_scale", aim.aim_response_initial_scale);
     line("gamepad.ai_aim.body_free_initial_scale", aim.body_free_initial_scale);
+    line("gamepad.ai_aim.body_vertical_initial_scale", aim.body_vertical_initial_scale);
     line("gamepad.ai_aim.ads_free_initial_scale", aim.ads_free_initial_scale);
+    line("gamepad.ai_aim.ads_vertical_initial_scale", aim.ads_vertical_initial_scale);
     line(
         "gamepad.ai_aim.cue_hold_full_force_min_target_height_ratio",
         aim.cue_hold_full_force_min_target_height_ratio);
@@ -341,6 +347,8 @@ BOOL WINAPI handle_console_signal(DWORD control_type) {
 int main(int argc, char** argv) {
     try {
         SetConsoleCtrlHandler(handle_console_signal, TRUE);
+        if (argc == 6 && std::string(argv[1]) == "--measure-orbit")
+            return runtime_app::measure_orbit(argv[2], argv[3], std::stod(argv[4]), std::stod(argv[5]));
         const CliOptions options = parse_args(argc, argv);
         if (options.inspect_engine) {
             // Load through the production engine owner, before input/output,

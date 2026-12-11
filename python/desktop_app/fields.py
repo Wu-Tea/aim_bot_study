@@ -33,7 +33,9 @@ GAME_FIELDS = [
     ('gamepad.ads.vertical_strength_scale', '定位抓取纵向倍率', float, 1.0, (0, 3)),
     ('gamepad.ai_aim.hipfire_multiplier', '腰射 AI 力度倍率', float, 1.0, (0, 3)),
     ('gamepad.ai_aim.body_free_initial_scale', '腰射', float, 0.0, (0, None)),
+    ('gamepad.ai_aim.body_vertical_initial_scale', '腰射垂直', float, 0.0, (0, None)),
     ('gamepad.ai_aim.ads_free_initial_scale', '开镜', float, 0.0, (0, None)),
+    ('gamepad.ai_aim.ads_vertical_initial_scale', '开镜垂直', float, 0.0, (0, None)),
     ('gamepad.recoil.enabled', '开火自动压枪', bool, True, None),
     ('gamepad.recoil.feedback_amount', '开镜压枪力度', float, .2, (0, 1)),
     ('gamepad.recoil.hipfire_multiplier', '腰射压枪力度', float, 1.0, (0, 1)),
@@ -93,7 +95,7 @@ DISPLAY_FIELDS = {
     'gamepad.output_transfer.game_exponent': {'label':'游戏响应指数'},
 }
 
-for _prior in ('body_free_initial_scale', 'ads_free_initial_scale'):
+for _prior in ('body_free_initial_scale', 'ads_free_initial_scale', 'body_vertical_initial_scale', 'ads_vertical_initial_scale'):
     DISPLAY_FIELDS['gamepad.ai_aim.' + _prior] = {'unit':'px/s'}
 
 

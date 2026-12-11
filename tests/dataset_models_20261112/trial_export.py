@@ -9,9 +9,9 @@ handles=[os.add_dll_directory(p) for p in ['D:/env/TensorRT-10.15.1.29/lib','C:/
 from ultralytics import YOLO
 kind=sys.argv[1]
 assert kind in ['base','candidate']
-dest=ROOT/'models/candidates/thefinals-trial-20261112'/kind
+dest=ROOT/'models/archive/candidates/thefinals-trial-20261112'/kind
 dest.mkdir(parents=True,exist_ok=True)
-source=ROOT/'models/general/cod-body-20260604/best.pt' if kind=='base' else OUT/'train/weights/best.pt'
+source=ROOT/'models/archive/general/cod-body-20260604/best.pt' if kind=='base' else OUT/'train/weights/best.pt'
 weight=dest/'person.pt'
 if weight.exists():assert weight.read_bytes()==source.read_bytes()
 else:shutil.copy2(source,weight)

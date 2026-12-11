@@ -31,6 +31,8 @@ ResponseModelAimOutput solve_response_model_aim(
     };
     const float response = std::max(
         1.0f, std::fabs(request.response_px_per_stick_second));
+    const float response_y = request.response_y_px_per_stick_second >= 1.f
+        ? request.response_y_px_per_stick_second : response;
     const float horizon = std::clamp(
         request.arrival_horizon_seconds, kArrivalHorizonMinimumSeconds, kArrivalHorizonMaximumSeconds);
     const float horizon_y = std::clamp(
@@ -62,11 +64,11 @@ ResponseModelAimOutput solve_response_model_aim(
         request.range_position_response && request.max_force.y <= 0.f ? 0.f : -request.relative_velocity_px_per_sec.y};
     output.position_stick = {
         control_error.x / (horizon * response),
-        control_error.y / (horizon_y * response),
+        control_error.y / (horizon_y * response_y),
     };
     output.motion_stick = {
         control_velocity.x / response * motion_weight,
-        control_velocity.y / response * motion_weight,
+        control_velocity.y / response_y * motion_weight,
     };
     output.bounded_motion_stick = output.motion_stick;
     const auto bound_opposing_axis = [&request](float position, float motion,
@@ -145,7 +147,9 @@ ResponseModelAimOutput solve_response_model_aim(
         // Work in calibrated camera-velocity coordinates. A minimum stick
         // reference becomes a smooth pursuit preference, not a positive lower
         // bound that repeatedly drives through a delayed stationary point.
-        const float reference_speed = response * from_budget(
+        const float directional_response = response == response_y || velocity.y == 0.f ? response
+            : nominal_speed / std::hypot(velocity.x / response, velocity.y / response_y);
+        const float reference_speed = directional_response * from_budget(
             {std::max(0.f, request.minimum_position_stick), 0.f}, request.response_curve).x;
         const float approach_distance = std::hypot(reference_speed * feedback_time,
             std::max(0.f, request.arrival_radius_px));
@@ -170,7 +174,7 @@ ResponseModelAimOutput solve_response_model_aim(
             velocity.x *= speed / nominal_speed;
             velocity.y *= speed / nominal_speed;
         }
-        output.position_stick = {velocity.x / response, velocity.y / response};
+        output.position_stick = {velocity.x / response, velocity.y / response_y};
         feedback_limited = requested_speed > speed || hx > horizon || hy > horizon_y;
     }
     // Arbitrate motion against the correction that will actually be sent,
@@ -272,7 +276,7 @@ ResponseModelAimOutput solve_response_model_aim(
             ? distance / std::hypot(distance, request.arrival_radius_px) : 0.f;
         const auto braking = to_budget({
             control_error.x / (response * stopping_seconds),
-            control_error.y / (response * stopping_seconds)}, request.response_curve);
+            control_error.y / (response_y * stopping_seconds)}, request.response_curve);
         const float braking_budget = std::hypot(braking.x, braking.y) * taper;
         const float delivered = magnitude > 0.f
             ? std::min(std::clamp(magnitude, minimum, budget), braking_budget) : 0.f;
@@ -326,7 +330,7 @@ ResponseModelAimOutput solve_response_model_aim(
         // needs camera motion; summing sticks would double-count the curve.
         auto velocity = from_budget(output.unclamped_stick, request.response_curve);
         if (max_x > 0.f) velocity.x += request.sustaining_velocity_px_per_sec.x / response;
-        if (max_y > 0.f) velocity.y -= request.sustaining_velocity_px_per_sec.y / response;
+        if (max_y > 0.f) velocity.y -= request.sustaining_velocity_px_per_sec.y / response_y;
         output.pre_curve_stick = velocity;
         output.unclamped_stick = to_budget(velocity, request.response_curve);
         if (max_x <= 0.f) output.unclamped_stick.x = 0.f;

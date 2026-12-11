@@ -1,7 +1,7 @@
 from pathlib import Path
 import subprocess,os,json,time,sys
 ROOT=Path(__file__).resolve().parents[2];OUT=ROOT/'runs/dataset-study-20261112'
-models={'cod':ROOT/'models/general/cod-body-20260604/best_480x384.engine','apex':ROOT/'models/apex/expanded-20261005/apex_expanded_480x384.engine'}
+models={'cod':ROOT/'models/archive/general/cod-body-20260604/best_480x384.engine','apex':ROOT/'models/archive/apex/expanded-20261005/apex_expanded_480x384.engine'}
 env=os.environ.copy();env['PATH']=str(ROOT/'native/build/Release')+';D:/env/TensorRT-10.15.1.29/lib;C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.1/bin;'+env['PATH']
 exe=OUT/'build/Release/infer_dataset.exe'
 jobs=[(mode,name,'') for mode in ['letterbox','mw4_roi'] for name in models]

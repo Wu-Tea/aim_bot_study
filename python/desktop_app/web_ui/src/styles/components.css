@@ -774,6 +774,19 @@
   margin-top: 12px;
 }
 .curve-prior-grid .stack { margin: 0; }
+.orbit-calibration { margin-top: 12px; }
+.orbit-calibration summary { cursor: pointer; }
+.orbit-calibration p { color: var(--muted); margin: 8px 0; }
+.orbit-calibration fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  border: 0;
+  padding: 0;
+  margin: 10px 0;
+}
+.orbit-calibration label { display: grid; gap: 4px; }
+.orbit-calibration input, .orbit-calibration select { width: 100%; min-width: 0; }
 
 .curve-layout {
   display: grid;

@@ -15,7 +15,7 @@ import onnx
 from onnx import helper,numpy_helper,TensorProto
 import tensorrt as trt
 import torch
-source=ROOT/'models/candidates/thefinals-trial-20261112/candidate/person.onnx'
+source=ROOT/'models/archive/candidates/thefinals-trial-20261112/candidate/person.onnx'
 model=onnx.load(source);base_nodes=len(model.graph.node)
 feature='/model.16/cv2/act/Mul_output_0'
 assert any(feature in n.output for n in model.graph.node)

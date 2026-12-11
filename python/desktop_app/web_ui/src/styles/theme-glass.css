@@ -63,6 +63,47 @@
   border-color: var(--adaptive-accent-edge);
 }
 
+@supports (position-anchor: --behavior-selection) {
+  @media (forced-colors: none) {
+    .sectionnav {
+      position: relative;
+      isolation: isolate;
+      anchor-scope: --behavior-selection;
+    }
+    .sectionnav > button {
+      position: relative;
+      z-index: 1;
+    }
+    .sectionnav > button.active,
+    .sectionnav > button.active:hover:not(:disabled) {
+      anchor-name: --behavior-selection;
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .sectionnav:has(> button.active)::after {
+      content: "";
+      position: absolute;
+      z-index: 0;
+      position-anchor: --behavior-selection;
+      inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+      pointer-events: none;
+      border: 1px solid var(--adaptive-accent-edge);
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--selected) 82%, var(--adaptive-accent-wash));
+      box-shadow: var(--control-shadow);
+    }
+    .sectionnav:has(> button.active:disabled)::after {
+      opacity: 0.65;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .sectionnav:has(> button.active)::after {
+        transition: inset 140ms var(--ease-out);
+      }
+    }
+  }
+}
+
 /* Adaptive Menus, Popovers, Select Pickers */
 [data-material="overlay"][data-material-frosted],
 .popup-menu,
@@ -283,6 +324,69 @@
   border-color: var(--adaptive-accent-edge);
   color: var(--ink);
   font-weight: 600;
+}
+
+@supports (position-anchor: --behavior-selection) {
+  @media (forced-colors: none) {
+    .glass-style-pills,
+    .theme-mode-tabs {
+      position: relative;
+      isolation: isolate;
+    }
+    .glass-style-pills { anchor-scope: --glass-style-selection; }
+    .theme-mode-tabs { anchor-scope: --theme-mode-selection; }
+    .glass-style-pills > button,
+    .theme-mode-tabs > button {
+      position: relative;
+      z-index: 1;
+      transition: none;
+    }
+    .glass-style-pills > button.active,
+    .glass-style-pills > button.active:hover:not(:disabled) {
+      anchor-name: --glass-style-selection;
+      background: transparent;
+      border-color: transparent;
+    }
+    .theme-mode-tabs > button.active,
+    .theme-mode-tabs > button.active:hover:not(:disabled) {
+      anchor-name: --theme-mode-selection;
+      background: transparent;
+      border-color: transparent;
+    }
+    .glass-style-pills:has(> button.active)::after,
+    .theme-mode-tabs:has(> button.active)::after {
+      content: "";
+      position: absolute;
+      z-index: 0;
+      inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+      pointer-events: none;
+      border: 1px solid var(--adaptive-accent-edge);
+    }
+    .glass-style-pills:has(> button.active)::after {
+      position-anchor: --glass-style-selection;
+      border-radius: 6px;
+      background: var(--adaptive-accent-wash);
+    }
+    .theme-mode-tabs:has(> button.active)::after {
+      position-anchor: --theme-mode-selection;
+      border-radius: 7px;
+      background: var(--selected);
+    }
+    .glass-style-pills:has(> button.active:disabled)::after,
+    .theme-mode-tabs:has(> button.active:disabled)::after {
+      opacity: 0.65;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .glass-style-pills > button,
+      .theme-mode-tabs > button {
+        transition: color var(--t-fast) var(--ease-out);
+      }
+      .glass-style-pills:has(> button.active)::after,
+      .theme-mode-tabs:has(> button.active)::after {
+        transition: inset 140ms var(--ease-out);
+      }
+    }
+  }
 }
 
 .theme-editor {

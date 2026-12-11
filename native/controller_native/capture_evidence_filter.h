@@ -27,7 +27,7 @@ public:
     }
     Result update(std::uint64_t target, bool cue, bool pixel_anchor,
                   double capture, Vec position,
-                  Vec camera_delta, float response, float noise_fraction) noexcept {
+                  Vec camera_delta, float response, float noise_fraction, float response_y = 0.f) noexcept {
         if (!target || !std::isfinite(capture) || !pipeline_contract::finite(position) ||
             !pipeline_contract::finite(camera_delta) || !std::isfinite(response) ||
             !std::isfinite(noise_fraction)) {
@@ -62,7 +62,9 @@ public:
         // It never sets a lower bound on physical output.
         const float sigma=std::max(0.f,noise_fraction)*std::max(0.f,response)*
             (previous ? float(dt) : 0.f);
-        const Vec filtered=filter(position,capture,sigma);
+        const float sigma_y = response_y > 0.f && response_y != response
+            ? std::max(0.f,noise_fraction)*response_y*(previous ? float(dt) : 0.f) : sigma;
+        const Vec filtered=filter(position,capture,sigma,sigma_y);
         result_.position_offset={filtered.x-position.x,filtered.y-position.y};
         result_.rate_available=previous;
         result_.position_rate_offset=previous ? Vec{
@@ -93,11 +95,13 @@ private:
                 {float(cross.x/tt),float(cross.y/tt)}};
         return fit;
     }
-    Vec filter(Vec raw,double capture,float sigma) const noexcept {
+    Vec filter(Vec raw,double capture,float sigma,float sigma_y) const noexcept {
         if(count_<3 || sigma<=0) return raw;
         const auto fit=trajectory(capture);
         const Vec innovation{fit.position.x-raw.x,fit.position.y-raw.y};
-        const float ratio=(innovation.x*innovation.x+innovation.y*innovation.y)/(sigma*sigma);
+        const float ratio = sigma == sigma_y || innovation.y == 0.f
+            ? (innovation.x*innovation.x+innovation.y*innovation.y)/(sigma*sigma)
+            : innovation.x*innovation.x/(sigma*sigma) + innovation.y*innovation.y/(sigma_y*sigma_y);
         // Continuous spatial influence: deviations beyond the noise model
         // retain the new measurement instead of holding a stale trajectory.
         const float influence=1.f/(1.f+ratio*ratio);

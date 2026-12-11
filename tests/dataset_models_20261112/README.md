@@ -6,8 +6,8 @@ Inputs (read only):
 
 - `D:/datasets/The finals.v2i.yolo26` (2537 images, 320 square)
 - `D:/datasets/MW4.v9-mw4v1.8.yolo26` (4764 images, 640 square)
-- `models/general/cod-body-20260604/best_480x384.engine`
-- `models/apex/expanded-20261005/apex_expanded_480x384.engine`
+- `models/archive/general/cod-body-20260604/best_480x384.engine`
+- `models/archive/apex/expanded-20261005/apex_expanded_480x384.engine`
 
 Run from repository root, using the existing Python environment with Pillow, numpy. No model checkpoint is loaded by Python.
 

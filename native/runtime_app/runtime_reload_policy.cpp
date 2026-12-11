@@ -125,7 +125,9 @@ bool preserve_motion_history_on_reload(const controller_native::RuntimeConfig& b
         if (key != "gamepad.detection_haptics.enabled" &&
             key != "gamepad.ai_aim.aim_response_initial_scale" &&
             key != "gamepad.ai_aim.body_free_initial_scale" &&
+            key != "gamepad.ai_aim.body_vertical_initial_scale" &&
             key != "gamepad.ai_aim.ads_free_initial_scale" &&
+            key != "gamepad.ai_aim.ads_vertical_initial_scale" &&
             key != "gamepad.ai_aim.hipfire_multiplier") return false;
     }
     return true;

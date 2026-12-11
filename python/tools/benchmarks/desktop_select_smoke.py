@@ -19,7 +19,19 @@ with sync_playwright() as p:
     expect(page.locator('.tuning-panel').first).to_have_attribute('data-material','card')
     root=page.locator('html')
     expect(root).to_have_attribute('data-material-finish','frosted')
-    page.get_by_role('button',name='动作联动',exact=True).click()
+    assert page.evaluate("CSS.supports('position-anchor','--behavior-selection') && CSS.supports('transition-behavior','allow-discrete')")
+    for label in ('控制响应', '画面感知', '目标规则', '动作联动'):
+        page.get_by_role('button',name=label,exact=True).click()
+    page.wait_for_function("""() => {
+        const nav=document.querySelector('.sectionnav'), btn=nav?.querySelector(':scope > button.active');
+        if (!btn || btn.textContent!=='动作联动') return false;
+        const after=getComputedStyle(nav,'::after'), nr=nav.getBoundingClientRect(), br=btn.getBoundingClientRect();
+        const dur=parseFloat(after.transitionDuration)||0;
+        return after.content!=='none' && dur>0 && dur<=0.16 && getComputedStyle(btn).backgroundColor==='rgba(0, 0, 0, 0)'
+            && Math.abs(parseFloat(after.left)-(br.left-nr.left-nav.clientLeft))<=2
+            && Math.abs(parseFloat(after.width)-br.width)<=2
+            && getComputedStyle(document.querySelector('.tuning-layout')).opacity==='1';
+    }""")
     select=page.locator('[id="f-gamepad.auto_fire.fire_output"]')
     expect(select).to_have_css('appearance','base-select')
     select.click()
@@ -29,7 +41,17 @@ with sync_playwright() as p:
     expect(select).to_have_value('RT')
     select.focus();page.keyboard.press('Space');page.keyboard.press('ArrowDown');page.keyboard.press('Escape')
     expect(select).to_have_value('RT');expect(select).to_be_focused()
-    select.click();page.screenshot(path=str(OUT/'fire-open.png'))
+    page.wait_for_function("""() => {
+        const s=document.getElementById('f-gamepad.auto_fire.fire_output');
+        return !s.matches(':open') && getComputedStyle(s,'::picker(select)').display==='none';
+    }""")
+    select.click()
+    page.wait_for_function("""() => {
+        const p=getComputedStyle(document.getElementById('f-gamepad.auto_fire.fire_output'),'::picker(select)');
+        const dur=Math.max(...String(p.transitionDuration||'0s').split(',').map(v=>parseFloat(v)||0));
+        return p.opacity==='1' && p.transitionBehavior.includes('allow-discrete') && dur>0 && dur<=0.16;
+    }""")
+    page.screenshot(path=str(OUT/'fire-open.png'))
     picker=select.evaluate("e=>{const s=getComputedStyle(e,'::picker(select)');return {background:s.backgroundColor,radius:s.borderRadius,maxHeight:s.maxHeight};}")
     assert picker['background']==page.locator(':root').evaluate("e=>{const probe=document.createElement('span');probe.style.background='var(--floating)';e.append(probe);const color=getComputedStyle(probe).backgroundColor;probe.remove();return color;}"),picker
     page.get_by_role('heading',name='行为设置',exact=True).click()
@@ -300,8 +322,19 @@ with sync_playwright() as p:
     custom_tab.click()
     expect(editor.get_by_label('主色调',exact=True)).to_have_value('#6F98C2')
     page.keyboard.press('Escape')
-    page.emulate_media(forced_colors='active')
+    page.emulate_media(reduced_motion='reduce')
     page.get_by_role('button',name='动作联动',exact=True).click()
+    assert page.evaluate("""() => {
+        const nav=document.querySelector('.sectionnav'), btn=nav.querySelector(':scope > button.active');
+        const after=getComputedStyle(nav,'::after'), nr=nav.getBoundingClientRect(), br=btn.getBoundingClientRect();
+        return parseFloat(after.transitionDuration)===0 && Math.abs(parseFloat(after.left)-(br.left-nr.left-nav.clientLeft))<=2;
+    }""")
+    select.click()
+    assert select.evaluate("e=>e.matches(':open') && parseFloat(getComputedStyle(e,'::picker(select)').transitionDuration)===0")
+    page.keyboard.press('Escape')
+    assert select.evaluate("e=>!e.matches(':open') && getComputedStyle(e,'::picker(select)').display==='none'")
+    page.emulate_media(reduced_motion='no-preference',forced_colors='active')
+    assert page.evaluate("getComputedStyle(document.querySelector('.sectionnav'),'::after').content")=='none'
     assert select.evaluate('e=>getComputedStyle(e).appearance')=='auto'
     assert not errors,errors
     print(json.dumps({'passed':True,'picker':picker,'keyboard':True,'escape_and_outside':True,'long_list':True,'dialog':True,'theme_persistence':True,'custom_theme':True,'forced_colors':True,'page_errors':errors}))

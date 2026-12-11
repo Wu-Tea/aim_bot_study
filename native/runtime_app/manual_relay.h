@@ -70,7 +70,7 @@ public:
                 const controller_native::GamepadRuntimeConfig& config,
                 std::function<void()> close = {}, bool trace_timing = false)
         : read_(std::move(read)), write_(std::move(write)), config_(config),
-          manual_composer_(config.output_transfer),
+          manual_composer_(controller_native::final_stick_transfer(config)),
           period_(std::chrono::nanoseconds(1'000'000'000ll / std::max(1, hz))),
           close_(std::move(close)), trace_timing_(trace_timing) {}
     ~ManualRelay() { stop(); }

@@ -174,6 +174,7 @@ struct TargetPlan {
     float bodylock_demand = 0.0f;
     float aim_authority = 0.0f;
     float response_scale = 0.0f;
+    float response_scale_y = 0.0f;  // Zero inherits the horizontal calibration.
     float response_confidence = 0.0f;
     float acquisition_elapsed_ms = 0.0f;
     float ads_epoch_elapsed_ms = 0.0f;
@@ -261,7 +262,7 @@ inline bool valid(const TargetPlan& plan) noexcept {
            unit_interval(plan.normalized_size) && unit_interval(plan.ads_demand) &&
            unit_interval(plan.bodylock_demand) && unit_interval(plan.aim_authority) &&
            unit_interval(plan.response_confidence) &&
-           std::isfinite(plan.response_scale) &&
+           std::isfinite(plan.response_scale) && std::isfinite(plan.response_scale_y) &&
            std::isfinite(plan.acquisition_elapsed_ms) &&
            std::isfinite(plan.ads_epoch_elapsed_ms) &&
            std::isfinite(plan.source_capture_age_ms) &&

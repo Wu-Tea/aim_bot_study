@@ -5,7 +5,7 @@ import numpy as np
 ROOT=Path(__file__).resolve().parents[2];OUT=ROOT/'runs/finals-trial-20261112';PREP=ROOT/'runs/finals-prep-20261112'
 EXE=ROOT/'runs/dataset-study-20261112/build/Release/infer_dataset.exe'
 ENV=os.environ.copy();ENV['PATH']=str(ROOT/'native/build/Release')+';D:/env/TensorRT-10.15.1.29/lib;C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.1/bin;'+ENV['PATH']
-MODELS={'cod':ROOT/'models/general/cod-body-20260604/best_480x384.engine','base':ROOT/'models/candidates/thefinals-trial-20261112/base/person.engine','candidate':ROOT/'models/candidates/thefinals-trial-20261112/candidate/person.engine','apex':ROOT/'models/apex/expanded-20261005/apex_expanded_480x384.engine'}
+MODELS={'cod':ROOT/'models/archive/general/cod-body-20260604/best_480x384.engine','base':ROOT/'models/archive/candidates/thefinals-trial-20261112/base/person.engine','candidate':ROOT/'models/archive/candidates/thefinals-trial-20261112/candidate/person.engine','apex':ROOT/'models/archive/apex/expanded-20261005/apex_expanded_480x384.engine'}
 tree=ast.parse((Path(__file__).parent/'score.py').read_text());ns={}
 exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ['iou','match']],type_ignores=[]),'metrics','exec'),ns)
 def infer(model,frames,dest,conf='.01'):

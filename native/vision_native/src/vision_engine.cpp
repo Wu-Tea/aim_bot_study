@@ -26,7 +26,7 @@ namespace vision_native {
 namespace {
 
 constexpr const char* kDefaultEnginePath =
-    "models/candidates/body_union_manual_core_x2_neg_e6_480x416.engine";
+    "models/archive/candidates/body_union_manual_core_x2_neg_e6_480x416.engine";
 
 uint64_t now_ns() {
     return static_cast<uint64_t>(

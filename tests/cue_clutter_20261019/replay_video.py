@@ -7,7 +7,7 @@ env['PATH']=str(root/'native/build/Release')+';D:/env/TensorRT-10.15.1.29/lib;C:
 for version in ['before','after']:
  capture=cv2.VideoCapture(args.video)
  with (out/f'video-{version}.log').open('wb') as log:
-  proc=subprocess.Popen([str(out/f'build/Release/video_{version}.exe'),str(root/'models/general/cod-body-20260604/best_480x384.engine'),str(out/f'video-{version}.jsonl'),'60','190','.2','.65','1'],stdin=subprocess.PIPE,stdout=log,stderr=log,env=env)
+  proc=subprocess.Popen([str(out/f'build/Release/video_{version}.exe'),str(root/'models/archive/general/cod-body-20260604/best_480x384.engine'),str(out/f'video-{version}.jsonl'),'60','190','.2','.65','1'],stdin=subprocess.PIPE,stdout=log,stderr=log,env=env)
   try:
    while True:
     ok,frame=capture.read()

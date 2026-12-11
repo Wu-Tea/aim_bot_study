@@ -218,7 +218,7 @@ RuntimeLoop::RuntimeLoop(
       dse_haptics_(config_.vision.enabled),
       input_reader_(0),
       controller_(config_.gamepad),
-      output_composer_(config_.gamepad.output_transfer, config_.gamepad.ai_aim.adapter_direct_mouse_manual
+      output_composer_(controller_native::final_stick_transfer(config_.gamepad), config_.gamepad.ai_aim.adapter_direct_mouse_manual
           ? controller_native::AimResponseCurveConfig{} : controller_native::controller_response_curve(config_.gamepad)),
       viewport_controller_(viewport_controller_config_from(config_)),
       virtual_gamepad_(config_.output.enabled

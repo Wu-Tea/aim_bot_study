@@ -1,5 +1,5 @@
 param(
-    [string]$EnginePath = "models\best_480x384.engine",
+    [string]$EnginePath = "models\archive\general\cod-body-20260604\best_480x384.engine",
     [int]$Width = 640,
     [int]$Height = 512,
     [int]$Frames = 8,

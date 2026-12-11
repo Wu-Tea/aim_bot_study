@@ -63,6 +63,7 @@ BodylockFollowControllerOutput BodylockFollowController::compute_detailed(
     request.point_tolerance_px = config_.bodylock_point_tolerance_px;
     request.relative_velocity_px_per_sec = result.error_rate_px_per_sec;
     request.response_px_per_stick_second = response;
+    request.response_y_px_per_stick_second = plan.response_scale_y;
     request.arrival_horizon_seconds = result.response_horizon_seconds;
     request.arrival_horizon_y_seconds = result.response_horizon_y_seconds;
     // A valid observer value is already the total sustaining motion of the

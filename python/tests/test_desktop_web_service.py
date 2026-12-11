@@ -25,7 +25,8 @@ class TestRuntime:
     def inspect_model(self, path):
         if path == 'broken.engine': raise ValueError('模型损坏')
         return {'input_width':480,'input_height':384}
-    def active(self): return self.record
+    def active(self, *, scan_now=False): return self.record
+    def begin_orbit(self, options): raise ValueError('测试适配器不输出虚拟手柄。')
     def status(self): return {'phase':'running' if self.record else 'stopped','record':self.record,'initialized':bool(self.record)}
     def start(self, game, document, path, identifier):
         self.starts += 1
@@ -54,25 +55,33 @@ class TestRuntime:
 
 
 class WebServiceTests(unittest.TestCase):
-    def test_canvas_distinguishes_assist_limit_from_mapped_stick_travel(self):
+    def test_canvas_manual_curve_preserves_ai_only_stick_output(self):
         draft = deepcopy(self.profile)
+        draft['curve']['algorithm'] = 'linear'
         draft['values'].update({
             'runtime.vision.capture_fps': 40,
             'runtime.vision.enemy_cue_enabled': True,
             'gamepad.ai_aim.ads_free_initial_scale': 3400,
             'gamepad.bodylock.output_limit_y': .3,
+            'gamepad.follow_response_curve': True,
             'gamepad.output_transfer.enabled': True,
             'gamepad.output_transfer.response_model': 'output_lut',
-            'gamepad.output_transfer.custom_points': '0:0;0.3:0.6;1:1',
         })
         scene = dict(target=[0, -140], crosshair=[0, 0], size=[42, 112], direction=1, mode='follow')
         self.addCleanup(self.service.close_canvas)
-        session = self.call('canvas_begin', dict(draft=draft, scene=scene))
-        frames = [f for _ in range(15) for f in self.call('canvas_frames', dict(id=session['id'], speed=0))]
-        self.assertEqual(session['hz'], 32)
-        self.assertTrue(all(f['mode'] == 'body_lock' for f in frames))
-        self.assertAlmostEqual(max(f['assist'][1] for f in frames), .3, places=5)
-        self.assertGreater(max(f['stick'][1] for f in frames), .46)
+
+        def replay(manual_curve):
+            draft['values']['gamepad.output_transfer.custom_points'] = manual_curve
+            session = self.call('canvas_begin', dict(draft=draft, scene=scene))
+            frames = [f for _ in range(15) for f in self.call('canvas_frames', dict(id=session['id'], speed=0))]
+            self.assertEqual(session['hz'], 32)
+            self.assertTrue(all(f['mode'] == 'body_lock' for f in frames))
+            self.assertAlmostEqual(max(f['assist'][1] for f in frames), .3, places=5)
+            self.assertAlmostEqual(max(abs(f['stick'][1]) for f in frames), .3, places=5)
+            return [f['stick'] for f in frames]
+
+        baseline = replay('0:0;1:1')
+        self.assertEqual(replay('0:0;0.3:0.6;1:1'), baseline)
 
     def test_canvas_cruise_modes_move_the_target_at_requested_speed(self):
         scene = dict(target=[0, 0], crosshair=[0, 0], size=[42, 112], direction=1, mode='follow')
@@ -265,18 +274,22 @@ class WebServiceTests(unittest.TestCase):
         draft=deepcopy(self.profile)
         aim=draft['config'].setdefault('gamepad',{}).setdefault('ai_aim',{})
         aim.update(body_slow_initial_scale=123,ads_slow_initial_scale=456)
+        draft['values']['gamepad.ai_aim.body_vertical_initial_scale']=1300
+        draft['values']['gamepad.ai_aim.ads_vertical_initial_scale']=2100
         draft['values']['gamepad.ai_aim.body_free_initial_scale']=1700
         draft['values']['gamepad.ai_aim.ads_free_initial_scale']=2500
         saved=self.call('save',draft)['profile']
         fields=self.call('bootstrap')['fields']
         priors=[f for f in fields if f['path'].endswith('_initial_scale')]
-        self.assertEqual([f['label'] for f in priors],['腰射','开镜'])
+        self.assertEqual([f['label'] for f in priors],['腰射','腰射垂直','开镜','开镜垂直'])
         self.assertFalse(any('_slow_initial_scale' in key for key in saved['values']))
         self.assertEqual(saved['config']['gamepad']['ai_aim']['body_slow_initial_scale'],123)
         from desktop_app.workspace import projection,toml_text
         native=self.runtime.inspect_defaults('custom',toml_text(projection(self.service.states[saved['id']][0])))
         self.assertNotIn('gamepad.ai_aim.body_slow_initial_scale',native)
         self.assertNotIn('gamepad.ai_aim.ads_slow_initial_scale',native)
+        self.assertEqual(native['gamepad.ai_aim.body_vertical_initial_scale'],1300)
+        self.assertEqual(native['gamepad.ai_aim.ads_vertical_initial_scale'],2100)
         self.assertEqual(native['gamepad.ai_aim.body_free_initial_scale'],1700)
         self.assertEqual(native['gamepad.ai_aim.ads_free_initial_scale'],2500)
 
@@ -444,6 +457,30 @@ class WebServiceTests(unittest.TestCase):
         self.profile = self.call('create',{'name':'任意场景'})
 
     def tearDown(self): self.temp.cleanup()
+
+    def test_orbit_measurement_owns_output_until_finished(self):
+        from desktop_app.orbit_calibration import OrbitCalibration
+        options = dict(mode='ads', axis='horizontal', fov=90, ratio=.8)
+        with self.assertRaises(ValueError):
+            OrbitCalibration(self.runtime.executable, {**options, 'ratio': 0})
+        with patch.object(self.runtime, 'begin_orbit') as create:
+            self.runtime.record = {'process_id': 42}
+            self.assertFalse(self.service.dispatch('orbit_begin', options)['ok'])
+            create.assert_not_called()
+            self.runtime.record = None
+            job = create.return_value
+            job.id = 'measurement'
+            self.assertEqual(self.call('orbit_begin', options), {'id': job.id})
+            self.assertFalse(self.service.dispatch('start', self.profile)['ok'])
+            self.call('orbit_end', {'id': 'older-job'})
+            job.close.assert_not_called()
+            job.status.return_value = {'running': False, 'result': {'seconds': 1.34}}
+            self.assertEqual(self.call('orbit_poll', {'id': job.id}), job.status.return_value)
+            job.close.assert_called_once()
+            self.call('orbit_begin', options)
+            job.status.side_effect = ValueError('未识别到完整转圈')
+            self.assertFalse(self.service.dispatch('orbit_poll', {'id': job.id})['ok'])
+            self.assertIsNone(self.service.orbit)
 
     def test_theme_preference_defaults_and_survives_reopening(self):
         self.call('select', self.profile)

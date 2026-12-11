@@ -424,7 +424,7 @@ void test_region_prior_config_boundaries() {
         require(old.diagnostics.empty() && old.effective_values==normal.effective_values,
             "retired slowdown values are readable but have no control or reload effect");
     }
-    for (const char* key : {"body_free_initial_scale", "ads_free_initial_scale"}) {
+    for (const char* key : {"body_free_initial_scale", "ads_free_initial_scale", "body_vertical_initial_scale", "ads_vertical_initial_scale"}) {
         for (const char* value : {"0", "80", "1363.69", "4000", "8000", "25000"}) {
             TempConfig file("cod_region_prior_valid.toml", std::string("[gamepad.ai_aim]\n")+key+"="+value+"\n");
             const auto config = controller_native::load_runtime_config(file.path());

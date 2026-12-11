@@ -26,6 +26,7 @@ struct ResponseModelAimRequest {
     pipeline_contract::Vec2f sustaining_velocity_px_per_sec{};
     // px/s at 100% normalized curve response, independent of curve shape.
     float response_px_per_stick_second = 500.0f;
+    float response_y_px_per_stick_second = 0.f;
     float arrival_horizon_seconds = 0.050f;
     float arrival_horizon_y_seconds = 0.0f;
     float motion_weight = 1.0f;

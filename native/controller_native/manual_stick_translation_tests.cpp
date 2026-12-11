@@ -320,20 +320,20 @@ void independent_input_and_ai_curves() {
                     curve_forward_magnitude(std::hypot(raw.x,raw.y),cfg.aim_response_curve)),"game A composed with prepared C realizes B");
             }
         }
-        // Same observations, neutral manual: compare against a game already
-        // using B. Decoding C must recover the same AI command and feedback.
+        // Start both AI runs with identical delivered-output history. The
+        // preceding manual runs intentionally sent different stick values.
+        NativeGamepadController ai(cfg,&clock), ai_reference(baseline,&clock);
         physical=incident_fixture::ads_input();
         incident_fixture::TargetSpec target; target.observation_id=target.selector_generation=1;
         for (int tick=0;tick<length;++tick) {
             clock+=.001;
             if (tick%8==0 && tick%500<420) {
                 auto source=incident_fixture::observed_snapshot(target,tick+1,clock,30*std::sin(tick*.003f),12*std::cos(tick*.002f));
-                a.submit_vision_snapshot(source); b.submit_vision_snapshot(source);
+                ai.submit_vision_snapshot(source); ai_reference.submit_vision_snapshot(source);
             }
-            auto x=a.build_output(physical), y=b.build_output(physical);
-            auto decoded=transfer_game_stick({x.right_x,x.right_y},cfg.output_transfer,true);
-            require(std::fabs(decoded.x-y.right_x)<1.e-4f && std::fabs(decoded.y-y.right_y)<1.e-4f,"prepared C preserves B-based AI solve and feedback across target gaps");
-            require(a.last_target_plan().target_id==b.last_target_plan().target_id,"curve selection preserves target acquisition");
+            auto x=ai.build_output(physical), y=ai_reference.build_output(physical);
+            require(near(x.right_x,y.right_x) && near(x.right_y,y.right_y),"AI wire output must be independent of the manual curve across target gaps");
+            require(ai.last_target_plan().target_id==ai_reference.last_target_plan().target_id,"curve selection preserves target acquisition");
         }
     }
 }
@@ -413,6 +413,7 @@ void endpoint_deadzone_compensation_chain() {
         }
         physical = incident_fixture::ads_input();
         incident_fixture::TargetSpec target; target.observation_id=target.selector_generation=1;
+        NativeGamepadController ai(cfg,&clock), ai_reference(reference,&clock);
         float largest = 0;
         for (int tick=0; tick<length; ++tick) {
             clock += .001;
@@ -421,17 +422,49 @@ void endpoint_deadzone_compensation_chain() {
             if (tick%8==0 && tick%500<420) {
                 auto source = incident_fixture::observed_snapshot(target,tick+1,clock,
                     25*std::sin(tick*.003f),12*std::cos(tick*.002f));
-                controller.submit_vision_snapshot(source); baseline.submit_vision_snapshot(source);
+                ai.submit_vision_snapshot(source); ai_reference.submit_vision_snapshot(source);
             }
-            const auto out = controller.build_output(physical), raw = baseline.build_output(physical);
-            const auto a = transfer_game_stick({out.right_x,out.right_y},cfg.output_transfer,true);
-            const auto b = transfer_game_stick({raw.right_x,raw.right_y},reference.output_transfer,true);
-            require(std::fabs(a.x-b.x)<1.e-4f && std::fabs(a.y-b.y)<1.e-4f,
-                "AI solve, recoil and feedback must retain response across deadzone compensation");
-            largest = std::max(largest,std::hypot(a.x,a.y));
+            const auto out = ai.build_output(physical), raw = ai_reference.build_output(physical);
+            require(near(out.right_x,raw.right_x) && near(out.right_y,raw.right_y),
+                "manual endpoint compensation must not alter AI, recoil or delivered feedback");
+            largest = std::max(largest,std::hypot(out.right_x,out.right_y));
         }
         require(largest > .01f, "AI comparison must exercise nonzero corrections");
     }
+}
+
+void mixed_input_preserves_independent_axes() {
+    auto cfg = prepared_config(false);
+    cfg.aim_response_curve.algorithm = AimResponseCurveAlgorithm::Linear;
+    auto& curve = cfg.output_transfer.curve;
+    curve.custom_count = 3;
+    curve.custom_stick = {0, .5f, 1};
+    curve.custom_response = {0, .21f, 1};
+    double now = 100.;
+    NativeGamepadController controller(cfg, &now);
+    incident_fixture::TargetSpec target;
+    target.observation_id = target.selector_generation = 1;
+    int mixed_ticks = 0;
+    for (int tick = 0; tick < 200; ++tick) {
+        now += .001;
+        auto physical = incident_fixture::ads_input();
+        if (tick >= 70) {
+            physical.right_y = -.5f;
+            physical.rb = true;
+        }
+        if (tick % 4 == 0)
+            controller.submit_vision_snapshot(incident_fixture::observed_snapshot(target, tick+1, now, 36, 0));
+        const auto out = controller.build_output(physical);
+        const auto& parts = controller.last_output_components();
+        if (tick < 70) continue;
+        require(near(parts.manual_stick.y, -.21f), "manual proposal must already carry the user curve");
+        if (near(parts.before_recoil_stick.y, -.21f) && std::fabs(parts.before_recoil_stick.x) > .01f) {
+            ++mixed_ticks;
+            require(near(out.right_x, parts.before_recoil_stick.x) && near(out.right_y, -.21f),
+                "mixed input must preserve the AI horizontal correction beside the mapped manual axis");
+        }
+    }
+    require(mixed_ticks > 0, "mixed replay must exercise simultaneous manual and AI output");
 }
 
 void full_response_calibration_across_curves() {
@@ -484,20 +517,12 @@ void recoil_response_composition_randomized() {
             physical.rb = firing; physical.right_trigger = firing ? 1.f : 0.f;
             const auto preparation = controller.begin_tick(physical);
             const auto output = controller.build_output_from_sampled_input();
-            const auto internal = transfer_game_stick({output.right_x, output.right_y}, cfg.output_transfer, true);
-            const float raw_radius = std::hypot(physical.right_x, physical.right_y);
-            const float base = curve_forward_magnitude(raw_radius, cfg.aim_response_curve);
-            const Vec2f expected{physical.right_x * base / raw_radius,
-                physical.right_y * base / raw_radius - (firing ? .2f * (preparation.scope.physical_ads_ready ? 1.f : .5f) : 0.f)};
-            const auto actual = forward_aim_response_curve(internal, cfg.aim_response_curve);
+            const auto manual = transfer_game_stick({physical.right_x,physical.right_y},cfg.output_transfer);
+            auto expected = forward_aim_response_curve(manual, cfg.aim_response_curve);
+            expected.y -= firing ? .2f * (preparation.scope.physical_ads_ready ? 1.f : .5f) : 0.f;
+            const auto actual = forward_aim_response_curve({output.right_x,output.right_y}, cfg.aim_response_curve);
             require(std::fabs(actual.x - expected.x) < 4.e-6f && std::fabs(actual.y - expected.y) < 4.e-6f,
                 "recoil adds target response once, preserving horizontal response and input mapping");
-            if (compensate) {
-                const float radius = std::hypot(output.right_x, output.right_y);
-                const float game_response = cod_linear_reference_magnitude(radius, true);
-                require(std::fabs(game_response - std::hypot(expected.x, expected.y)) < 4.e-6f,
-                    "game A composed with C must realize requested B response including recoil");
-            }
         }
     }
 }
@@ -564,5 +589,6 @@ void register_manual_stick_translation_tests(native_test::Registry& registry) {
     registry.add_case("BaseTranslation", "manual_exit_and_axis_authority", translation_manual_exit_and_axis_authority);
     registry.add_case("BaseTranslation", "mapping_cost", translation_mapping_cost);
     registry.add_case("BaseTranslation", "independent_input_and_ai_curves", independent_input_and_ai_curves);
+    registry.add_case("BaseTranslation", "mixed_input_preserves_independent_axes", mixed_input_preserves_independent_axes);
     registry.add_case("BaseTranslation", "endpoint_deadzone_compensation_chain", endpoint_deadzone_compensation_chain);
 }

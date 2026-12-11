@@ -24,8 +24,8 @@ if __name__=='__main__':
         mosaic=0,mixup=0,cutmix=0,copy_paste=0,close_mosaic=0,scale=.10,translate=.03,
         hsv_h=.01,hsv_s=.35,hsv_v=.2,fliplr=.5,flipud=0,degrees=0,shear=0,perspective=0,
         amp=False,cache=False,plots=False,save=True,save_period=-1,val=True,verbose=False)
-    (OUT/'training-plan.json').write_text(json.dumps({'source':str(ROOT/'models/general/cod-body-20260604/best.pt'),'args':args,
+    (OUT/'training-plan.json').write_text(json.dumps({'source':str(ROOT/'models/archive/general/cod-body-20260604/best.pt'),'args':args,
         'fixed_tensor':[384,480],'selection':'Ultralytics best validation mAP50-95; test not used for selection',
         'note':'FP32 training avoids implicit AMP check/download; deployed candidate remains FP16. One bounded pilot.'},indent=2))
-    YOLO(str(ROOT/'models/general/cod-body-20260604/best.pt')).train(trainer=FixedTensorTrainer,**args)
+    YOLO(str(ROOT/'models/archive/general/cod-body-20260604/best.pt')).train(trainer=FixedTensorTrainer,**args)
     print('TRAINING_COMPLETE',flush=True)

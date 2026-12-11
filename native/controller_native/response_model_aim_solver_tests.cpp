@@ -38,10 +38,53 @@ ResponseModelAimRequest base_request() {
     return request;
 }
 
+void check_vertical_camera_calibration() {
+    // Fixed camera plant with a 5 ms tick, a linear curve and a delayed actuator.
+    // Compare the same stationary target with an inherited or measured vertical gain.
+    for (const float start : {-36.f, -12.f, 12.f, 36.f}) {
+        for (const int delay_ticks : {1, 2, 3}) {
+            auto replay = [&](float vertical_response) {
+                auto request = base_request();
+                request.response_px_per_stick_second = 3400.f;
+                request.response_y_px_per_stick_second = vertical_response;
+                request.response_curve.algorithm = AimResponseCurveAlgorithm::Linear;
+                request.range_position_response = request.delay_aware_velocity_response = true;
+                request.position_range_px = 150.f;
+                request.arrival_horizon_seconds = .08f;
+                request.feedback_delay_seconds = delay_ticks * .005f;
+                request.arrival_radius_px = 4.f;
+                float pending[3]{}, error = start;
+                int entry_tick = 200;
+                for (int tick = 0; tick < 200; ++tick) {
+                    const int slot = tick % delay_ticks;
+                    error += pending[slot] * 1700.f * .005f;
+                    request.error_px = {0.f, error};
+                    const auto command = solve_response_model_aim(request).stick;
+                    require(command.x == 0.f && std::isfinite(command.y), "vertical target drove the wrong axis");
+                    pending[slot] = command.y;
+                    if (std::fabs(error) <= 2.f && tick < entry_tick) entry_tick = tick;
+                    require(error * start >= 0.f, "vertical calibration overshot a stationary target");
+                }
+                return entry_tick;
+            };
+            const int shared = replay(0.f), calibrated = replay(1700.f);
+            require(calibrated < shared && shared < 200, "measured vertical response must settle sooner");
+            if (start == 36.f && delay_ticks == 2)
+                std::cout << "[Vertical calibration] 36 px, 10 ms delay: shared=" << shared*5
+                          << " ms, calibrated=" << calibrated*5 << " ms to 2 px\n";
+        }
+    }
+}
+
 void test_radial_direction_and_y_sign() {
+    check_vertical_camera_calibration();
     auto request = base_request();
     request.error_px = {3.0f, 4.0f};
     const auto output = solve_response_model_aim(request);
+    request.response_y_px_per_stick_second = 250.f;
+    const auto split = solve_response_model_aim(request);
+    require_near(split.position_stick.x, output.position_stick.x, 0.f, "vertical setting leaked into horizontal feedback");
+    require_near(split.position_stick.y, 2.f * output.position_stick.y, 1e-6f, "vertical calibration must invert screen speed");
     require(output.unclamped_stick.x > 0.0f &&
                 output.unclamped_stick.y < 0.0f,
             "screen-down target requires negative controller Y");
@@ -406,7 +449,49 @@ void register_response_model_aim_solver_tests(native_test::Registry& registry) {
             "credible unsatisfied position was erased solely because output was small");
     });
     registry.add_case("BaseAds","handoff_keeps_scoped_camera_prior", [] {
+        // Replay identical observations and manual input through three full controllers.
+        // The equal-axis profile must reproduce legacy output including diagonal motion.
+        for (const bool diagonal : {false, true}) {
+            auto baseline = incident_fixture::base_config(40,190);
+            baseline.ai_aim.normalized_assist_parameters = true;
+            baseline.ai_aim.body_free_initial_scale = 5000;
+            baseline.ai_aim.ads_free_initial_scale = 3400;
+            auto equal = baseline;
+            equal.ai_aim.body_vertical_initial_scale = 5000;
+            equal.ai_aim.ads_vertical_initial_scale = 3400;
+            auto vertical = equal;
+            vertical.ai_aim.body_vertical_initial_scale = 2400;
+            vertical.ai_aim.ads_vertical_initial_scale = 1700;
+            double timestamp = 10;
+            NativeGamepadController old(baseline,&timestamp), linked(equal,&timestamp), split(vertical,&timestamp);
+            incident_fixture::TargetSpec target;
+            target.observation_id=1; target.selector_generation=7;
+            target.has_enemy_cue=target.enemy_identity_confirmed=true;
+            bool vertical_changed = false;
+            for (int frame=0; frame<320; ++frame) {
+                timestamp += .005;
+                const float x = 12.f*std::sin(frame*.047f);
+                const float y = diagonal ? 9.f*std::sin(frame*.037f) : 0.f;
+                const auto observation=incident_fixture::observed_snapshot(target,frame+1,timestamp,x,y);
+                auto input=incident_fixture::ads_input(frame>=240 && frame<265 ? -.8f : 0.f);
+                input.left_trigger = frame<24 || frame>=300 ? 0.f : 1.f;
+                auto tick = [&](NativeGamepadController& controller) {
+                    controller.submit_vision_snapshot(observation);
+                    auto output=controller.build_output(input);
+                    controller.observe_delivered_output(output,true,timestamp);
+                    return output;
+                };
+                const auto a=tick(old), b=tick(linked), v=tick(split);
+                require(a.right_x==b.right_x && a.right_y==b.right_y, "equal calibration changed legacy output");
+                if (!diagonal) require(a.right_x==v.right_x && a.right_y==v.right_y,
+                    "changing vertical calibration changed pure horizontal replay");
+                vertical_changed |= std::fabs(v.right_y-a.right_y)>1e-5f;
+            }
+            require(!diagonal || vertical_changed,"vertical calibration never reached diagonal runtime output");
+        }
         auto cfg=incident_fixture::base_config(40,190);cfg.ai_aim.normalized_assist_parameters=true;
+        cfg.ai_aim.ads_vertical_initial_scale=1100;
+        cfg.ai_aim.body_vertical_initial_scale=1600;
         cfg.ai_aim.ads_free_initial_scale=1400;
         cfg.ai_aim.body_free_initial_scale=2000;
         cfg.ai_aim.ads_completion_fresh_frames=3;
@@ -419,6 +504,7 @@ void register_response_model_aim_solver_tests(native_test::Registry& registry) {
             ads=ads||p.mode==pipeline_contract::ControlMode::AdsAcquire;
             body=body||p.mode==pipeline_contract::ControlMode::BodyLockFollow;
             if(!i)first=p.response_scale;
+            require_near(p.response_scale_y,1100.f,.001f,"ADS handoff lost the vertical camera calibration");
             require_near(p.response_scale,first,.001f,"ADS completion changed the scoped physical camera prior");
         }
         require(ads&&body,"handoff fixture must exercise both phases");
@@ -468,8 +554,11 @@ void register_response_model_aim_solver_tests(native_test::Registry& registry) {
         BodylockTargetMotionObserver observer;
         for(int i=0;i<16;++i) {
             const float response=i<8?500.f:2000.f;
-            observer.update({1,10+i*.01,.01f,{100,0},{},response,1,true});
+            BodylockTargetMotionObservation observation{1,10+i*.01,.01f,{100,-60},{},response,1,true};
+            observation.response_y_px_per_stick_second = i<8 ? 700.f : 450.f;
+            observer.update(observation);
             const auto e=observer.estimate(1,10+i*.01);
+            if(i>=2) require_near(e.target_motion_stick.y*e.response_y_px_per_stick_second,60,.01f,"vertical calibration changed physical target speed");
             if(i>=2)require_near(e.target_motion_stick.x*e.response_px_per_stick_second,100,.01f,"mode/response calibration changed physical target speed");
         }
     });

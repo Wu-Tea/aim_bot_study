@@ -22,7 +22,7 @@ async function replay(file,id,fps,still=false) {
   args.push('-fps_mode','passthrough','-f','rawvideo','-pix_fmt','bgra','pipe:1');
   const decoder=spawn('ffmpeg',args,{windowsHide:true,stdio:['ignore','pipe','pipe']});
   const native=spawn(path.join(root,'native/build/Release/vision_cue_video_review.exe'),[
-    path.join(root,'models/general/cod-body-20260604/best_480x384.engine'),path.join(output,id+'.jsonl'),String(fps),'190','.2','.65','1','cue-owned'],
+    path.join(root,'models/archive/general/cod-body-20260604/best_480x384.engine'),path.join(output,id+'.jsonl'),String(fps),'190','.2','.65','1','cue-owned'],
     {env,windowsHide:true,stdio:['pipe','ignore','pipe']});
   const done=Promise.all([completion(decoder),completion(native)]);
   native.stdin.on('error',error=>{if(error.code!=='EPIPE')console.error(error);});

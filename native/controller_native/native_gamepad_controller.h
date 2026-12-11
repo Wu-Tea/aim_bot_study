@@ -188,6 +188,7 @@ public:
     struct DeliveredCameraResponse {
         pipeline_contract::Vec2f fraction;
         float full_speed_px_per_second;
+        float full_speed_y_px_per_second;
     };
     // Right/up response of the last acknowledged output, in the current camera mode.
     DeliveredCameraResponse delivered_camera_response() const noexcept;
