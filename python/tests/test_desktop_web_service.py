@@ -55,25 +55,33 @@ class TestRuntime:
 
 
 class WebServiceTests(unittest.TestCase):
-    def test_canvas_distinguishes_assist_limit_from_mapped_stick_travel(self):
+    def test_canvas_manual_curve_preserves_ai_only_stick_output(self):
         draft = deepcopy(self.profile)
+        draft['curve']['algorithm'] = 'linear'
         draft['values'].update({
             'runtime.vision.capture_fps': 40,
             'runtime.vision.enemy_cue_enabled': True,
             'gamepad.ai_aim.ads_free_initial_scale': 3400,
             'gamepad.bodylock.output_limit_y': .3,
+            'gamepad.follow_response_curve': True,
             'gamepad.output_transfer.enabled': True,
             'gamepad.output_transfer.response_model': 'output_lut',
-            'gamepad.output_transfer.custom_points': '0:0;0.3:0.6;1:1',
         })
         scene = dict(target=[0, -140], crosshair=[0, 0], size=[42, 112], direction=1, mode='follow')
         self.addCleanup(self.service.close_canvas)
-        session = self.call('canvas_begin', dict(draft=draft, scene=scene))
-        frames = [f for _ in range(15) for f in self.call('canvas_frames', dict(id=session['id'], speed=0))]
-        self.assertEqual(session['hz'], 32)
-        self.assertTrue(all(f['mode'] == 'body_lock' for f in frames))
-        self.assertAlmostEqual(max(f['assist'][1] for f in frames), .3, places=5)
-        self.assertGreater(max(f['stick'][1] for f in frames), .46)
+
+        def replay(manual_curve):
+            draft['values']['gamepad.output_transfer.custom_points'] = manual_curve
+            session = self.call('canvas_begin', dict(draft=draft, scene=scene))
+            frames = [f for _ in range(15) for f in self.call('canvas_frames', dict(id=session['id'], speed=0))]
+            self.assertEqual(session['hz'], 32)
+            self.assertTrue(all(f['mode'] == 'body_lock' for f in frames))
+            self.assertAlmostEqual(max(f['assist'][1] for f in frames), .3, places=5)
+            self.assertAlmostEqual(max(abs(f['stick'][1]) for f in frames), .3, places=5)
+            return [f['stick'] for f in frames]
+
+        baseline = replay('0:0;1:1')
+        self.assertEqual(replay('0:0;0.3:0.6;1:1'), baseline)
 
     def test_canvas_cruise_modes_move_the_target_at_requested_speed(self):
         scene = dict(target=[0, 0], crosshair=[0, 0], size=[42, 112], direction=1, mode='follow')
