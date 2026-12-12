@@ -77,7 +77,7 @@ def acquisition_example(policy,size,force_x,force_y,error_x,error_y,nominal_hori
     rule=policy['ads']
     nominal=rule['nominal_horizon'] if nominal_horizon is None else nominal_horizon
     if not all(math.isfinite(v) for v in (size,force_x,force_y,error_x,error_y,nominal)) or min(force_x,force_y)<0 or nominal<=0:
-        raise ValueError('首次瞄准示意参数无效。')
+        raise ValueError('定位抓取示意参数无效。')
     nominal=f32(max(.06,min(.35,f32(nominal))))
     close=f32(max(.04,min(nominal,f32(rule['close_horizon']))))
     begin,full=map(f32,(rule['close_begin'],rule['close_full']))
@@ -109,7 +109,7 @@ def position_fraction(error_x,error_y,limits,radius_px):
 
 def range_position_example(demand,error,limits,radius,minimum,arrival,calibration=500.):
     if not all(math.isfinite(v) for v in (minimum,arrival)) or not 0<=minimum<=1 or not 0<=arrival<=64:
-        raise ValueError('低速参考或近点收尾半径无效。')
+        raise ValueError('定位抓取的低速保底推杆或近点减速范围无效。')
     fraction=position_fraction(*error,limits,radius)
     distance=f32(math.hypot(*(f32(e) if c>0 else 0. for e,c in zip(error,limits))))
     arrived=distance==0
@@ -125,11 +125,6 @@ def range_position_example(demand,error,limits,radius,minimum,arrival,calibratio
             'position_fraction':fraction,'arrived':arrived,'minimum_stick':minimum,'arrival_radius_px':arrival}
 
 
-def filter_ai_input(stick,deadzone):
-    if not math.isfinite(deadzone) or not 0<=deadzone<=1:raise ValueError('AI 输入死区应在 0～100% 之间。')
-    return tuple(0. if abs(f32(v))<=f32(deadzone) else v for v in stick)
-
-
 def follow_response_example(policy,time_x_ms,time_y_ms,limit_x,limit_y,error_x,error_y,*,radius_px,minimum_stick=.20,arrival_radius_px=2.,observation_age_ms=0.):
     """Stationary linear plant illustration of native delayed velocity feedback."""
     values=(time_x_ms,time_y_ms,limit_x,limit_y,error_x,error_y)
@@ -138,7 +133,7 @@ def follow_response_example(policy,time_x_ms,time_y_ms,limit_x,limit_y,error_x,e
     times=[max(policy['horizon_min'],min(policy['horizon_max'],f32(f32(v)/1000))) for v in (time_x_ms,time_y_ms)]
     limits=tuple(map(f32,(limit_x,limit_y)))
     if not all(math.isfinite(v) for v in (minimum_stick,arrival_radius_px,observation_age_ms)) or not 0<=minimum_stick<=1 or not 0<=arrival_radius_px<=64 or observation_age_ms<0:
-        raise ValueError('跟随参考力度、收尾半径或观测延迟无效。')
+        raise ValueError('跟枪抓取的低速保底推杆、近点减速范围或观测延迟无效。')
     position_fraction(error_x,error_y,limits,radius_px)  # Admission geometry must be known.
     response=f32(policy['feedback_calibration'])
     age=f32(f32(observation_age_ms)*f32(.001))
@@ -151,7 +146,9 @@ def follow_response_example(policy,time_x_ms,time_y_ms,limit_x,limit_y,error_x,e
     reference=f32(response*f32(minimum_stick))
     approach=f32(math.hypot(f32(reference*feedback_time),f32(arrival_radius_px)))
     pursuit=f32(reference*f32(math.tanh(f32(distance/approach)))) if reference>0 else 0.
-    speed=min(max(nominal,pursuit),f32(distance/feedback_time))
+    remaining=f32(1-f32(distance/arrival_radius_px)) if arrival_radius_px>distance else 0.
+    gain=f32(1-f32(remaining*remaining))
+    speed=min(max(f32(nominal*gain),pursuit),f32(distance/feedback_time))
     scale=f32(speed/nominal) if nominal>0 else 0.
     demand=[f32(f32(v*scale)/response) for v in velocity]
     ellipse=f32(math.hypot(*(f32(v/c) if c>0 else 0. for v,c in zip(demand,limits))))

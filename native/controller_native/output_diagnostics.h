@@ -12,7 +12,8 @@ namespace controller_native {
 struct NativeControllerOutputComponents {
     common_native::Vec2f physical_stick;
     common_native::Vec2f manual_stick;
-    // Target-first diagnostics: M is the physical proposal, while T is the
+    // Target-first diagnostics: M is the manual output proposal (optionally
+    // curve-translated); physical_stick retains the raw sample. T is the
     // single pre-recoil aim output. `ai_correction_stick` is only T-M; it is
     // not a second actuator contribution.
     common_native::Vec2f target_final_stick;
@@ -42,9 +43,9 @@ struct NativeControllerOutputComponents {
     bool handover_braking = false;
     common_native::Vec2f closing_rate_px_per_sec;
     common_native::Vec2f stopping_reserve_px;
-    float camera_response_scale=0.f;
+    float camera_response_scale=0.f, camera_response_scale_y=0.f;
+    bool scene_motion_x_used=false;
     float camera_effect_delay_ms=0.f;
-    bool camera_alignment_valid=false;
     common_native::Vec2f bodylock_error_rate_px_per_sec;
     common_native::Vec2f bodylock_position_stick;
     common_native::Vec2f bodylock_motion_stick;

@@ -1,0 +1,463 @@
+/* Unified Adaptive Liquid Glass, Light-Structure (轻结构), and Palette-Aware Chrome System
+ * All 23 curated palettes (3 studio classics + 20 scenic themes) and custom themes share
+ * ONE cohesive rendering pipeline, swatch system, and contrast budget.
+ */
+
+:root {
+  --chrome-alpha: 54%;
+  --card-alpha: 58%;
+  --menu-alpha: 78%;
+  --glass-blur: 12px;
+  --adaptive-tint: color-mix(in srgb, var(--paper) var(--chrome-alpha), transparent);
+  --adaptive-menu: color-mix(in srgb, var(--overlay, var(--paper)) var(--menu-alpha), transparent);
+  --adaptive-accent-wash: color-mix(in srgb, var(--accent) 14%, transparent);
+  --adaptive-accent-edge: color-mix(in srgb, var(--accent) 36%, rgba(255, 255, 255, 0.14));
+}
+
+/* Harmonize Custom Themes with the same palette token contract while preserving custom frosted & transparency */
+:root[data-material-finish="custom"] {
+  --bg: color-mix(in srgb, var(--custom-c1, #6f98c2) 8%, #101318);
+  --paper: color-mix(in srgb, var(--custom-c1, #6f98c2) 13%, #191e26);
+  --overlay: color-mix(in srgb, var(--custom-c1, #6f98c2) 15%, #1e242e);
+  --selected: color-mix(in srgb, var(--custom-c1, #6f98c2) 24%, #232a36);
+  --tint: color-mix(in srgb, var(--custom-c1, #6f98c2) 20%, #1d2430);
+  --accent: color-mix(in srgb, var(--custom-c1, #6f98c2) 68%, white);
+}
+
+/* Balanced veil for the 20 scenic palettes so dark UI text & cards share the same contrast as studio classics */
+:root[data-background-preset] {
+  --texture-veil: color-mix(in srgb, var(--bg) 52%, rgba(6, 9, 14, 0.34));
+}
+
+/* ── Palette-Adaptive Chrome (Shared across all 23+ themes) ────────────── */
+.brand,
+.sidebar {
+  background: var(--adaptive-tint);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.22);
+}
+
+.topbar {
+  background: color-mix(in srgb, var(--paper) calc(var(--chrome-alpha) * 0.78), transparent);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
+}
+
+.runtime-strip {
+  background: color-mix(in srgb, var(--paper) calc(var(--chrome-alpha) * 0.85), transparent);
+  backdrop-filter: blur(var(--glass-blur));
+}
+
+.profile-pill {
+  background: color-mix(in srgb, var(--paper) calc(var(--card-alpha) * 0.9), transparent);
+  border-color: color-mix(in srgb, var(--accent) 18%, rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.sectionnav {
+  background: color-mix(in srgb, var(--paper) calc(var(--card-alpha) * 0.88), transparent);
+  border-color: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.7));
+}
+
+.sectionnav button.active {
+  background: color-mix(in srgb, var(--selected) 82%, var(--adaptive-accent-wash));
+  border-color: var(--adaptive-accent-edge);
+}
+
+@supports (position-anchor: --behavior-selection) {
+  @media (forced-colors: none) {
+    .sectionnav {
+      position: relative;
+      isolation: isolate;
+      anchor-scope: --behavior-selection;
+    }
+    .sectionnav > button {
+      position: relative;
+      z-index: 1;
+    }
+    .sectionnav > button.active,
+    .sectionnav > button.active:hover:not(:disabled) {
+      anchor-name: --behavior-selection;
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .sectionnav:has(> button.active)::after {
+      content: "";
+      position: absolute;
+      z-index: 0;
+      position-anchor: --behavior-selection;
+      inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+      pointer-events: none;
+      border: 1px solid var(--adaptive-accent-edge);
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--selected) 82%, var(--adaptive-accent-wash));
+      box-shadow: var(--control-shadow);
+    }
+    .sectionnav:has(> button.active:disabled)::after {
+      opacity: 0.65;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .sectionnav:has(> button.active)::after {
+        transition: inset 140ms var(--ease-out);
+      }
+    }
+  }
+}
+
+/* Adaptive Menus, Popovers, Select Pickers */
+[data-material="overlay"][data-material-frosted],
+.popup-menu,
+.field-help {
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.03) 42%, transparent 72%),
+    var(--adaptive-menu);
+  backdrop-filter: blur(calc(var(--glass-blur) + 4px)) saturate(1.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
+    0 18px 42px -12px rgba(0, 0, 0, 0.56);
+}
+
+.menu-item[data-highlighted] {
+  background: color-mix(in srgb, var(--accent) 22%, rgba(255, 255, 255, 0.08));
+}
+
+@supports (appearance: base-select) {
+  @media (forced-colors: none) {
+    select[data-material-picker]::picker(select) {
+      background:
+        linear-gradient(155deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 45%, transparent 75%),
+        var(--adaptive-menu);
+      backdrop-filter: blur(calc(var(--glass-blur) + 4px)) saturate(1.3);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.2),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+        0 16px 38px -10px rgba(0, 0, 0, 0.52);
+    }
+    select option:checked {
+      background: color-mix(in srgb, var(--accent) 22%, rgba(255, 255, 255, 0.08));
+    }
+    select option:hover, select option:focus-visible {
+      background: color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, 0.06));
+    }
+  }
+}
+
+/* ── Mode 1: Liquid Glass (液态玻璃 · Specular Refraction) ────────────── */
+:root[data-glass-style="liquid"]:where(:not([data-material-finish="custom"])) {
+  --material-overlay-image: linear-gradient(to bottom, var(--adaptive-accent-edge) 0 1px, transparent 1px);
+  --menu-shadow: inset 0 0 0 1px var(--adaptive-accent-edge), 0 7px 20px -8px #0008;
+}
+:root[data-glass-style="liquid"] [data-material="card"] {
+  background:
+    linear-gradient(100deg, transparent, color-mix(in srgb, var(--accent) 46%, transparent) 22%, transparent 72%) top / 100% 1px no-repeat,
+    var(--custom-card-detail, none),
+    var(--finish-fill, color-mix(in srgb, var(--bg) calc(var(--card-alpha) * .47), transparent));
+  backdrop-filter: blur(calc(var(--glass-blur) * .52)) saturate(1.12);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent),
+    inset 0 -1px 0 rgb(0 0 0 / 18%),
+    0 4px 12px -8px rgb(0 0 0 / 36%);
+}
+
+:root[data-glass-style="liquid"] :is(.brand, .sidebar, .topbar, .runtime-strip) {
+  background: color-mix(in srgb, var(--bg) calc(var(--chrome-alpha) * .74), transparent);
+  backdrop-filter: blur(calc(var(--glass-blur) * .65)) saturate(1.1);
+}
+
+:root[data-glass-style="liquid"] .nav button.active {
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, rgba(255, 255, 255, 0.08)), rgba(255, 255, 255, 0.04));
+  border-color: var(--adaptive-accent-edge);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 6px 18px -8px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+:root[data-glass-style="liquid"] .sidebar-tools .theme-trigger {
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* ── Mode 2: Airy Light-Structure (轻结构通透 · Borderless Open Canvas) ─ */
+:root[data-glass-style="airy"]:where(:not([data-material-finish="custom"])) {
+  --material-overlay-image: none;
+  --menu-shadow: inset 0 0 0 1px var(--line), 0 3px 8px -4px #0008;
+}
+:root[data-glass-style="airy"] .brand,
+:root[data-glass-style="airy"] .sidebar,
+:root[data-glass-style="airy"] .topbar,
+:root[data-glass-style="airy"] .runtime-strip {
+  background: color-mix(in srgb, var(--paper) calc(var(--chrome-alpha) * 0.42), transparent);
+  border-color: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.65));
+}
+
+:root[data-glass-style="airy"] [data-material="card"] {
+  background: var(--custom-card-detail, none)
+    var(--finish-fill, color-mix(in srgb, var(--paper) calc(var(--card-alpha) * .62), transparent));
+  backdrop-filter: none;
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+:root[data-glass-style="airy"] .nav button.active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-glass-style="airy"] .profile-pill,
+:root[data-glass-style="airy"] .sectionnav {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.065);
+  box-shadow: none;
+}
+
+/* ── Mode 3: Classic Frosted (经典磨砂 · Studio Contrast) ─────────────── */
+:root[data-glass-style="frosted"]:where(:not([data-material-finish="custom"])) {
+  --material-overlay-image: url("../assets/frost-grain.png?no-inline");
+}
+:root[data-glass-style="frosted"] [data-material="card"] {
+  background:
+    var(--custom-card-detail, url("../assets/frost-grain.png?no-inline")),
+    var(--finish-fill, color-mix(in srgb, var(--paper) calc(64% + var(--card-alpha) * .32), transparent));
+  backdrop-filter: blur(var(--glass-blur));
+  box-shadow: inset 0 0 0 1px var(--line-muted), 0 6px 16px -10px rgb(0 0 0 / 45%);
+}
+
+/* A custom palette supplies its own tint, grain and highlight to each finish. */
+:root[data-material-finish="custom"] {
+  --finish-fill: var(--material-card-fill);
+  --custom-card-detail: var(--custom-theme-highlight-image);
+}
+:root[data-material-finish="custom"][data-custom-theme-frosted] {
+  --custom-card-detail: url("../assets/frost-grain.png?no-inline"), var(--custom-theme-highlight-image);
+}
+:root[data-glass-style="frosted"] :is(.brand, .sidebar, .topbar, .runtime-strip) {
+  background: color-mix(in srgb, var(--paper) calc(52% + var(--chrome-alpha) * .45), transparent);
+  backdrop-filter: blur(var(--glass-blur));
+}
+:root[data-material-finish="custom"] [data-material="overlay"][data-material-frosted],
+:root[data-material-finish="custom"] .popup-menu,
+:root[data-material-finish="custom"] .field-help {
+  background: var(--material-overlay-image) var(--floating);
+  backdrop-filter: var(--material-frost);
+}
+
+/* ── Unified Theme Studio Controls & Swatches ─────────────────────────── */
+.theme-glass-section {
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.theme-glass-section .field-row:last-child { border-bottom: 0; }
+
+.glass-style-pills {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--field) 82%, transparent);
+  border: var(--border);
+}
+.glass-style-pills button {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-caption);
+  color: var(--muted);
+}
+.glass-style-pills button:hover:not(:disabled) {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+  transform: none;
+}
+.glass-style-pills button.active {
+  background: var(--adaptive-accent-wash);
+  border-color: var(--adaptive-accent-edge);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.translucency-readout {
+  min-width: 38px;
+  text-align: right;
+  font-size: var(--font-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+}
+
+/* Unified Mode Tabs (Presets vs Custom) */
+.theme-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 10px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--field) 84%, transparent);
+  border: var(--border);
+}
+.theme-mode-tabs button {
+  min-height: 30px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-caption);
+  color: var(--muted);
+}
+.theme-mode-tabs button:hover:not(:disabled) {
+  color: var(--ink);
+  transform: none;
+}
+.theme-mode-tabs button.active {
+  background: var(--selected);
+  border-color: var(--adaptive-accent-edge);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@supports (position-anchor: --behavior-selection) {
+  @media (forced-colors: none) {
+    .glass-style-pills,
+    .theme-mode-tabs {
+      position: relative;
+      isolation: isolate;
+    }
+    .glass-style-pills { anchor-scope: --glass-style-selection; }
+    .theme-mode-tabs { anchor-scope: --theme-mode-selection; }
+    .glass-style-pills > button,
+    .theme-mode-tabs > button {
+      position: relative;
+      z-index: 1;
+      transition: none;
+    }
+    .glass-style-pills > button.active,
+    .glass-style-pills > button.active:hover:not(:disabled) {
+      anchor-name: --glass-style-selection;
+      background: transparent;
+      border-color: transparent;
+    }
+    .theme-mode-tabs > button.active,
+    .theme-mode-tabs > button.active:hover:not(:disabled) {
+      anchor-name: --theme-mode-selection;
+      background: transparent;
+      border-color: transparent;
+    }
+    .glass-style-pills:has(> button.active)::after,
+    .theme-mode-tabs:has(> button.active)::after {
+      content: "";
+      position: absolute;
+      z-index: 0;
+      inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+      pointer-events: none;
+      border: 1px solid var(--adaptive-accent-edge);
+    }
+    .glass-style-pills:has(> button.active)::after {
+      position-anchor: --glass-style-selection;
+      border-radius: 6px;
+      background: var(--adaptive-accent-wash);
+    }
+    .theme-mode-tabs:has(> button.active)::after {
+      position-anchor: --theme-mode-selection;
+      border-radius: 7px;
+      background: var(--selected);
+    }
+    .glass-style-pills:has(> button.active:disabled)::after,
+    .theme-mode-tabs:has(> button.active:disabled)::after {
+      opacity: 0.65;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .glass-style-pills > button,
+      .theme-mode-tabs > button {
+        transition: color var(--t-fast) var(--ease-out);
+      }
+      .glass-style-pills:has(> button.active)::after,
+      .theme-mode-tabs:has(> button.active)::after {
+        transition: inset 140ms var(--ease-out);
+      }
+    }
+  }
+}
+
+.theme-editor {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: min(680px, var(--radix-popover-content-available-height));
+}
+.theme-editor > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.theme-editor .theme-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.theme-editor .actions {
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.palette-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.palette-catalog .texture-gallery { margin: 0; }
+.palette-catalog .texture-gallery legend {
+  font-size: var(--font-micro);
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+/* Unified Swatch Previews for the 3 Studio Classics (matching the 20 scenic palettes) */
+.texture-choice:has(input[value="frosted"]) .texture-sample {
+  background:
+    radial-gradient(circle at 26% 30%, #6d9ac9 0%, transparent 62%),
+    radial-gradient(circle at 78% 72%, #3d7d76 0%, transparent 62%),
+    linear-gradient(120deg, #121720, #1f2938);
+}
+.texture-choice:has(input[value="mottled"]) .texture-sample {
+  background:
+    radial-gradient(circle at 22% 25%, #5b93c9 0%, transparent 58%),
+    radial-gradient(circle at 75% 40%, #4b87a8 0%, transparent 58%),
+    radial-gradient(circle at 50% 85%, #377a72 0%, transparent 62%),
+    #111722;
+}
+.texture-choice:has(input[value="gradient"]) .texture-sample {
+  background: linear-gradient(115deg, #1b2432 0%, #37506e 48%, #587b9e 100%);
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root[data-glass-style] [data-material="card"] {
+    background-color: var(--paper);
+    backdrop-filter: none;
+  }
+  :root[data-glass-style] :is(.brand, .sidebar, .topbar, .runtime-strip) {
+    background: var(--bg);
+    backdrop-filter: none;
+  }
+  :root {
+    --chrome-alpha: 96% !important;
+    --card-alpha: 96% !important;
+    --menu-alpha: 98% !important;
+    --glass-blur: 0px !important;
+  }
+}

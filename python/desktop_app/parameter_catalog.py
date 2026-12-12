@@ -6,6 +6,8 @@ CATALOG = json.loads((PROJECT_ROOT / 'native/controller_native/editable_paramete
 if CATALOG['schema_version'] != 1:
     raise ValueError('Unsupported editable parameter catalog.')
 PARAMETERS = {p['path']: p for p in CATALOG['parameters']}
+HOT_FIELDS = set(CATALOG['additional_hot_parameters']) | {
+    path for path, parameter in PARAMETERS.items() if parameter['hot_reload']}
 CATALOG_FIELDS = [(p['path'], p['label'], float, float(p['default']), (p['min'], p['max']))
                   for p in PARAMETERS.values()]
 
@@ -20,6 +22,16 @@ def configured_value(document,path,default=None):
     value=lookup(document,path)
     if value is not None:return value
     from .ads_geometry import f32
+    section, _, key = path.rpartition('.')
+    if section in ('gamepad.ads', 'gamepad.bodylock') and key in ('minimum_position_stick', 'arrival_radius_px'):
+        shared = lookup(document, 'gamepad.assist.' + key)
+        if shared is not None:
+            return shared
+        fallback = PARAMETERS[path]['default']
+        if key == 'arrival_radius_px':
+            return lookup(document, 'gamepad.ads.completion_radius_px',
+                          lookup(document, 'gamepad.ai_aim.ads_completion_radius_px', fallback))
+        return fallback
     if path=='gamepad.assist.arrival_radius_px':return lookup(document,'gamepad.ads.completion_radius_px',lookup(document,'gamepad.ai_aim.ads_completion_radius_px',2.))
     if path=='gamepad.assist.hipfire_ratio':return min(1.,max(0.,lookup(document,'gamepad.ai_aim.hipfire_multiplier',1.)))
     if path=='gamepad.recoil.output_amount':
@@ -60,8 +72,8 @@ def configured_value(document,path,default=None):
 def validate_relationships(document):
     from .settings import lookup
     radius=lookup(document,'gamepad.bodylock.activation_range_px',150)
-    completion=configured_value(document,'gamepad.assist.arrival_radius_px')
-    if radius<completion:raise ValueError('基础跟随半径不能小于 近点收尾半径。')
+    completion=configured_value(document,'gamepad.bodylock.arrival_radius_px')
+    if radius<completion:raise ValueError('跟枪抓取半径不能小于近点减速范围。')
     for relation in CATALOG['relations']:
         left = lookup(document, relation['left'], PARAMETERS[relation['left']]['default'])
         right = lookup(document, relation['right'], PARAMETERS[relation['right']]['default'])

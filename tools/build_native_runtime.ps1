@@ -61,7 +61,7 @@ $BuildArgs = @(
     "--build", $BuildDir,
     "--config", $Configuration,
     "--parallel", "8",
-    "--target", "cod_native_runtime", "fusion_canvas"
+    "--target", "cod_native_runtime", "cod_native_mouse_runtime", "fusion_canvas"
 )
 
 $QuotedConfigureArgs = ($ConfigureArgs | ForEach-Object { "`"$_`"" }) -join " "
@@ -75,4 +75,4 @@ if ($LASTEXITCODE -ne 0) {
     throw "native runtime build failed with exit code $LASTEXITCODE"
 }
 
-Write-Host "Native runtime build completed: $BuildDir\$Configuration"
+Write-Host "Native runtime build completed: $(Join-Path $BuildDir $Configuration)"

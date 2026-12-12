@@ -1,0 +1,357 @@
+/* Full-Stage Interactive Scenario Simulator (场景试算) */
+
+/* The workspace has already reserved the caption, alerts, heading and FPS strip. */
+.workspace-fields:has(.preview-detail) {
+  padding-block-end: 2px;
+  scrollbar-gutter: auto;
+}
+.workspace-fields > div:has(> .preview-detail),
+.split.preview-detail,
+.preview-detail .observation-controls {
+  block-size: 100%;
+}
+.split.preview-detail {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.scenario-stage-shell {
+  position: relative;
+  display: grid;
+  grid-template:
+    "top    top"    auto
+    "error  error"  auto
+    "canvas drawer" minmax(0, 1fr)
+    "legend drawer" auto
+    "bottom bottom" auto / minmax(0, 1fr) auto;
+  block-size: 100%;
+  min-block-size: 284px;
+  padding: 12px;
+  container: scene / size;
+  border-radius: var(--radius-dialog);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: radial-gradient(ellipse 85% 65% at 50% 42%, #171e2b 0%, #0b0f16 78%, #070a0f 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 20px 50px -18px rgba(0, 0, 0, 0.65);
+}
+
+.scenario-canvas-wrap {
+  grid-area: canvas;
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+}
+
+.scenario-canvas-wrap .observation-surface {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Keep controls in flow so the plot also fits after wrapping or opening the drawer. */
+.hud-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hud-top { grid-area: top; margin-block-end: 8px; }
+.hud-bottom { grid-area: bottom; margin-block-start: 8px; }
+.scenario-stage-shell > .notice {
+  grid-area: error;
+  max-block-size: 18cqb;
+  margin-block-end: 6px;
+}
+
+.hud-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--paper) 74%, rgba(10, 14, 20, 0.6));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 10px 26px -10px rgba(0, 0, 0, 0.55);
+}
+
+.hud-pill select {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 28px 0 9px;
+  font-size: var(--font-caption);
+  background-color: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+.hud-pill > button {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--font-caption);
+  border-radius: 7px;
+}
+.hud-pill button.icon-button {
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
+}
+.hud-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-caption);
+  white-space: nowrap;
+}
+.hud-speed input[type="range"] { width: clamp(64px, 9cqi, 100px); }
+.hud-speed span { min-width: 8ch; text-align: end; font-variant-numeric: tabular-nums; }
+.hud-pill button.active-toggle {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+/* Telemetry HUD Chip */
+.hud-telemetry {
+  padding: 6px 12px;
+  gap: 12px;
+  font-size: var(--font-caption);
+}
+.hud-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.hud-metric strong {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.hud-mini-bar {
+  width: 44px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  align-self: center;
+}
+.hud-mini-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--success));
+  transition: width 60ms linear;
+}
+
+/* Compact Pose Pills in Bottom Dock */
+.hud-poses {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.24);
+}
+.hud-poses button {
+  min-height: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: var(--font-micro);
+}
+.hud-poses button:hover:not(:disabled) {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+  transform: none;
+}
+.hud-poses button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.hud-height-slider {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--font-caption);
+  color: var(--muted);
+}
+.hud-height-slider input[type="range"] {
+  width: 78px;
+  margin: 0;
+}
+.hud-height-slider strong {
+  min-width: 30px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-legend {
+  grid-area: legend;
+  justify-self: start;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(10, 14, 20, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: var(--font-micro);
+  color: var(--muted);
+  pointer-events: none;
+}
+.hud-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hud-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 2px;
+  border-radius: 2px;
+}
+.hud-legend .lg-ads { background: var(--accent); }
+.hud-legend .lg-follow { background: var(--success); }
+.hud-legend .lg-capture { background: rgba(255, 255, 255, 0.55); }
+
+.logic-drawer {
+  grid-area: drawer;
+  inline-size: clamp(288px, 32cqi, 332px);
+  min-block-size: 0;
+  margin-inline-start: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  overflow-y: auto;
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--paper) 84%, rgba(8, 11, 16, 0.65));
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 18px 44px -12px rgba(0, 0, 0, 0.65);
+}
+
+.logic-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.logic-pipeline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.logic-step {
+  position: relative;
+  padding: 9px 11px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: var(--font-caption);
+}
+.logic-step[data-state="pass"] {
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
+  background: color-mix(in srgb, var(--success) 7%, rgba(255, 255, 255, 0.02));
+}
+.logic-step[data-state="warn"] {
+  border-color: color-mix(in srgb, var(--warning) 35%, transparent);
+  background: color-mix(in srgb, var(--warning) 7%, rgba(255, 255, 255, 0.02));
+}
+.logic-step-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.logic-step-top strong {
+  color: var(--ink);
+  font-size: var(--font-caption);
+}
+.logic-step-badge {
+  font-size: var(--font-micro);
+  font-weight: 600;
+  color: var(--muted);
+}
+.logic-step[data-state="pass"] .logic-step-badge { color: var(--success); }
+.logic-step[data-state="warn"] .logic-step-badge { color: var(--warning); }
+.logic-step-detail {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
+.drawer-section {
+  padding-top: 10px;
+  border-top: 1px solid var(--line-muted);
+}
+.drawer-section h4 {
+  font-size: var(--font-caption);
+  color: var(--muted);
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.scene-target-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+@container scene (max-width: 740px) {
+  .hud-bottom .hud-pill { padding-inline: 6px; gap: 5px; }
+  .hud-bottom button:not(.icon-button) { padding-inline: 6px; gap: 4px; }
+  .hud-bottom select { padding-inline-start: 6px; }
+  .hud-speed { gap: 4px; }
+  .hud-legend { gap: 4px 8px; padding-inline: 6px; }
+}
+
+@container scene (max-height: 800px) {
+  .logic-drawer { gap: 8px; padding: 8px 12px; }
+  .logic-drawer-head { padding-block-end: 4px; }
+  .logic-step { padding: 6px 9px; }
+  .logic-pipeline { gap: 6px; }
+  .scene-target-options { gap: 6px; }
+}
+
+@container scene (min-width: 930px) and (max-height: 690px) {
+  .logic-drawer { inline-size: 380px; }
+  .preview-positions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .preview-positions button { padding-inline: 2px; }
+  .drawer-section { padding-block-start: 6px; }
+  .drawer-section h4, .preview-positions { margin-block-end: 4px; }
+}
+
+@container scene (min-width: 930px) and (max-height: 610px) {
+  .logic-drawer { inline-size: 460px; gap: 6px; padding-block: 6px; }
+  .logic-pipeline { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .logic-step { padding: 5px 7px; }
+  .reference-settings { margin-block-start: 0; padding-block-start: 6px; }
+}

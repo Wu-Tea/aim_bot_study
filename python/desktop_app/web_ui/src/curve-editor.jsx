@@ -1,20 +1,22 @@
+import { Select } from "./controls";
 import React, { useState, useRef } from "react";
-import { Undo2, Redo2 } from "lucide-react";
-import { IconButton, Menu } from "./controls";
-import { rpc, fmt, copy } from "./bridge";
+import { displayPoints, curvePath, curveWindow } from "./curve-preview";
+import { fmt, copy } from "./bridge";
+
 export function CurveEditor({
   draft,
-  seeds,
   onCurve,
-  history,
-  run,
-  setModal,
   pointEdit,
   onPointEdit,
+  selected,
+  setSelected,
 }) {
   const points = draft.curve.definition.points,
-    [selected, setSelected] = useState(pointEdit?.index ?? 1),
     [pointError, setPointError] = useState("");
+  const [start,end] = curveWindow(draft.curve.definition, 'deadzone');
+  const [lower,upper] = curveWindow(draft.curve.definition, 'compensation');
+  const toDisplay = ([x,y]) => [start+(1-start-end)*x, lower+(1-lower-upper)*y];
+  const fromDisplay = ([x,y]) => [(x-start)/(1-start-end), (y-lower)/(1-lower-upper)];
   const svg = useRef(null),
     drag = useRef(null);
   const index = Math.min(selected, points.length - 1),
@@ -23,7 +25,7 @@ export function CurveEditor({
   const pointText =
     pointEdit?.index === index
       ? pointEdit.text
-      : point.map((x) => String(fmt(x * 100)));
+      : toDisplay(point).map((x) => String(fmt(x * 100)));
   const replace = (next) => {
     onPointEdit(null);
     onCurve({
@@ -34,7 +36,7 @@ export function CurveEditor({
   };
   const valid = (next) =>
     next.length >= 2 &&
-    next.length <= 32 &&
+    next.length <= 128 &&
     next.every(
       ([x, y], i) =>
         Number.isFinite(x) &&
@@ -49,9 +51,9 @@ export function CurveEditor({
     );
   const exact = () => {
     const next = copy(points);
-    next[index] = pointText.map((x) =>
+    next[index] = fromDisplay(pointText.map((x) =>
       x.trim() === "" ? NaN : Number(x) / 100,
-    );
+    ));
     if (!valid(next)) {
       setPointError("点位必须在相邻点之间，输入和响应都严格递增。");
       return;
@@ -71,11 +73,11 @@ export function CurveEditor({
     next[i] = [
       Math.max(
         lo[0] + 0.000011,
-        Math.min(hi[0] - 0.000011, (pos.x - 50) / 560),
+        Math.min(hi[0] - 0.000011, ((pos.x - 50) / 560-start)/(1-start-end)),
       ),
       Math.max(
         lo[1] + 0.000011,
-        Math.min(hi[1] - 0.000011, (360 - pos.y) / 310),
+        Math.min(hi[1] - 0.000011, ((360 - pos.y) / 310-lower)/(1-lower-upper)),
       ),
     ];
     onCurve(
@@ -83,107 +85,18 @@ export function CurveEditor({
         algorithm: "custom_lut",
         definition: { ...draft.curve.definition, points: next },
       },
-      false,
     );
   };
   const finish = () => {
-    if (drag.current) {
-      history.record(drag.current.before);
-      drag.current = null;
-    }
+    drag.current = null;
   };
-  const path = points
-    .map(([x, y], i) => `${i ? "L" : "M"}${50 + x * 560},${360 - y * 310}`)
-    .join(" ");
+  const path = curvePath(displayPoints(draft.curve.definition));
   return (
-    <div className="curve-layout">
-      <div>
-        <div className="curve-toolbar">
-          <div className="segmented">
-            {[
-              ["linear", "线性"],
-              ["cod_dynamic_legacy_lut", "动态"],
-              ["custom_lut", "自定义"],
-            ].map(([key, label]) => (
-              <button
-                key={key}
-                disabled={!!pointEdit}
-                aria-pressed={draft.curve.algorithm === key}
-                className={draft.curve.algorithm === key ? "active" : ""}
-                onClick={() =>
-                  onCurve({
-                    algorithm: key,
-                    definition: {
-                      ...draft.curve.definition,
-                      points: copy(seeds[key] ?? points),
-                    },
-                  })
-                }
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <IconButton
-            label="撤销曲线修改"
-            disabled={!!pointEdit || !history.canUndo}
-            onClick={history.undo}
-          >
-            <Undo2 size={16} />
-          </IconButton>
-          <IconButton
-            label="重做曲线修改"
-            disabled={!!pointEdit || !history.canRedo}
-            onClick={history.redo}
-          >
-            <Redo2 size={16} />
-          </IconButton>
-          <Menu
-            disabled={!!pointEdit}
-            items={[
-              {
-                label: "导入曲线…",
-                action: () =>
-                  run("正在读取曲线…", async () => {
-                    const d = await rpc("curve_import");
-                    if (d) onCurve({ algorithm: "custom_lut", definition: d });
-                  }),
-              },
-              {
-                label: "导出曲线…",
-                action: () =>
-                  run("正在导出曲线…", async () => {
-                    const path = await rpc(
-                      "curve_export",
-                      draft.curve.definition,
-                    );
-                    return path ? "已导出：" + path : undefined;
-                  }),
-              },
-              {
-                label: "存为曲线预设…",
-                action: () =>
-                  setModal({
-                    kind: "presetSave",
-                    title: "保存曲线预设",
-                    name: draft.curve.definition.name,
-                  }),
-              },
-              {
-                label: "载入曲线预设…",
-                action: () =>
-                  run("正在读取预设…", async () => {
-                    const result = await rpc("curve_presets");
-                    setModal({ kind: "presets", title: "曲线预设", ...result });
-                  }),
-              },
-            ]}
-          />
-        </div>
+    <>
         <div className="chart">
           <div className="chart-title">
             <span>响应 %</span>
-            <span>拖动控制点，端点固定</span>
+            <span>端点固定</span>
           </div>
           <div className="curve-plot">
           <svg
@@ -202,15 +115,15 @@ export function CurveEditor({
                 />
               </g>
             ))}
-            <path d="M50 360L610 50" stroke="var(--muted)" strokeDasharray="6 6" />
             <path
               id="curvePath"
+              data-curve-line=""
               d={path}
               fill="none"
               stroke="var(--accent)"
               strokeWidth="4"
             />
-            {points.map(([x, y], i) => (
+            {points.map(toDisplay).map(([x, y], i) => (
               <circle
                 key={i}
                 cx={50 + x * 560}
@@ -227,7 +140,7 @@ export function CurveEditor({
                   setSelected(i);
                   if (i === 0 || i === points.length - 1) return;
                   e.currentTarget.setPointerCapture(e.pointerId);
-                  drag.current = { index: i, before: copy(draft.curve) };
+                  drag.current = { index: i };
                 }}
               />
             ))}
@@ -240,34 +153,32 @@ export function CurveEditor({
           ))}
           </div>
           <div className="chart-axis-title">输入 %</div>
+
         </div>
-        <p className="note">
-          输入和响应须严格递增。
-        </p>
-      </div>
+
       <aside className="curve-side">
+
         <div className="sectionhead">
           <h2>编辑点位</h2>
-          <span className="pill">{points.length} 个点</span>
         </div>
         <label className="stack">
           控制点
-          <select
+          <Select
             aria-label="选择控制点"
             disabled={!!pointEdit}
             value={index}
             onChange={(e) => setSelected(Number(e.target.value))}
           >
-            {points.map((p, i) => (
+            {points.map(toDisplay).map((p, i) => (
               <option key={i} value={i}>
                 {i + 1}：{fmt(p[0] * 100)}% → {fmt(p[1] * 100)}%
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {["输入 %", "响应 %"].map((label, i) => (
-          <label className="stack" key={label}>
-            {label}
+          <div className="stack" key={label}>
+            <div className="field-label"><label htmlFor={i === 0 ? 'curve-point-input' : 'curve-point-response'}>{label}</label></div>
             <input
               id={i === 0 ? "curve-point-input" : "curve-point-response"}
               aria-label={"控制点" + label}
@@ -283,15 +194,16 @@ export function CurveEditor({
                   text: pointText.map((x, j) => (j === i ? e.target.value : x)),
                 })
               }
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && pointEdit) exact();
+              }}
             />
-          </label>
+          </div>
         ))}
         {pointError && <p className="inline-error">{pointError}</p>}
-        <button disabled={endpoint || !pointEdit} onClick={exact}>
-          应用点位
-        </button>
         {pointEdit && (
-          <>
+          <div className="curve-point-actions">
+            <button className="primary" onClick={exact}>应用点位</button>
             <button
               className="quiet"
               onClick={() => {
@@ -301,13 +213,12 @@ export function CurveEditor({
             >
               取消点位编辑
             </button>
-            <p className="note">点位尚未应用；保存配置前请先应用或取消。</p>
-          </>
+          </div>
         )}
-        <div className="curve-point-actions">
+        {!pointEdit && <div className="curve-point-actions">
           <button
             disabled={
-              !!pointEdit || points.length >= 32 || index === points.length - 1
+              !!pointEdit || points.length >= 128 || index === points.length - 1
             }
             onClick={() => {
               const next = copy(points);
@@ -332,9 +243,8 @@ export function CurveEditor({
           >
             删除点
           </button>
-        </div>
-        {endpoint && <p className="note">起点与终点固定为 0% 和 100%。</p>}
+        </div>}
       </aside>
-    </div>
+    </>
   );
 }

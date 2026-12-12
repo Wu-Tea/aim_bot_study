@@ -2,6 +2,28 @@
 
 namespace controller_native {
 
+void AssistControlStateMachine::update_pickup_gesture(const AssistControlStateMachineInput& input) noexcept {
+    if (!input.physical_ads_held || input.observation_gap || input.cue_continuation) {
+        pickup_stick_ = {};
+        return;
+    }
+    // Measure a new push from the lightest position of the original held
+    // gesture. Gradual release cannot renew it; each axis can be spent once.
+    const auto update_axis = [&](float& held, float raw, float filtered, bool correction, float transfer) {
+        const float added_travel = std::fabs(raw) - std::fabs(held);
+        if (held * filtered <= 0.f || correction || transfer > 0.f ||
+            added_travel > input.manual_onset_travel) {
+            held = 0.f;
+        } else if (std::fabs(raw) < std::fabs(held)) {
+            held = raw;
+        }
+    };
+    update_axis(pickup_stick_.x, input.manual_stick.x, input.filtered_manual_stick.x,
+        input.manual_correction_x, input.transfer_manual_authority.x);
+    update_axis(pickup_stick_.y, input.manual_stick.y, input.filtered_manual_stick.y,
+        input.manual_correction_y, input.transfer_manual_authority.y);
+}
+
 pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
     const AssistControlStateMachineInput& input,
     pipeline_contract::Vec2f manual,
@@ -123,7 +145,7 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
         if (input.mode == pipeline_contract::ControlMode::AdsAcquire) {
             if (config_.use_gamepad_intent_for_arbitration && !intentional_correction &&
                 std::isfinite(desired_axis)) {
-                const float work = vertical ? input.ads_manual_work.y : input.ads_manual_work.x;
+                const float work = vertical ? input.position_manual_work.y : input.position_manual_work.x;
                 return std::clamp(desired_axis + work*manual_weight, -1.f, 1.f);
             }
             const bool manual_safe_phase =
@@ -164,6 +186,14 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
         if (!std::isfinite(desired_axis)) {
             return native_axis;
         }
+        // The held pointing gesture already requested this target. Its
+        // BodyLock solution includes both braking and sustaining target motion.
+        if (input.mode == pipeline_contract::ControlMode::BodyLockFollow &&
+            (vertical ? pickup_stick_.y : pickup_stick_.x) != 0.f &&
+            !(vertical && input.firing && intent_axis < 0.f)) {
+            const float work = vertical ? input.position_manual_work.y : input.position_manual_work.x;
+            return std::clamp(desired_axis + work * manual_weight, -1.f, 1.f);
+        }
         if (std::fabs(desired_axis) <= material) {
             // Only the solver can request a position hold. Shaping may cross
             // zero while a moving target still requires nonzero work; retain
@@ -174,16 +204,16 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
             return native_axis * manual_weight;
         }
 
-        if (input.mode == pipeline_contract::ControlMode::BodyLockFollow &&
+        if (!config_.use_gamepad_intent_for_arbitration &&
+            input.mode == pipeline_contract::ControlMode::BodyLockFollow &&
             (vertical ? input.carried_acquisition_y : input.carried_acquisition_x) &&
             std::fabs(intent_axis) > material &&
             intent_axis * desired_axis < 0.0f) {
             const float activity = std::clamp(vertical
                 ? input.manual_axis_activity.y : input.manual_axis_activity.x,
                 0.0f, 1.0f);
-            // Preserve a real held acquisition gesture. A released/noisy
-            // component cannot veto the entire target proposal, and its
-            // protection fades continuously before filtered-neutral.
+            // Preserve the adaptive legacy release policy. Canonical gamepad
+            // BodyLock uses the same brake for every gesture purpose below.
             return std::clamp(desired_axis +
                 (native_axis - desired_axis) * activity, -1.0f, 1.0f);
         }
@@ -212,17 +242,31 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
             ? kDownwardOpposingDamping
             : kOrdinaryOpposingDamping;
         if (downward && input.firing) damping_ratio = 0.0f;
-        const float evidence =
+        float evidence =
             input.mode == pipeline_contract::ControlMode::AdsAcquire
             ? 1.0f
             : std::clamp(
                 (input.visual_authority - 0.65f) / 0.35f,
                 0.0f,
                 1.0f);
+        const bool gamepad_follow = config_.use_gamepad_intent_for_arbitration &&
+            input.mode == pipeline_contract::ControlMode::BodyLockFollow;
+        if (gamepad_follow) {
+            // One local friction rule, not an inference that the player made
+            // a mistake. Reuse the arrival envelope continuously; outside it
+            // opposing AI cannot slow a deliberate transfer. The solver's
+            // corrected measurement is shared here, without a crossing latch.
+            const float error = vertical ? input.target_error_px.y : input.target_error_px.x;
+            evidence *= input.cue_continuation || input.observation_gap ? 0.0f
+                : 1.0f - smoothstep(std::fabs(error) / target_settle_radius);
+            const float transfer_direction = vertical ? transfer_direction_.y : transfer_direction_.x;
+            evidence *= transfer_direction * intent_axis > 0.0f ? 1.0f - manual_weight : 1.0f;
+        }
         // Adaptive input is bias-centered; gamepad input is unmodified raw.
         // Its continuous weight below removes neutral intent from arbitration
         // without filtering the physical passthrough or weighting it twice.
-        const float native_magnitude = std::fabs(intent_axis);
+        const float native_magnitude = std::fabs(config_.use_gamepad_intent_for_arbitration
+            ? native_axis : intent_axis);
         const float damping = std::min(
             native_magnitude * damping_ratio * evidence,
             std::fabs(desired_axis));
@@ -230,6 +274,10 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
         const float retained_axis = native_magnitude > 0.0f
             ? std::copysign(retained, intent_axis)
             : 0.0f;
+        // Each gamepad axis keeps its own held authority, including a new
+        // identity acquired during a transfer. Only physical release spends
+        // the existing 15%-30% activity band to yield to the solver's total.
+        if (gamepad_follow) return std::clamp(blend_manual(retained_axis), -1.0f, 1.0f);
 
         // Down-stick remains a protected vertical request. It still hands
         // back smoothly near physical release, preventing the old
@@ -272,7 +320,7 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
             1.0f);
     };
 
-    return finite_or_zero({
+    auto output = finite_or_zero({
         solve_axis(
             manual.x, intent_manual.x, intent_manual.y, ai.x, false,
             coupling_weight, release_weight),
@@ -280,6 +328,21 @@ pipeline_contract::Vec2f AssistControlStateMachine::cooperative_output(
             manual.y, intent_manual.y, intent_manual.x, ai.y, true,
             coupling_weight, release_weight),
     });
+    if (config_.use_gamepad_intent_for_arbitration) {
+        // Changing the source of the same target cannot reclaim an axis the
+        // player is still using to leave it. Release uses the same axis weight.
+        const auto yield_to_pull = [&](float assisted, float manual_output, float pull,
+                                       float activity, float departure) {
+            if (!input.cue_continuation && departure == 0.f) return assisted;
+            const float correction = assisted - manual_output;
+            if (activity == 0.f || pull * correction >= 0.f) return assisted;
+            const float assist_share = std::max(0.f, 1.f - activity / std::fabs(pull));
+            return manual_output + correction * assist_share;
+        };
+        output.x = yield_to_pull(output.x, manual.x, intent_manual.x, input.manual_axis_activity.x, transfer_direction_.x);
+        output.y = yield_to_pull(output.y, manual.y, intent_manual.y, input.manual_axis_activity.y, transfer_direction_.y);
+    }
+    return output;
 }
 
 }  // namespace controller_native

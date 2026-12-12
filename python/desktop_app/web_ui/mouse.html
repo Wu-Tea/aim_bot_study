@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN" data-material-finish="frosted">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>鼠标助手</title>
+  <link rel="stylesheet" href="/src/styles/startup.css">
+</head>
+<body style="margin: 0; background: var(--bg, #0e1116)">
+  <div id="startup-screen" role="status" aria-label="正在加载配置">
+    <div class="startup-brand" aria-hidden="true"><strong>鼠标助手</strong></div>
+    <div class="startup-bar" aria-hidden="true"><span></span></div>
+    <div class="startup-sidebar" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+    <div class="startup-main" aria-hidden="true">
+      <span></span><span></span>
+      <div class="startup-panels">
+        <div class="startup-card">
+          <span></span>
+          <div class="startup-row"><span></span><span></span></div>
+          <div class="startup-row"><span></span><span></span></div>
+          <div class="startup-row"><span></span><span></span></div>
+        </div>
+        <div class="startup-card startup-preview"><span></span><span></span></div>
+      </div>
+    </div>
+    <div class="startup-footer" aria-hidden="true"></div>
+  </div>
+  <div id="root"></div>
+  <script type="module" src="/src/mouse/main.jsx"></script>
+</body>
+</html>

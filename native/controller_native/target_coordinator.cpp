@@ -83,18 +83,6 @@ void TargetCoordinator::adopt_candidate_geometry(
         previous_geometry_available);
 }
 
-void TargetCoordinator::update_desired_point_from_manual(
-    const pipeline_contract::IntentState& intent,
-    bool firing_recently,
-    float dt_seconds) noexcept {
-    desired_point_reducer_.reduce_manual(
-        intent,
-        geometry_reducer_.snapshot(),
-        target_lifecycle_reducer_.snapshot().has_target(),
-        firing_recently,
-        dt_seconds);
-}
-
 const pipeline_contract::VisionCandidate* TargetCoordinator::choose_candidate(
     const pipeline_contract::VisionObservationBatch& observations,
     pipeline_contract::Vec2f association_anchor) const noexcept {
@@ -106,17 +94,21 @@ const pipeline_contract::VisionCandidate* TargetCoordinator::choose_candidate(
     // detector candidate. Candidates still enter the batch for diagnostics
     // and memory, but only the selector may grant fresh control ownership.
     if (observations.preferred_source_id == 0) {
-        // Cue continuation deliberately has no frame-local person id. It may
-        // update only the already-owned target, in the same ADS epoch and the
-        // exact same selector generation. It can neither acquire nor switch.
+        const bool acquisition=observations.selector_cue_acquisition &&
+            observations.selector_enemy_cue_current;
+        const bool owned = target_lifecycle_reducer_.snapshot().has_target();
+        // A source deadline ends actuation, not the selector's identity. A
+        // fresh current cue may restore that generation inside the pickup
+        // envelope; empty frames and unrelated cues grant no such permission.
+        // Cold cue acquisition is explicitly granted by the selector; it must
+        // still pass the ADS pickup envelope below and cannot invent a body.
         if (!observations.selector_cue_continuation ||
             !ads_lifecycle_reducer_.snapshot().epoch_active ||
-            !target_lifecycle_reducer_.snapshot().has_target() ||
-            observations.selector_target_changed ||
             observations.selector_target_generation == 0 ||
-            selector_target_generation_ == 0 ||
-            observations.selector_target_generation !=
-                selector_target_generation_ ||
+            (!acquisition && (
+                observations.selector_target_changed || selector_target_generation_ == 0 ||
+                observations.selector_target_generation != selector_target_generation_ ||
+                (!owned && !observations.selector_enemy_cue_current))) ||
             observations.count != 1) {
             return nullptr;
         }
@@ -125,10 +117,13 @@ const pipeline_contract::VisionCandidate* TargetCoordinator::choose_candidate(
             (cue.has_aim_region && valid_region(cue.aim_region_px)) ||
             (cue.has_body_box && valid_region(cue.body_box_px));
         if (cue.source_id != 0 || !cue.has_aim_point || !cue_has_region ||
+            !pipeline_contract::finite(cue.aim_px) || (acquisition && cue.has_body_box) ||
             cue.reliability <= 0.0f ||
             cue.cue_confidence <= 0.0f ||
-            length(subtract(cue.aim_px, association_anchor)) >
-                config_.association_radius_px) {
+            (!acquisition && (owned
+                ? length(subtract(cue.aim_px, association_anchor)) > config_.association_radius_px
+                : length(subtract(cue.aim_px, {frame_width_px_*.5f,frame_height_px_*.5f})) >
+                    target_scaled_radius(config_.ads_pickup_base_radius_px,cue.normalized_size)))) {
             return nullptr;
         }
         return &cue;
@@ -299,11 +294,12 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
         frame_height_px_ * 0.5f,
     };
     const auto admit_selection = [&](pipeline_contract::Vec2f point, float size,
-        bool cue, bool replacement, bool fresh_source) {
+        bool cue, bool replacement, bool fresh_source, bool directed = false) {
         return ads_lifecycle_reducer_.select({
             pipeline_contract::owns_ads_task(intent.activation), cue, replacement,
-            length(subtract(point, center)) <= target_scaled_radius(
-                config_.ads_pickup_base_radius_px, size), fresh_source}, now_seconds);
+            directed || length(subtract(point, center)) <= target_scaled_radius(
+                config_.ads_pickup_base_radius_px, size), fresh_source,
+            observations.selector_cue_acquisition}, now_seconds);
     };
     const auto* candidate = accepted_fresh_capture
         ? choose_candidate(observations, association_anchor)
@@ -311,10 +307,10 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
     const bool cue_continuation_candidate = candidate != nullptr &&
         observations.selector_cue_continuation &&
         candidate->source_id == 0 &&
-        target_lifecycle_reducer_.snapshot().has_target() &&
         ads.epoch_active &&
         observations.selector_target_generation != 0 &&
-        observations.selector_target_generation == selector_target_generation_;
+        (observations.selector_cue_acquisition ||
+            observations.selector_target_generation == selector_target_generation_);
     if (accepted_fresh_capture) {
         cue_continuation_active_ = cue_continuation_candidate;
     }
@@ -332,9 +328,20 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
     const bool ads_ended_by_target_loss = ads.snap_consumed &&
         ads.terminal_reason == pipeline_contract::AdsDecisionReason::TargetLost;
     const bool selector_replacement = generation_changed &&
-        ((target_lifecycle_reducer_.snapshot().has_target() && observations.preferred_source_id != 0) ||
+        ((target_lifecycle_reducer_.snapshot().has_target() &&
+            (observations.preferred_source_id != 0 || observations.selector_cue_acquisition)) ||
          ads_ended_by_target_loss);
 
+    const bool directed_pickup = selector_generation_evidence && candidate->source_id != 0 &&
+        intent.independent_right_axes && observations.directed_pickup_epoch != 0 &&
+        observations.directed_pickup_epoch == ads.physical_ads_epoch;
+    if ((directed_pickup || (selector_replacement && observations.selector_range_transfer)) &&
+        pipeline_contract::owns_ads_task(intent.activation)) {
+        range_transfer_generation_ = observations.selector_target_generation;
+    }
+    if (!pipeline_contract::owns_ads_task(intent.activation) ||
+        (accepted_fresh_capture && ((!observations.selector_range_transfer && !directed_pickup) || !selector_generation_evidence ||
+         observations.selector_target_generation != range_transfer_generation_))) range_transfer_generation_ = 0;
     if (candidate == nullptr) {
         if (!pipeline_contract::owns_ads_task(intent.activation)) {
             ads_lifecycle_reducer_.set_decision_reason(
@@ -390,7 +397,8 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
     // source_id is frame-local. Only a selector-owned generation may signal a
     // replacement; when that signal is unavailable we deliberately do not
     // infer a switch from an observation id.
-    if (selector_generation_evidence && observations.preferred_source_id != 0) {
+    if (selector_generation_evidence && (observations.preferred_source_id != 0 ||
+        observations.selector_cue_acquisition)) {
         selector_target_generation_ = observations.selector_target_generation;
     }
     pipeline_contract::TargetLifecycle lifecycle =
@@ -410,7 +418,7 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
             selector_replacement;
         if (selector_replacement) reset_target_owned_state_for_replacement();
         current_plan_admitted = admit_selection(candidate->aim_px,
-            candidate->normalized_size, cue_continuation_candidate, selector_replacement, true);
+            candidate->normalized_size, cue_continuation_candidate, selector_replacement, true, directed_pickup);
         const bool assisted_motion_model =
             ads.task_mode ==
                 pipeline_contract::ControlMode::BodyLockFollow ||
@@ -423,6 +431,11 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
         // velocity is learned only from the source point, never from a manual
         // D correction.
         if (cue_continuation_candidate) {
+            if (new_target) {
+                target_lifecycle_reducer_.observe(true,selector_replacement);
+                ads_lifecycle_reducer_.clear_unadmitted_target_identity();
+                observed_frames_=0;
+            }
             // A current cue can prove arrival, but a person/cue domain change
             // is not a measured motion or a physical center crossing.
             capture_error_rate_ = {};
@@ -437,15 +450,18 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
             } else {
                 settled_frames_ = 0;
             }
-            adopt_candidate_geometry(*candidate, true, false);
+            adopt_candidate_geometry(*candidate, true, new_target);
             velocity_ = {};
             acceleration_ = {};
             previous_firing_velocity_innovation_ = {};
             firing_velocity_observer_active_ = false;
-        } else if (new_target) {
+        } else if (new_target || latest_.cue_continuation) {
+            // Cue displacement and a newly measured body point are different
+            // geometry domains. Adopt the body immediately, but start motion
+            // measurement with this person sample instead of the prior offset.
             target_lifecycle_reducer_.observe(false, selector_replacement);
             ads_lifecycle_reducer_.clear_unadmitted_target_identity();
-            adopt_candidate_geometry(*candidate, false, true);
+            adopt_candidate_geometry(*candidate, false, new_target);
             velocity_ = {};
             capture_error_rate_ = {};
             acceleration_ = {};
@@ -749,7 +765,9 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
 
     // Interpret per-axis manual authority and explicit exit independently
     // from the gamepad source-owned point. Legacy input may still edit D.
-    update_desired_point_from_manual(intent, feedback.firing_recently, dt);
+    desired_point_reducer_.reduce_manual(
+        intent, geometry_reducer_.snapshot(), center, config_.settle_radius_px,
+        target_lifecycle_reducer_.snapshot().has_target(), feedback.firing_recently, dt);
 
     pipeline_contract::TargetPlan plan{};
     plan.generation = ++generation_;
@@ -780,6 +798,7 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
     plan.manual_boundary_x = desired.manual_boundary_x;
     plan.manual_boundary_y = desired.manual_boundary_y;
     plan.manual_exit_requested = desired.manual_exit_requested;
+    if (plan.manual_exit_requested && !selector_replacement) range_transfer_generation_ = 0;
     if (plan.observation_gap) {
         const auto offset = feedback.continuation_offset_px;
         plan.gap_prediction_valid = gap_prediction_valid;
@@ -835,7 +854,8 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
             screen_velocity.x -
                 feedback.previous_delivered_stick.x * response_scale,
             screen_velocity.y +
-                feedback.previous_delivered_stick.y * response_scale,
+                feedback.previous_delivered_stick.y * (feedback.aim_response_y_px_per_stick_second > 0.f
+                    ? feedback.aim_response_y_px_per_stick_second : response_scale),
     };
     plan.predicted_terminal_error_px = add_scaled(
         plan.error_px, residual_error_rate, config_.handoff_prediction_seconds);
@@ -892,6 +912,23 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
     // Geometry and completion evidence are resolved before projecting ADS
     // state, so the plan publishes one post-transition lifecycle snapshot.
     ads_lifecycle_reducer_.project(&plan, now_seconds);
+    // Carry only the BodyLock position deadline of this identity and physical
+    // LT press. Crossing the center at speed is not evidence of steady follow.
+    if (intent.independent_right_axes && pipeline_contract::owns_ads_task(intent.activation) &&
+        plan.mode == pipeline_contract::ControlMode::BodyLockFollow && !plan.manual_exit_requested) {
+        if (!previous_target_same && plan.direct_person_observation) {
+            plan.bodylock_transfer_elapsed_seconds = 0.0f;
+        } else if (previous_target_same && latest_.physical_ads_epoch == plan.physical_ads_epoch &&
+                   latest_.bodylock_transfer_elapsed_seconds >= 0.0f) {
+            plan.bodylock_transfer_elapsed_seconds = latest_.bodylock_transfer_elapsed_seconds + dt;
+        }
+        if (plan.bodylock_transfer_elapsed_seconds >= 0.0f && plan.direct_person_observation &&
+            settled_frames_ >= config_.settle_frames &&
+            length(plan.predicted_terminal_error_px) <= completion_radius &&
+            length(subtract(plan.predicted_terminal_error_px, plan.error_px)) <= completion_radius) {
+            plan.bodylock_transfer_elapsed_seconds = -1.0f;
+        }
+    }
     plan.ads_plan_admitted = current_plan_admitted;
     plan.ads_demand = std::clamp(
         error_length / std::max(1.0f, config_.ads_activation_radius_px),
@@ -913,13 +950,16 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
     const float bodylock_continuation_radius = target_scaled_radius(
         config_.bodylock_activation_radius_px,
         observed_body_size);
-    plan.position_arrival_radius_px = config_.settle_radius_px;
+    plan.position_arrival_radius_px = plan.mode == pipeline_contract::ControlMode::AdsAcquire
+        ? config_.ads_arrival_radius_px : config_.bodylock_arrival_radius_px;
     plan.position_response_radius_px = plan.mode == pipeline_contract::ControlMode::AdsAcquire
         ? target_scaled_radius(config_.ads_pickup_base_radius_px, observed_body_size)
         : bodylock_continuation_radius;
     const bool bodylock_outside_activation_range =
         plan.mode == pipeline_contract::ControlMode::BodyLockFollow &&
-        error_length > bodylock_continuation_radius;
+        error_length > bodylock_continuation_radius &&
+        !(range_transfer_generation_ != 0 && range_transfer_generation_ == selector_target_generation_ &&
+          !plan.observation_gap && lifecycle == pipeline_contract::TargetLifecycle::Observed);
     if (bodylock_outside_activation_range &&
         plan.ads_decision_reason == pipeline_contract::AdsDecisionReason::None) {
         plan.ads_decision_reason =
@@ -966,6 +1006,8 @@ pipeline_contract::TargetPlan TargetCoordinator::update_impl(
             : std::min(configured_authority, bodylock_visual_authority);
     plan.response_scale = std::max(
         50.0f, feedback.aim_response_px_per_stick_second);
+    plan.response_scale_y = feedback.aim_response_y_px_per_stick_second > 0.f
+        ? feedback.aim_response_y_px_per_stick_second : plan.response_scale;
     plan.response_confidence = std::clamp(
         feedback.aim_response_confidence, 0.0f, 1.0f);
     plan.error_rate_px_per_sec = capture_error_rate_;
@@ -1040,6 +1082,7 @@ void TargetCoordinator::reset() noexcept {
     cue_continuation_active_ = false;
     observation_gap_active_ = false;
     selector_target_generation_ = 0;
+    range_transfer_generation_ = 0;
     frame_width_px_ = 480.0f;
     frame_height_px_ = 416.0f;
 }

@@ -11,42 +11,128 @@ import tempfile
 import tomllib
 import uuid
 
+from .storage import atomic_write, decode_json, desktop_dir, json_bytes, read_optional, write_lock
+
+
+UI_THEMES = ('frosted', 'mottled', 'gradient', 'custom', *(f'texture-{n:02d}' for n in range(1, 21)))
+UI_SURFACES = ('auto', 'pure', 'frost', 'silk', 'brushed', 'weave', 'dots')
+UI_GLASS_STYLES = ('liquid', 'airy', 'frosted')
+DEFAULT_UI_THEME = 'frosted'
+
+
+def validate_custom_theme(options):
+    if not isinstance(options, dict):
+        raise ValueError('自定义主题格式无效。')
+    colors = {}
+    for key in ('color1', 'color2', 'color3'):
+        color = options.get(key, '#8C729D' if key == 'color3' else None)
+        if not isinstance(color, str) or not re.fullmatch(r'#?[0-9a-fA-F]{6}', color):
+            raise ValueError('主题颜色须为六位 HEX。')
+        colors[key] = '#' + color.lstrip('#').upper()
+    frosted = options.get('frosted')
+    transparency, highlight = options.get('transparency'), options.get('highlight')
+    if type(frosted) is not bool:
+        raise ValueError('磨砂须为开关值。')
+    if type(transparency) not in (int, float) or not 0 <= transparency <= 40:
+        raise ValueError('材质透明度须在 0% 到 40% 之间。')
+    if type(highlight) not in (int, float) or not 0 <= highlight <= 100:
+        raise ValueError('高光须在 0% 到 100% 之间。')
+    pattern, seed = options.get('pattern', 'mottled'), options.get('seed', 1261)
+    if pattern not in ('linear', 'mottled', 'multi'):
+        raise ValueError('请选择可用的背景样式。')
+    if type(seed) is not int or not 0 <= seed <= 0xffffffff:
+        raise ValueError('色块分布值无效。')
+    surface = options.get('surface', 'auto')
+    if surface not in UI_SURFACES:
+        raise ValueError('请选择可用的背景材质。')
+    glass = options.get('glass', 'liquid')
+    if glass not in UI_GLASS_STYLES:
+        raise ValueError('请选择可用的界面质感。')
+    translucency = options.get('translucency', 45)
+    if type(translucency) not in (int, float) or not 0 <= translucency <= 100:
+        raise ValueError('界面通透度须在 0% 到 100% 之间。')
+    result = dict(**colors, frosted=frosted, transparency=transparency, highlight=highlight, pattern=pattern, seed=seed)
+    if surface != 'auto':
+        result['surface'] = surface
+    if glass != 'liquid':
+        result['glass'] = glass
+    if translucency != 45:
+        result['translucency'] = translucency
+    return result
+
+
+def ui_theme_preferences(data):
+    theme = data.get('theme')
+    custom = data.get('custom_theme')
+    if custom is not None:
+        try:
+            custom = validate_custom_theme(custom)
+        except ValueError:
+            custom = None
+    if theme not in UI_THEMES or (theme == 'custom' and custom is None):
+        theme = DEFAULT_UI_THEME
+    return {'theme': theme, 'custom_theme': custom}
+
 
 class UiPreferences:
-    """UI selection is independent of native runtime configuration."""
-    def __init__(self, root):
-        self.path = Path(root) / 'runs/desktop/ui.json'
+    """Desktop preferences are independent of native runtime configuration."""
+    def __init__(self, root, *, mouse=False):
+        self.root = Path(root)
+        self.mouse = mouse
+        self.path = desktop_dir(root, mouse=mouse) / 'ui.json'
 
     def read(self):
         try:
-            data = json.loads(self.path.read_text(encoding='utf-8-sig'))
+            data = decode_json(self.path.read_bytes())
             return data if isinstance(data, dict) else {}
         except (OSError, ValueError):
             return {}
 
+    def _for_update(self):
+        raw = read_optional(self.path)
+        if raw is None:
+            return {}
+        try:
+            data = decode_json(raw)
+            if isinstance(data, dict):
+                return data
+        except ValueError:
+            pass
+        # Preserve damaged preferences before replacing them with usable defaults.
+        atomic_write(self.path.parent / 'damaged' / f'ui-{uuid.uuid4().hex}.json', raw)
+        return {}
+
     def save_game(self, game):
-        data = self.read()
-        data['game'] = game
-        self.write(data)
+        with write_lock(self.root, mouse=self.mouse):
+            data = self._for_update()
+            if data.get('game') != game:
+                self.write(dict(data, game=game))
 
     def write(self, data):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        handle, filename = tempfile.mkstemp(prefix='.ui-', suffix='.json', dir=self.path.parent)
-        candidate = Path(filename)
-        try:
-            with os.fdopen(handle, 'w', encoding='utf-8') as stream:
-                json.dump(data, stream, ensure_ascii=False, indent=2)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(candidate, self.path)
-        finally:
-            candidate.unlink(missing_ok=True)
+        atomic_write(self.path, json_bytes(data))
 
     def save_profile(self, identifier, game):
-        data = self.read()
-        if data.get('profile_id')==identifier and data.get('game')==game:return
-        data.update(profile_id=identifier, game=game)
-        self.write(data)
+        with write_lock(self.root, mouse=self.mouse):
+            data = self._for_update()
+            if data.get('profile_id') != identifier or data.get('game') != game:
+                self.write(dict(data, profile_id=identifier, game=game))
+
+    def save_theme(self, theme, *, custom_theme=...):
+        if theme not in UI_THEMES:
+            raise ValueError('请选择可用的主题。')
+        with write_lock(self.root, mouse=self.mouse):
+            data = self._for_update()
+            updated = {**data, 'theme': theme}
+            if custom_theme is None:
+                updated.pop('custom_theme', None)
+            elif custom_theme is not ...:
+                updated['custom_theme'] = validate_custom_theme(custom_theme)
+            appearance = ui_theme_preferences(updated)
+            if appearance['theme'] != theme:
+                raise ValueError('请先保存自定义主题。')
+            if updated != data:
+                self.write(updated)
+            return appearance
 
 
 def merge(base, overrides):
@@ -169,13 +255,15 @@ class ConfigStore:
                 os.fsync(stream.fileno())
             if validate:
                 validate(candidate)
-            if self.read()[2] != expected_content:
-                raise ValueError('校验期间配置发生变化，请重新载入。')
-            backup = self.root / 'runs/desktop/config-backups'
-            backup.mkdir(parents=True, exist_ok=True)
-            name = datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8] + '.toml'
-            (backup / name).write_bytes(self.path.read_bytes())
-            os.replace(candidate, self.path)
+            with write_lock(self.root):
+                if self.read()[2] != expected_content:
+                    raise ValueError('校验期间配置发生变化，请重新载入。')
+                if text == expected_content.decode('utf-8-sig'):
+                    return
+                backup = self.root / 'runs/desktop/config-backups'
+                name = datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8] + '.toml'
+                atomic_write(backup / name, expected_content)
+                os.replace(candidate, self.path)
         finally:
             candidate.unlink(missing_ok=True)
 
@@ -184,7 +272,7 @@ class ConfigStore:
         updates = {}
         if 'apex' not in data.get('games', {}):
             updates.update({
-                'games.apex.runtime.vision.model_path': 'artifacts/game-specialists-20260914/exports/apex/apex_480x384.engine',
+                'games.apex.runtime.vision.model_path': 'models/archive/apex/specialist-20260914/apex_480x384.engine',
                 'games.apex.gamepad.aim_response_curve.algorithm': 'linear',
                 'games.apex.gamepad.recoil.hipfire_multiplier': .5,
             })

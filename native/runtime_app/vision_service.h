@@ -5,6 +5,7 @@
 
 #include "pipeline_contract/target_snapshot.h"
 #include "pipeline_contract/assist_activation.h"
+#include "pipeline_contract/marker_palette.h"
 #include "viewport_controller.h"
 #include "vision_native/types.h"
 
@@ -56,6 +57,10 @@ struct VisionDetectionPolicy {
     float height = .4f;
     float wide_height = .65f;
     std::uint64_t revision = 0;
+    float pickup_base_radius_px = 150.f;
+    bool enemy_cue_enabled = true;
+    float cue_pickup_offset_y_px = 40.f;
+    pipeline_contract::MarkerPalette palette{};
 };
 
 // Final delivery fence between Vision and the controller. The service is a
@@ -107,10 +112,14 @@ public:
     void set_user_aim_intent(const pipeline_contract::UserAimIntent& intent);
     void set_viewport(const ViewportRequest& request);
     void set_detection_policy(VisionDetectionPolicy policy);
+    bool detection_policy_ready(std::uint64_t revision,
+        std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
+    void set_frame_rates(double capture_fps, double idle_fps);
 
     // Returns an empty snapshot when the consumer already has this sequence.
     // Worker failures are rethrown on the consuming runtime thread.
     VisionServiceSnapshot latest_snapshot(std::uint64_t after_sequence = 0) const;
+    std::shared_ptr<const VisionServiceSnapshot> published_after(std::uint64_t sequence) const;
     bool step_for_test(std::chrono::steady_clock::time_point now);
     std::chrono::steady_clock::time_point next_poll_due_for_test(
         std::chrono::steady_clock::time_point now) const;

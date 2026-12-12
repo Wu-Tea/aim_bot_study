@@ -2,6 +2,7 @@
 
 #include "aim_response_curve_plugin.h"
 #include "game_stick_transfer.h"
+#include "touch_sequence.h"
 
 #include <filesystem>
 #include <map>
@@ -15,16 +16,19 @@ namespace controller_native {
 #undef NATIVE_EDITABLE_FLOAT
 
 struct VisionRuntimeConfig {
+    bool enabled = true;
     int capture_width = 640;
     int capture_height = 512;
     int tensor_width = 480;
     int tensor_height = 384;
     bool require_isotropic_resize = true;
     bool friendly_filter_enabled = true;
+    bool enemy_cue_enabled = true;
     std::string enemy_marker_color = "#FF00FF";
     std::string friendly_marker_color = "#00FFFF";
     float target_height_ratio = 0.40f;
     float target_wide_low_height_ratio = 0.65f;
+    float cue_pickup_offset_y_px = 40.0f;
     bool dynamic_viewport_enabled = false;
     int viewport_precision_width = 320;
     int viewport_precision_height = 256;
@@ -38,8 +42,8 @@ struct VisionRuntimeConfig {
     bool keepwarm_when_idle = true;
     int aim_release_hold_ms = 0;
     std::string color_readback_mode = "pageable";
-    std::string model_path = "models/best_480x384.engine";
-    std::string fallback_model_path = "models/best.pt";
+    std::string model_path = "models/archive/general/cod-body-20260604/best_480x384.engine";
+    std::string fallback_model_path = "models/archive/general/cod-body-20260604/best.pt";
     // Compatibility-only config field. Native runtime termination is window-only.
     std::string quit_key;
     bool native_cue_sidecar = false;
@@ -60,6 +64,10 @@ struct GamepadAiAimConfig {
     float ai_input_deadzone = kAiInputDeadzone;
     float minimum_position_stick = kMinimumPositionStick;
     float arrival_radius_px = kArrivalRadiusPx;
+    float ads_minimum_position_stick = kAdsMinimumPositionStick;
+    float ads_arrival_radius_px = kAdsArrivalRadiusPx;
+    float bodylock_minimum_position_stick = kBodylockMinimumPositionStick;
+    float bodylock_arrival_radius_px = kBodylockArrivalRadiusPx;
     float target_max_age_ms = 96.0f;
     // Response-demand normalization only; Vision owns target admission.
     float ads_activation_radius_px = 135.0f;
@@ -110,19 +118,19 @@ struct GamepadAiAimConfig {
     // Gamepad-only response prior, in px/(effective stick*s). Zero inherits
     // the adapter calibration. Does not change the BodyLock feedback horizon.
     float aim_response_initial_scale = 0.0f;
-    // Optional independent gamepad region priors; zero keeps legacy inheritance.
+    // Physical hipfire/ADS priors. Historical *_free keys stay readable; zero inherits calibration.
     float body_free_initial_scale = 0.0f;
-    float body_slow_initial_scale = 0.0f;
+    float body_vertical_initial_scale = 0.0f;
     float ads_free_initial_scale = 0.0f;
-    float ads_slow_initial_scale = 0.0f;
+    float ads_vertical_initial_scale = 0.0f;
     // Device adapters with a calibrated linear response disable stick learning.
-    bool aim_response_learning_enabled = true;
     // Native device-adapter units; ordinary gamepad configuration keeps 500.
     float adapter_response_px_per_second = 500.0f;
     float adapter_ads_speed = 1.0f;
     float adapter_force_budget_scale = 1.0f;
     float adapter_bodylock_manual_weight = 1.0f;
     bool adapter_direct_mouse_manual = false;
+    bool adapter_independent_mouse_response = false;
     float adapter_bodylock_deadzone = 0.0f;
     float adapter_bodylock_accel_ms = 0.0f;
     float adapter_bodylock_decel_ms = 0.0f;
@@ -206,6 +214,7 @@ struct GamepadDetectionHapticsConfig {
 };
 
 struct GamepadRuntimeConfig {
+    TouchSequenceConfig touch_sequence;
     std::string auto_fire_output = "RB";
     bool rb_counts_as_aiming = false;
     bool xinput_auto_detect = true;
@@ -218,6 +227,8 @@ struct GamepadRuntimeConfig {
     GamepadAutoFireConfig auto_fire;
     GamepadAiAimConfig ai_aim;
     AimResponseCurveConfig aim_response_curve;
+    bool follow_response_curve = false;
+    std::string output_curve_name;
     GameStickTransferConfig output_transfer;
     GamepadRecoilConfig recoil;
 };
@@ -267,7 +278,21 @@ struct CompactAdsConfig {
     float extension_budget_ms = 220.0f;
 };
 
+struct MouseResponseSettings {
+    bool independent_response = false;
+#define MOUSE_RESPONSE_FIELD(KEY, DEFAULT, MIN, MAX) float KEY = static_cast<float>(DEFAULT);
+#include "mouse_response_fields.inc"
+#undef MOUSE_RESPONSE_FIELD
+    bool valid() const noexcept {
+#define MOUSE_RESPONSE_FIELD(KEY, DEFAULT, MIN, MAX) if (!(KEY >= static_cast<float>(MIN) && KEY <= static_cast<float>(MAX))) return false;
+#include "mouse_response_fields.inc"
+#undef MOUSE_RESPONSE_FIELD
+        return ads_arrival_radius_px <= ads_pickup_radius_px;
+    }
+};
+
 struct RuntimeMouseConfig {
+    MouseResponseSettings response{};
     float speed = 2.0f;
     float breakaway = 4.0f;
     // Per-axis normalized physical rate, after counts/dt conversion. Mouse only.

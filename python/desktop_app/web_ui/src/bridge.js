@@ -7,6 +7,7 @@ export const phases = {
   failed: "运行失败",
   starting: "正在启动",
   running: "运行中",
+  recovered: "运行中 · 已重新识别",
   waiting_device: "等待手柄",
   stopping: "正在停止",
 };

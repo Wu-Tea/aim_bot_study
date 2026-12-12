@@ -10,6 +10,7 @@
 namespace vision_native {
 
 struct DxgiCaptureMetadata {
+    pipeline_contract::CaptureCallTimestamps capture_calls{};
     bool updated = false;
     FramePacket frame;
     uint64_t capture_acquire_begin_ns = 0;

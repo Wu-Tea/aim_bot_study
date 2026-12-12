@@ -37,13 +37,21 @@ BodylockFollowControllerOutput BodylockFollowController::compute_detailed(
     }
     const float authority = std::clamp(
         std::min(plan.aim_authority, plan.reliability), 0.0f, 1.0f);
-    // Consume the estimator's prior even before it has learned samples.
-    // Plant response converts demand; independent planning times stay fixed.
+    // Calibration converts demand; independent planning times stay fixed.
     const float response = std::isfinite(plan.response_scale) && plan.response_scale >= 50.0f
         ? std::fabs(plan.response_scale) : config_.fallback_response_px_per_stick_second;
     result.response_max_force = {config_.max_force_x, config_.max_force_y};
+    // A replacement spends its configured response time once. Renewing the
+    // entire horizon every tick leaves fresh position work after a transfer.
+    // The solver bounds the remaining horizon by capture and actuator delay.
     result.response_horizon_seconds = config_.response_time_x_seconds;
     result.response_horizon_y_seconds = config_.response_time_y_seconds;
+    if (config_.range_position_response && !plan.observation_gap && plan.bodylock_transfer_elapsed_seconds >= 0.f) {
+        result.response_horizon_seconds = std::max(kArrivalHorizonMinimumSeconds,
+            config_.response_time_x_seconds - plan.bodylock_transfer_elapsed_seconds);
+        result.response_horizon_y_seconds = std::max(kArrivalHorizonMinimumSeconds,
+            config_.response_time_y_seconds - plan.bodylock_transfer_elapsed_seconds);
+    }
     result.response_envelope_valid = true;
     result.response_envelope_source = config_.range_position_response
         ? "bodylock_delay_aware_velocity" : "bodylock_response_model";
@@ -55,8 +63,9 @@ BodylockFollowControllerOutput BodylockFollowController::compute_detailed(
     request.point_tolerance_px = config_.bodylock_point_tolerance_px;
     request.relative_velocity_px_per_sec = result.error_rate_px_per_sec;
     request.response_px_per_stick_second = response;
-    request.arrival_horizon_seconds = config_.response_time_x_seconds;
-    request.arrival_horizon_y_seconds = config_.response_time_y_seconds;
+    request.response_y_px_per_stick_second = plan.response_scale_y;
+    request.arrival_horizon_seconds = result.response_horizon_seconds;
+    request.arrival_horizon_y_seconds = result.response_horizon_y_seconds;
     // A valid observer value is already the total sustaining motion of the
     // target, not a residual hint. The legacy screen-relative fallback keeps
     // its conservative gain until enough aligned evidence exists.
@@ -70,6 +79,7 @@ BodylockFollowControllerOutput BodylockFollowController::compute_detailed(
     request.response_curve = config_.response_curve;
     request.range_position_response = config_.range_position_response;
     request.delay_aware_velocity_response = config_.range_position_response;
+    request.taper_pending_camera_travel = plan.bodylock_transfer_elapsed_seconds >= 0.f && !plan.observation_gap;
     request.feedback_delay_seconds = std::max(0.f, plan.source_capture_age_ms) * .001f +
         (plan.camera_effect_delay_seconds >= 0.f
             ? plan.camera_effect_delay_seconds : config_.response_effect_delay_seconds);

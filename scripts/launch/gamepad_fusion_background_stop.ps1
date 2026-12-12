@@ -48,7 +48,7 @@ try {
     }
 
     try {
-        $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+        $state = Get-Content -LiteralPath $statePath -Encoding UTF8 -Raw | ConvertFrom-Json
         $recordedProcessId = [int]$state.process_id
         $recordedExecutablePath = [string]$state.executable_path
     } catch {

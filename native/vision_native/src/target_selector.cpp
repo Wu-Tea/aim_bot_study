@@ -1,4 +1,7 @@
+#include "pipeline_contract/person_target_policy.h"
 #include "vision_native/target_selector.h"
+#include "vision_native/cue_aim_geometry.h"
+#include "vision_native/person_cue_evidence.h"
 
 #include "pipeline_contract/target_acquisition.h"
 
@@ -20,7 +23,6 @@ constexpr float kFireShrinkTop = 0.05f;
 constexpr float kFireShrinkBottom = 0.15f;
 constexpr float kCrouchedHeightRatio = 0.24f;
 constexpr float kConfidenceScoreScale = 400.0f;
-constexpr float kTrackingSwitchMargin = 80.0f;
 constexpr float kDistanceScoreScale = 800.0f;
 constexpr float kTargetHeightScoreScale = 800.0f;
 constexpr float kTrackingRadiusRatio = 120.0f / 640.0f;
@@ -32,15 +34,11 @@ constexpr float kActiveTargetIouThreshold = 0.12f;
 constexpr float kActiveTargetCenterXRatio = 0.65f;
 constexpr float kActiveTargetCenterYRatio = 0.35f;
 constexpr float kCrosshairPriorityMarginRatio = 10.0f / 640.0f;
-constexpr float kPickupConfidenceThreshold = 0.65f;
-constexpr float kPickupEnemyConfidenceThreshold = 0.42f;
-constexpr float kTrackingConfidenceThreshold = 0.40f;
-constexpr float kWeakAssociationConfidenceThreshold = 0.20f;
+constexpr float kPickupConfidenceThreshold = pipeline_contract::PersonTargetPolicy::pickup_confidence;
+constexpr float kTrackingConfidenceThreshold = pipeline_contract::PersonTargetPolicy::tracking_confidence;
+constexpr float kWeakAssociationConfidenceThreshold = pipeline_contract::PersonTargetPolicy::weak_confidence;
 constexpr float kTrackingBonus = 2000.0f;
-constexpr float kMinScoreThreshold = -50000.0f;
 constexpr float kMaxColorBonus = 10000.0f;
-constexpr float kFriendlyMaskMinRatio = 0.02f;
-constexpr float kFriendlyMaskMaxRatio = 0.35f;
 constexpr float kEnemyMaskMinRatio = 0.03f;
 constexpr float kEnemyMaskMaxRatio = 0.45f;
 constexpr int kCueMinPixels = 8;
@@ -68,28 +66,12 @@ constexpr float kCueMaxReconstructedTargetResidualPx = 36.0f;
 constexpr float kCueOffsetSmoothingAlpha = 0.35f;
 constexpr float kAutoFireEdgePadding = 2.0f;
 constexpr int kAutoFireReleaseGraceFrames = 4;
-constexpr float kIntentMinStrength = 0.05f;
 constexpr float kIntentScoreScale = 700.0f;
-constexpr float kIntentPickupConfidenceThreshold = 0.50f;
-constexpr float kIntentPickupScoreThreshold = kIntentScoreScale * 0.85f;
-constexpr float kHandoverCapturedRadiusPx = 24.0f;
-constexpr float kHandoverActiveIntentRatio = 0.75f;
-constexpr float kWeakObservedScorePenalty = 1200.0f;
-constexpr float kTargetValidityScoreScale = 250.0f;
-constexpr float kCorpseRiskScoreScale = 650.0f;
-constexpr float kWeakObservedRiskThreshold = 0.50f;
 
 struct IntentScore {
     bool applied = false;
     const char* decision = "none";
     float bonus = 0.0f;
-};
-
-struct TargetEvidence {
-    float live_score = 1.0f;
-    float corpse_risk = 0.0f;
-    float uncertainty = 0.0f;
-    bool weak_only = false;
 };
 
 bool source_equals(const char* lhs, const char* rhs) {
@@ -211,69 +193,6 @@ bool is_crouched_pose(float box_w, float box_h, int frame_height) {
 
 bool has_enemy_cue_evidence(const Detection& detection) {
     return detection.has_cue_point || detection.color_bonus > 0.0f;
-}
-
-bool is_color_checked_without_enemy_cue(const Detection& detection) {
-    return detection.color_classified && !has_enemy_cue_evidence(detection);
-}
-
-bool is_color_checked_wide_low_without_enemy_cue(
-    const Detection& detection,
-    float box_w,
-    float box_h) {
-    return is_color_checked_without_enemy_cue(detection)
-        && is_wide_low_pose(box_w, box_h);
-}
-
-TargetEvidence evaluate_target_evidence(
-    const Detection& detection,
-    float box_w,
-    float box_h,
-    bool tracking_candidate,
-    bool active_match,
-    bool active_had_enemy_evidence) {
-    const bool wide_low_without_enemy_cue =
-        is_color_checked_wide_low_without_enemy_cue(detection, box_w, box_h);
-    const bool checked_missing_enemy_cue = is_color_checked_without_enemy_cue(detection);
-
-    TargetEvidence evidence;
-    evidence.live_score = clamp01(detection.conf);
-    evidence.uncertainty = detection.color_classified ? 0.15f : 0.35f;
-
-    if (has_enemy_cue_evidence(detection)) {
-        evidence.live_score += 0.30f;
-        evidence.uncertainty -= 0.10f;
-    }
-    if (tracking_candidate) {
-        evidence.live_score += 0.10f;
-        evidence.uncertainty -= 0.05f;
-    }
-    if (active_match) {
-        evidence.live_score += 0.05f;
-    }
-    if (checked_missing_enemy_cue) {
-        evidence.uncertainty += 0.20f;
-    }
-    if (wide_low_without_enemy_cue) {
-        evidence.live_score -= 0.25f;
-        evidence.corpse_risk += 0.60f;
-        evidence.uncertainty += 0.25f;
-    }
-    if (active_match && active_had_enemy_evidence && checked_missing_enemy_cue) {
-        evidence.live_score -= 0.20f;
-        evidence.corpse_risk += 0.30f;
-    }
-    if (active_match && wide_low_without_enemy_cue) {
-        evidence.corpse_risk += 0.08f;
-    }
-
-    evidence.live_score = clamp01(evidence.live_score);
-    evidence.corpse_risk = clamp01(evidence.corpse_risk);
-    evidence.uncertainty = clamp01(evidence.uncertainty);
-    // Pose/cue evidence can reduce priority and fire authority, but cannot
-    // prove death or veto an otherwise valid current person observation.
-    evidence.weak_only = evidence.corpse_risk >= kWeakObservedRiskThreshold;
-    return evidence;
 }
 
 VisionTargetSelector::Rect shift_rect(
@@ -414,71 +333,90 @@ constexpr int kMotionPatchHeight = 10;
 constexpr int kMotionPatchSamples =
     kMotionPatchWidth * kMotionPatchHeight;
 
-bool sample_motion_patch(
-    const VisionTargetSelector::ColorFrameView& frame,
-    float center_x,
-    float center_y,
-    int spacing,
-    std::array<float, kMotionPatchSamples>& patch) {
-    const int origin_x = static_cast<int>(std::lround(center_x)) -
-        ((kMotionPatchWidth - 1) * spacing) / 2;
-    const int origin_y = static_cast<int>(std::lround(center_y)) -
-        ((kMotionPatchHeight - 1) * spacing) / 2;
-    const IntRect bounds{
-        origin_x,
-        origin_y,
-        origin_x + (kMotionPatchWidth - 1) * spacing + 1,
-        origin_y + (kMotionPatchHeight - 1) * spacing + 1,
-    };
-    if (!frame_covers(bounds, frame)) {
-        return false;
-    }
-    std::size_t index = 0;
-    for (int row = 0; row < kMotionPatchHeight; ++row) {
-        for (int column = 0; column < kMotionPatchWidth; ++column) {
-            int r = 0;
-            int g = 0;
-            int b = 0;
-            read_rgb(
-                frame,
-                origin_x + column * spacing,
-                origin_y + row * spacing,
-                r, g, b);
-            patch[index++] =
-                0.299f * static_cast<float>(r) +
-                0.587f * static_cast<float>(g) +
-                0.114f * static_cast<float>(b);
+constexpr int kMotionSearchRadiusMax = 12;
+constexpr int kMotionSpacingMax = 3;
+
+// Adjacent candidates share nearly all their pixels. Convert the covered
+// rectangle once; correlation still visits the original 10x10 samples in order.
+class MotionPatchWindow {
+public:
+    MotionPatchWindow(const VisionTargetSelector::ColorFrameView& frame,
+                      float cx, float cy, int radius, int spacing)
+        : spacing_(spacing) {
+        const int dx = (kMotionPatchWidth - 1) * spacing;
+        const int dy = (kMotionPatchHeight - 1) * spacing;
+        left_ = std::max(frame.origin_x, int(std::lround(cx - radius)) - dx / 2);
+        top_ = std::max(frame.origin_y, int(std::lround(cy - radius)) - dy / 2);
+        right_ = std::min(frame.origin_x + frame.width, int(std::lround(cx + radius)) + dx - dx / 2 + 1);
+        bottom_ = std::min(frame.origin_y + frame.height, int(std::lround(cy + radius)) + dy - dy / 2 + 1);
+        if (!frame.data || frame.row_pitch <= 0 || right_ - left_ > kStride || bottom_ - top_ > kRows) {
+            right_ = left_;
+            return;
+        }
+        for (int y = top_; y < bottom_; ++y) {
+            for (int x = left_; x < right_; ++x) {
+                int r, g, b;
+                read_rgb(frame, x, y, r, g, b);
+                gray_[(y - top_) * kStride + x - left_] = 0.299f * r + 0.587f * g + 0.114f * b;
+            }
         }
     }
-    return true;
-}
+
+    bool sample(float cx, float cy, std::array<float, kMotionPatchSamples>& patch) const {
+        const int dx = (kMotionPatchWidth - 1) * spacing_;
+        const int dy = (kMotionPatchHeight - 1) * spacing_;
+        const int x = int(std::lround(cx)) - dx / 2;
+        const int y = int(std::lround(cy)) - dy / 2;
+        if (x < left_ || x + dx >= right_ || y < top_ || y + dy >= bottom_) return false;
+        for (int row = 0; row < kMotionPatchHeight; ++row) {
+            const auto* src = &gray_[(y - top_ + row * spacing_) * kStride + x - left_];
+            for (int col = 0; col < kMotionPatchWidth; ++col)
+                patch[row * kMotionPatchWidth + col] = src[col * spacing_];
+        }
+        return true;
+    }
+
+private:
+    // An extra pixel covers half-way rounding across zero.
+    static constexpr int kStride = 2 * kMotionSearchRadiusMax + (kMotionPatchWidth - 1) * kMotionSpacingMax + 2;
+    static constexpr int kRows = 2 * kMotionSearchRadiusMax + (kMotionPatchHeight - 1) * kMotionSpacingMax + 2;
+    std::array<float, kStride * kRows> gray_;
+    int left_, top_, right_, bottom_, spacing_;
+};
+
+// All candidates in one search are compared with the same reference.
+struct MotionPatchReference {
+    explicit MotionPatchReference(const std::array<float, kMotionPatchSamples>& patch) {
+        float mean = 0.0f;
+        for (const float value : patch) mean += value;
+        mean /= static_cast<float>(patch.size());
+        for (std::size_t i = 0; i < patch.size(); ++i) {
+            centered[i] = patch[i] - mean;
+            energy += static_cast<double>(centered[i]) * centered[i];
+        }
+    }
+    std::array<float, kMotionPatchSamples> centered;
+    double energy = 0.0;
+};
 
 float normalized_patch_correlation(
-    const std::array<float, kMotionPatchSamples>& lhs,
+    const MotionPatchReference& reference,
     const std::array<float, kMotionPatchSamples>& rhs) {
-    float lhs_mean = 0.0f;
     float rhs_mean = 0.0f;
-    for (std::size_t index = 0; index < lhs.size(); ++index) {
-        lhs_mean += lhs[index];
-        rhs_mean += rhs[index];
-    }
-    lhs_mean /= static_cast<float>(lhs.size());
+    for (const float value : rhs) rhs_mean += value;
     rhs_mean /= static_cast<float>(rhs.size());
     double numerator = 0.0;
-    double lhs_energy = 0.0;
     double rhs_energy = 0.0;
-    for (std::size_t index = 0; index < lhs.size(); ++index) {
-        const double a = lhs[index] - lhs_mean;
+    for (std::size_t index = 0; index < rhs.size(); ++index) {
         const double b = rhs[index] - rhs_mean;
-        numerator += a * b;
-        lhs_energy += a * a;
+        numerator += reference.centered[index] * b;
         rhs_energy += b * b;
     }
-    if (lhs_energy < 1.0 || rhs_energy < 1.0) {
+    if (reference.energy < 1.0 || rhs_energy < 1.0) {
         return -1.0f;
     }
     return static_cast<float>(
-        numerator / std::sqrt(lhs_energy * rhs_energy));
+        numerator / std::sqrt(reference.energy * rhs_energy));
 }
 
 IntentScore score_intent(
@@ -489,13 +427,13 @@ IntentScore score_intent(
     float frame_height,
     const pipeline_contract::UserAimIntent* intent) {
     if (intent == nullptr || !intent->valid || !intent->aiming ||
-        intent->purpose ==
-            pipeline_contract::UserAimIntentPurpose::CorrectCurrentTarget) {
+        (intent->purpose == pipeline_contract::UserAimIntentPurpose::CorrectCurrentTarget &&
+         !intent->independent_axes)) {
         return {};
     }
 
     const float strength = clamp01(intent->strength);
-    if (strength < kIntentMinStrength) {
+    if (strength < kSelectorIntentMinStrength) {
         return {};
     }
 
@@ -670,7 +608,7 @@ MarkerCueObservation match_cue_patch(
 ColorClassification classify_color(
     const VisionTargetSelector::Rect& box,
     const VisionTargetSelector::ColorFrameView& frame,
-    bool friendly_filter_enabled, const pipeline_contract::MarkerPalette& palette,
+    bool friendly_filter_enabled, bool enemy_cue_enabled, const pipeline_contract::MarkerPalette& palette,
     CueDetector* boundary_detector) {
     if (frame.data == nullptr || frame.width <= 0 || frame.height <= 0 || frame.row_pitch <= 0) {
         return {};
@@ -685,31 +623,22 @@ ColorClassification classify_color(
         return classification;
     }
 
-    int friendly_count = 0;
-    int friendly_left=bounds->right,friendly_right=bounds->left;
-    bool friendly_at_top=false;
     int cue_pixels = 0;
     float cue_sum_x = 0.0f;
     float cue_sum_y = 0.0f;
-    int area = 0;
-    for (int y = bounds->top; y < bounds->bottom; ++y) {
+    const int area = (bounds->right-bounds->left)*(bounds->bottom-bounds->top);
+    if(enemy_cue_enabled) for (int y = bounds->top; y < bounds->bottom; ++y) {
         for (int x = bounds->left; x < bounds->right; ++x) {
             int r = 0;
             int g = 0;
             int b = 0;
             read_rgb(frame, x, y, r, g, b);
 
-            if (palette.friendly.matches(r, g, b)) {
-                ++friendly_count;
-                friendly_left=std::min(friendly_left,x);friendly_right=std::max(friendly_right,x);
-                friendly_at_top=friendly_at_top || y==bounds->top;
-            }
             if (palette.enemy.matches(r, g, b)) {
                 ++cue_pixels;
                 cue_sum_x += static_cast<float>(x);
                 cue_sum_y += static_cast<float>(y);
             }
-            ++area;
         }
     }
 
@@ -717,33 +646,15 @@ ColorClassification classify_color(
         return classification;
     }
 
-    const float friendly_ratio = static_cast<float>(friendly_count) / static_cast<float>(area);
-    if (friendly_filter_enabled && kFriendlyMaskMinRatio <= friendly_ratio && friendly_ratio <= kFriendlyMaskMaxRatio) {
-        classification.is_friendly = true;
-        return classification;
-    }
-    if (friendly_filter_enabled && boundary_detector && friendly_count==0 && bounds->top>=4) {
-        // A four-row-high marker can also lie just outside the moving ROI.
-        // One sparse seed row closes that edge gap without enlarging every
-        // pixel scan or altering the enemy-color statistics.
-        const IntRect seed{bounds->left,bounds->top-4,bounds->right,bounds->top-3};
-        if (frame_covers(seed,frame)) for(int x=seed.left;x<seed.right;++x) {
-            int r=0,g=0,b=0;read_rgb(frame,x,seed.top,r,g,b);
-            if(palette.friendly.matches(r,g,b)) {
-                ++friendly_count;friendly_at_top=true;
-                friendly_left=std::min(friendly_left,x);friendly_right=std::max(friendly_right,x);
-            }
-        }
-    }
-    if (friendly_filter_enabled && boundary_detector && friendly_at_top && friendly_count>0 &&
-        friendly_ratio<kFriendlyMaskMinRatio && friendly_right-friendly_left<18) {
-        // Recover a marker cut by the ROI edge, not a lower area threshold.
-        // Reuse the compact-component detector in a <=37x37 local patch;
-        // large colored background still fails its shape/extent checks.
-        const int cx=(friendly_left+friendly_right)/2;
-        const IntRect patch{std::max(0,cx-18),std::max(0,bounds->top-18),
-            std::min(effective_frame_width(frame),cx+19),
-            std::min(effective_frame_height(frame),bounds->top+19)};
+    if (friendly_filter_enabled && boundary_detector) {
+        // Colour area is not marker evidence: a wall can occupy the same ratio
+        // as a teammate cue. Require a compact complete component, including
+        // markers cut by the old ROI boundary. Components crossing this local
+        // patch edge are rejected by CueDetector, never reinterpreted as glyphs.
+        const IntRect patch{std::max(frame.origin_x,bounds->left-19),
+            std::max(frame.origin_y,bounds->top-19),
+            std::min(frame.origin_x+frame.width,bounds->right+19),
+            std::min(frame.origin_y+frame.height,bounds->bottom+19)};
         if (frame_covers(patch,frame)) {
             const int channels=frame.format==PixelFormat::BGRA8 ? 4 : 3;
             boundary_detector->set_enemy_color(palette.friendly);
@@ -752,7 +663,10 @@ ColorClassification classify_color(
             const auto& marks=boundary_detector->detect(pixels,patch.right-patch.left,patch.bottom-patch.top,
                 frame.row_pitch,frame.format,patch.left,patch.top);
             for (const auto& mark:marks) if (mark.x>=bounds->left && mark.x<bounds->right &&
-                std::abs(mark.y-bounds->top)<=9) {
+                mark.y>=bounds->top-9 && mark.y+mark.size*.5f<bounds->bottom && mark.score>=.90f) {
+                // Friendly is a hard veto, unlike a cue proposal. Require a
+                // well-centred complete marker above the body boundary, not
+                // a head/helmet highlight extending into the expanded patch.
                 classification.is_friendly=true;return classification;
             }
         }
@@ -773,6 +687,50 @@ ColorClassification classify_color(
 }
 
 } // namespace
+
+void VisionTargetSelector::set_marker_palette(const pipeline_contract::MarkerPalette& palette) {
+    const auto same_band=[](const auto& a,const auto& b) {
+        return a.lower_q==b.lower_q && a.upper_q==b.upper_q &&
+            a.saturation_min==b.saturation_min && a.value_min==b.value_min &&
+            a.fast_sector==b.fast_sector;
+    };
+    if (same_band(marker_palette_.enemy,palette.enemy) &&
+        same_band(marker_palette_.friendly,palette.friendly)) return;
+    // Drop all colour-derived evidence, but keep the generation counter so
+    // a new target cannot inherit the last identity after a live edit.
+    clear_tracking_state();
+    clear_auto_fire_state();
+    marker_palette_=palette;
+    cue_detector_.set_enemy_color(palette.enemy);
+}
+
+void VisionTargetSelector::set_enemy_cue_enabled(bool enabled) {
+    if (enemy_cue_enabled_==enabled) return;
+    clear_tracking_state();
+    clear_auto_fire_state();
+    enemy_cue_enabled_=enabled;
+}
+
+void VisionTargetSelector::set_pickup_base_radius(float pixels) {
+    if (!std::isfinite(pixels) || pixels<0)
+        throw std::invalid_argument("pickup radius must be finite and nonnegative");
+    pickup_base_radius_px_=pixels;
+}
+
+void VisionTargetSelector::set_cue_pickup_offset_y(float pixels) {
+    if (!std::isfinite(pixels) || pixels < 10 || pixels > 512)
+        throw std::invalid_argument("cue pickup offset must be within 10..512 pixels");
+    if (cue_pickup_offset_y_px_==pixels) return;
+    // The configured offset only supplies the point for a cue with no
+    // person geometry. Preserve measured body references across this edit.
+    if (cue_body_reference_ && !cue_body_reference_->target.candidate.has_body_geometry) {
+        clear_tracking_state();
+        clear_auto_fire_state();
+    } else if (selection_.pending() && !selection_.pending()->candidate.has_body_geometry) {
+        selection_.cancel_confirmation();
+    }
+    cue_pickup_offset_y_px_ = pixels;
+}
 
 void VisionTargetSelector::set_detection_policy(bool friendly, float height, float wide_height) {
     if (!std::isfinite(height) || height <= 0 || height >= 1 || !std::isfinite(wide_height) || wide_height <= 0 || wide_height >= 1)
@@ -816,6 +774,10 @@ void VisionTargetSelector::reset() {
 }
 
 void VisionTargetSelector::clear_tracking_state() {
+    pointed_candidate_.reset();
+    range_generation_ = 0;
+    directed_pickup_epoch_ = 0;
+    gesture_spent_ = false;
     last_identity_evidence_ns_=0;
     association_ns_=0;
     association_velocity_valid_=false;
@@ -823,6 +785,7 @@ void VisionTargetSelector::clear_tracking_state() {
     cue_identity_.reset();
     last_cue_frame_ns_ = 0;
     cue_body_reference_.reset();
+    recent_person_.reset();
     last_target_center_.reset();
     selection_.clear();
     active_generation_had_enemy_evidence_ = false;
@@ -853,7 +816,7 @@ bool VisionTargetSelector::wants_color_frame() const {
 
 std::optional<VisionTargetSelector::FrameRegion> VisionTargetSelector::required_color_region(
     const DetectionBatch& batch) const {
-    if (cue_identity_enabled_) return FrameRegion{0, 0, static_cast<int>(frame_width_), static_cast<int>(frame_height_)};
+    if (requires_full_color_frame()) return FrameRegion{0, 0, static_cast<int>(frame_width_), static_cast<int>(frame_height_)};
     IntRect merged{};
     bool has_merged = false;
     const int frame_width = static_cast<int>(frame_width_);
@@ -891,7 +854,7 @@ std::optional<VisionTargetSelector::FrameRegion> VisionTargetSelector::required_
 
         const float min_conf = tracking_candidate
             ? kTrackingConfidenceThreshold
-            : kPickupEnemyConfidenceThreshold;
+            : kPickupConfidenceThreshold;
         if (detection.conf < min_conf) {
             continue;
         }
@@ -931,7 +894,7 @@ std::optional<VisionTargetSelector::FrameRegion> VisionTargetSelector::required_
     if (has_merged) {
         // Include template context around every possible candidate center.
         // The extra pixel also covers rounding of the directly observed cue.
-        constexpr int margin = kCuePatchAfter + 1;
+        constexpr int margin = std::max(kCuePatchAfter + 1, 19);
         merged.left = std::max(0, merged.left - margin);
         merged.top = std::max(0, merged.top - margin);
         merged.right = std::min(frame_width, merged.right + margin);
@@ -959,7 +922,7 @@ VisionResult VisionTargetSelector::result_from_target(const TargetState& target,
     result.has_target = true;
     result.has_selected_detection = target.candidate.has_source_detection;
     result.selected_detection_index = target.candidate.source_detection_index;
-    result.has_body_box = true;
+    result.has_body_box = target.candidate.has_body_geometry;
     result.target_x = target.candidate.target_x;
     result.target_y = target.candidate.target_y;
     result.dx = result.target_x - result.screen_center_x;
@@ -976,7 +939,8 @@ VisionResult VisionTargetSelector::result_from_target(const TargetState& target,
     result.aim_region_x2 = target.candidate.aim_region.right;
     result.aim_region_y2 = target.candidate.aim_region.bottom;
     result.target_source = target.candidate.source;
-    result.target_tier = target_tier_for_source(target.candidate.source);
+    result.target_tier = source_equals(target.candidate.source,"cue_hold") && !target.candidate.has_body_geometry
+        ? "cue_unpaired" : target_tier_for_source(target.candidate.source);
     result.aim_authority = aim_authority_for_source(target.candidate.source);
     result.fire_authority = fire_authority_for_source(target.candidate.source);
     result.enemy_cue_current = candidate_has_enemy_evidence(target.candidate);
@@ -1031,8 +995,8 @@ DetectionBatch VisionTargetSelector::annotate_colors(
     const ColorFrameView& frame) const {
     DetectionBatch annotated = apply_detection_policy(batch);
     for (auto& detection : annotated.detections) {
-        const ColorClassification classification = classify_color(to_rect(detection), frame, friendly_filter_enabled_, marker_palette_,
-            cue_identity_enabled_ ? &friendly_boundary_detector_ : nullptr);
+        const ColorClassification classification = classify_color(to_rect(detection), frame, friendly_filter_enabled_, enemy_cue_enabled_, marker_palette_,
+            &friendly_boundary_detector_);
         detection.color_bonus = classification.color_bonus;
         detection.is_friendly = classification.is_friendly;
         detection.color_classified = true;
@@ -1041,7 +1005,7 @@ DetectionBatch VisionTargetSelector::annotate_colors(
         detection.cue_y = classification.cue_y;
         detection.cue_score = classification.cue_score;
 
-        if (!detection.is_friendly && batch.has_external_cue) {
+        if (!detection.is_friendly && annotated.has_external_cue) {
             const auto bounds = color_roi_bounds(
                 to_rect(detection),
                 effective_frame_width(frame),
@@ -1078,12 +1042,74 @@ void VisionTargetSelector::reset_motion_anchor() {
     has_motion_template_ = false;
 }
 
+std::optional<float> VisionTargetSelector::refine_cue_hold_lateral_x(
+    const ColorFrameView* frame,
+    float nominal_x,
+    float nominal_y,
+    float body_width) const {
+    if (frame == nullptr || frame->data == nullptr || !has_motion_template_ ||
+        !std::isfinite(nominal_x) || !std::isfinite(nominal_y) ||
+        !std::isfinite(body_width) || body_width < 12.0f) {
+        return std::nullopt;
+    }
+    const int max_dx = std::clamp(
+        static_cast<int>(std::lround(body_width * 0.40f)), 6, kMotionSearchRadiusMax);
+    const MotionPatchWindow window(
+        *frame, nominal_x, nominal_y, max_dx, motion_template_spacing_);
+    const MotionPatchReference reference(motion_template_);
+    std::array<float, kMotionPatchSamples> patch{};
+    float nominal_score = -1.0f;
+    if (window.sample(nominal_x, nominal_y, patch)) {
+        nominal_score = normalized_patch_correlation(reference, patch);
+    }
+
+    float best_score = nominal_score;
+    int best_dx = 0;
+    int best_dy = 0;
+    for (int dy : {-2, 0, 2}) {
+        const float sy = nominal_y + static_cast<float>(dy);
+        for (int dx = -max_dx; dx <= max_dx; dx += 2) {
+            if (!window.sample(nominal_x + static_cast<float>(dx), sy, patch)) {
+                continue;
+            }
+            const float score = normalized_patch_correlation(reference, patch);
+            if (score > best_score) {
+                best_score = score;
+                best_dx = dx;
+                best_dy = dy;
+            }
+        }
+    }
+    // 1 px local refinement around the coarse lateral peak.
+    const int coarse_dx = best_dx;
+    const float best_y = nominal_y + static_cast<float>(best_dy);
+    for (int dx : {coarse_dx - 1, coarse_dx + 1}) {
+        if (dx < -max_dx || dx > max_dx) continue;
+        if (!window.sample(nominal_x + static_cast<float>(dx), best_y, patch)) {
+            continue;
+        }
+        const float score = normalized_patch_correlation(reference, patch);
+        if (score > best_score) {
+            best_score = score;
+            best_dx = dx;
+        }
+    }
+    if (best_dx == 0 || best_score < 0.72f || best_score < nominal_score + 0.08f) {
+        return std::nullopt;
+    }
+    return nominal_x + static_cast<float>(best_dx);
+}
+
 void VisionTargetSelector::apply_motion_body_reference(VisionResult& result,const Detection& detection) {
     if (!result.has_target || !selection_.active() || !detection.has_motion_anchor) return;
     const auto& current=*selection_.active();
     if (source_equals(current.candidate.source,"observed")) {
         motion_body_reference_=MotionBodyReference{current,detection.motion_anchor_x,
             detection.motion_anchor_y,selection_.generation()};
+        auto& anatomy=motion_body_reference_->target.candidate;
+        anatomy.target_y=result.target_y;
+        anatomy.aim_region.top=result.aim_region_y1;
+        anatomy.aim_region.bottom=result.aim_region_y2;
         return;
     }
     if ((!source_equals(current.candidate.source,"associated_weak") &&
@@ -1093,12 +1119,16 @@ void VisionTargetSelector::apply_motion_body_reference(VisionResult& result,cons
     const auto& reference=*motion_body_reference_;
     const float dx=detection.motion_anchor_x-reference.x,dy=detection.motion_anchor_y-reference.y;
     auto held=current;auto& c=held.candidate;const auto& r=reference.target.candidate;
-    c.target_x=r.target_x+dx;c.target_y=r.target_y+dy;
+    c.target_x=r.target_x+dx;c.target_y=target_point(r.body_box).second+dy;
     c.body_box=shift_rect(r.body_box,dx,dy);
-    c.aim_region=shift_rect(r.aim_region,dx,dy);c.fire_zone=shift_rect(r.fire_zone,dx,dy);
+    c.aim_region=shift_rect(fallback_aim_region(r.body_box),dx,dy);c.fire_zone=shift_rect(r.fire_zone,dx,dy);
     // Current weak pixels own translation, never a new body shape. Retain the
     // weak source/confidence and identity; this does not promote fire authority.
     selection_.observe(held,false);last_target_center_=std::make_pair(c.target_x,c.target_y);
+    // Translate the same anatomical reference that the controller received.
+    // Keep the measured-box correspondence above independent of this offset.
+    c.target_y=r.target_y+dy;
+    c.aim_region=shift_rect(r.aim_region,dx,dy);
     auto corrected=result_from_target(held,result.boxes_seen);
     corrected.selection_diagnostics=result.selection_diagnostics;
     corrected.motion_cue_id=result.motion_cue_id;
@@ -1124,7 +1154,7 @@ void VisionTargetSelector::update_selected_motion_anchor(
     const int detected_spacing = std::clamp(
         static_cast<int>(std::lround(
             std::min(width / 18.0f, height / 36.0f))),
-        1, 3);
+        1, kMotionSpacingMax);
     const float previous_width = rect_width(motion_template_box_);
     const float previous_height = rect_height(motion_template_box_);
     const float previous_center_x =
@@ -1147,11 +1177,14 @@ void VisionTargetSelector::update_selected_motion_anchor(
     const int spacing =
         continuous_target ? motion_template_spacing_ : detected_spacing;
 
+    const int search_radius = continuous_target ? std::clamp(
+        static_cast<int>(std::lround(std::min(width, height) * 0.20f)), 4, kMotionSearchRadiusMax) : 0;
+    const MotionPatchWindow window(frame, continuous_target ? motion_anchor_x_ : expected_x,
+        continuous_target ? motion_anchor_y_ : expected_y, search_radius, spacing);
     std::array<float, kMotionPatchSamples> patch{};
     if (!continuous_target) {
         reset_motion_anchor();
-        if (!sample_motion_patch(
-                frame, expected_x, expected_y, spacing, patch)) {
+        if (!window.sample(expected_x, expected_y, patch)) {
             return;
         }
         std::copy(patch.begin(), patch.end(), motion_template_.begin());
@@ -1167,15 +1200,13 @@ void VisionTargetSelector::update_selected_motion_anchor(
         return;
     }
 
-    const int search_radius = std::clamp(
-        static_cast<int>(std::lround(std::min(width, height) * 0.20f)),
-        4, 12);
     const float search_center_x = motion_anchor_x_;
     const float search_center_y = motion_anchor_y_;
     float best_score = -1.0f;
     int best_dx = 0;
     int best_dy = 0;
     std::array<float, kMotionPatchSamples> best_patch{};
+    const MotionPatchReference reference(motion_template_);
     for (int dy = -search_radius; dy <= search_radius; ++dy) {
         for (int dx = -search_radius; dx <= search_radius; ++dx) {
             // The correlation anchor must lie inside this currently observed
@@ -1185,16 +1216,10 @@ void VisionTargetSelector::update_selected_motion_anchor(
             const float sample_y = search_center_y + static_cast<float>(dy);
             if (sample_x < box.left || sample_x > box.right ||
                 sample_y < box.top || sample_y > box.bottom) continue;
-            if (!sample_motion_patch(
-                    frame,
-                    search_center_x + static_cast<float>(dx),
-                    search_center_y + static_cast<float>(dy),
-                    spacing,
-                    patch)) {
+            if (!window.sample(sample_x, sample_y, patch)) {
                 continue;
             }
-            const float score = normalized_patch_correlation(
-                motion_template_, patch);
+            const float score = normalized_patch_correlation(reference, patch);
             if (score <= best_score) continue;
             best_score = score;
             best_dx = dx;
@@ -1266,21 +1291,10 @@ bool VisionTargetSelector::passes_geometry_gate(float box_w, float box_h, bool t
     return pipeline_contract::body_geometry_admitted(box_w, box_h, frame_width_, frame_height_, tracking_candidate);
 }
 
-bool VisionTargetSelector::passes_confidence_gate(
-    float conf,
-    bool tracking_candidate,
-    bool enemy_colored) const {
-    if (tracking_candidate) {
-        return conf >= kTrackingConfidenceThreshold;
-    }
-    return conf >= (enemy_colored ? kPickupEnemyConfidenceThreshold : kPickupConfidenceThreshold);
-}
-
 std::optional<VisionTargetSelector::Candidate> VisionTargetSelector::build_candidate(
     const Detection& detection,
     std::uint32_t source_detection_index,
-    const std::optional<std::pair<float, float>>& last_target_center,
-    const pipeline_contract::UserAimIntent* intent) const {
+    const std::optional<std::pair<float, float>>& last_target_center) const {
     auto reject = [&](const char* reason) -> std::optional<Candidate> {
         if (source_detection_index < diagnostics_.count) diagnostics_.boxes[source_detection_index].gate=reason;
         return std::nullopt;
@@ -1299,6 +1313,8 @@ std::optional<VisionTargetSelector::Candidate> VisionTargetSelector::build_candi
     }
 
     const auto point = target_point(box);
+    if (detection.has_cue_point && !cue_aim_is_below_marker(point.second,detection.cue_y,detection.cue_size))
+        return reject("aim_overlaps_cue");
     Candidate observed;
     observed.has_source_detection = true;
     observed.source_detection_index = source_detection_index;
@@ -1322,20 +1338,7 @@ std::optional<VisionTargetSelector::Candidate> VisionTargetSelector::build_candi
     if (!passes_geometry_gate(box_w, box_h, tracking_candidate)) {
         return reject("body_geometry_gate");
     }
-    const IntentScore pickup_intent_score = score_intent(
-        observed,
-        screen_center_x_,
-        screen_center_y_,
-        frame_width_,
-        frame_height_,
-        intent);
-    const bool intent_supported_pickup =
-        !tracking_candidate
-        && source_equals(pickup_intent_score.decision, "applied_direction")
-        && pickup_intent_score.bonus >= kIntentPickupScoreThreshold
-        && detection.conf >= kIntentPickupConfidenceThreshold;
-    if (!passes_confidence_gate(detection.conf, tracking_candidate, detection.color_bonus > 0.0f)
-        && !intent_supported_pickup) {
+    if (!pipeline_contract::PersonTargetPolicy::admits(detection.conf, tracking_candidate)) {
         return reject(tracking_candidate ? "tracking_confidence" : "pickup_confidence");
     }
 
@@ -1344,27 +1347,8 @@ std::optional<VisionTargetSelector::Candidate> VisionTargetSelector::build_candi
         diagnostics_.boxes[source_detection_index].active_match=active_match;
         diagnostics_.boxes[source_detection_index].within_pickup=candidate_within_pickup_envelope(observed);
     }
-    // An optional enemy marker can disappear on a live, directly observed
-    // person (for example across hip-fire/ADS). Its age limits cue-only
-    // reconstruction, not current person admission. Evidence below ranks
-    // uncertain targets and limits fire authority without denying aim.
-    const bool active_had_enemy_evidence = selection_.has_identity()
-        && (active_generation_had_enemy_evidence_
-            || candidate_has_enemy_evidence(selection_.active()->candidate));
-    const TargetEvidence evidence = evaluate_target_evidence(
-        detection,
-        box_w,
-        box_h,
-        tracking_candidate,
-        active_match,
-        active_had_enemy_evidence);
-    observed.live_score = evidence.live_score;
-    observed.corpse_risk = evidence.corpse_risk;
-    observed.uncertainty = evidence.uncertainty;
-    if (evidence.weak_only) {
-        observed.source = "weak_observed";
-    }
-
+    // A current non-friendly person has full observed authority. Marker
+    // presence and posture do not change its admission or ranking weight.
     if (source_detection_index < diagnostics_.count) diagnostics_.boxes[source_detection_index].gate="admitted_for_ranking";
     return observed;
 }
@@ -1389,6 +1373,8 @@ std::optional<VisionTargetSelector::Candidate> VisionTargetSelector::build_weak_
     }
 
     const auto point = target_point(box);
+    if (detection.has_cue_point && !cue_aim_is_below_marker(point.second,detection.cue_y,detection.cue_size))
+        return std::nullopt;
     Candidate weak;
     weak.has_source_detection = true;
     weak.source_detection_index = source_detection_index;
@@ -1414,34 +1400,19 @@ std::optional<VisionTargetSelector::Candidate> VisionTargetSelector::build_weak_
     if (!active_target_matches_candidate(weak)) {
         return std::nullopt;
     }
-    const bool active_had_enemy_evidence = selection_.has_identity()
-        && (active_generation_had_enemy_evidence_
-            || candidate_has_enemy_evidence(selection_.active()->candidate));
-    const TargetEvidence evidence = evaluate_target_evidence(
-        detection,
-        box_w,
-        box_h,
-        true,
-        true,
-        active_had_enemy_evidence);
-    weak.live_score = evidence.live_score;
-    weak.corpse_risk = evidence.corpse_risk;
-    weak.uncertainty = evidence.uncertainty;
     return weak;
 }
 
 void VisionTargetSelector::build_candidates(
     const DetectionBatch& batch,
-    const std::optional<std::pair<float, float>>& last_target_center,
-    const pipeline_contract::UserAimIntent* intent) {
+    const std::optional<std::pair<float, float>>& last_target_center) {
     candidate_scratch_.clear();
     candidate_scratch_.reserve(batch.detections.size());
     for (std::size_t index = 0; index < batch.detections.size(); ++index) {
         const auto candidate = build_candidate(
             batch.detections[index],
             static_cast<std::uint32_t>(index),
-            last_target_center,
-            intent);
+            last_target_center);
         if (candidate.has_value()) {
             candidate_scratch_.push_back(*candidate);
         }
@@ -1483,13 +1454,6 @@ float VisionTargetSelector::crosshair_distance(float x, float y) const {
     return std::hypot(x - screen_center_x_, y - screen_center_y_);
 }
 
-float VisionTargetSelector::crosshair_region_distance(const Candidate& candidate) const {
-    const auto& region = candidate.aim_region;
-    const float nearest_x = std::clamp(screen_center_x_, region.left, region.right);
-    const float nearest_y = std::clamp(screen_center_y_, region.top, region.bottom);
-    return crosshair_distance(nearest_x, nearest_y);
-}
-
 bool VisionTargetSelector::candidate_within_pickup_envelope(
     const Candidate& candidate) const {
     const float normalized_height = rect_height(candidate.body_box) /
@@ -1521,38 +1485,6 @@ float VisionTargetSelector::tracking_bonus_for_distance(const std::optional<floa
     return kTrackingBonus * proximity;
 }
 
-bool VisionTargetSelector::prefer_candidate(
-    const std::optional<ScoredCandidate>& current,
-    const ScoredCandidate& challenger) const {
-    if (!current.has_value()) {
-        return true;
-    }
-    const float current_effective_distance = crosshair_region_distance(current->candidate);
-    const float challenger_effective_distance = crosshair_region_distance(challenger.candidate);
-
-    if (challenger_effective_distance <
-        (current_effective_distance - crosshair_priority_margin_)) {
-        return true;
-    }
-    if (current_effective_distance <
-        (challenger_effective_distance - crosshair_priority_margin_)) {
-        return false;
-    }
-    // Overlapping or nearly equidistant regions still prefer the nearer
-    // configured point, so a large box cannot steal a centered small target.
-    const float current_point_distance = crosshair_distance(
-        current->candidate.target_x, current->candidate.target_y);
-    const float challenger_point_distance = crosshair_distance(
-        challenger.candidate.target_x, challenger.candidate.target_y);
-    if (challenger_point_distance < current_point_distance - crosshair_priority_margin_) {
-        return true;
-    }
-    if (current_point_distance < challenger_point_distance - crosshair_priority_margin_) {
-        return false;
-    }
-    return challenger.score > current->score;
-}
-
 VisionTargetSelector::ScoredCandidate VisionTargetSelector::score_candidate(
     const Candidate& candidate,
     const std::optional<std::pair<float, float>>& last_target_center,
@@ -1563,7 +1495,6 @@ VisionTargetSelector::ScoredCandidate VisionTargetSelector::score_candidate(
     const float norm_dy = (candidate.target_y - screen_center_y_) / half_h;
     float score =
         (-std::hypot(norm_dx, norm_dy) * kDistanceScoreScale)
-        + candidate.color_bonus
         + (candidate.conf * kConfidenceScoreScale);
 
     const float area = rect_width(candidate.body_box) * rect_height(candidate.body_box);
@@ -1573,13 +1504,6 @@ VisionTargetSelector::ScoredCandidate VisionTargetSelector::score_candidate(
     const float normalized_height = rect_height(candidate.body_box) /
         std::max(1.0f, static_cast<float>(frame_height_));
     score += normalized_height * kTargetHeightScoreScale;
-    score += candidate.live_score * kTargetValidityScoreScale;
-    score -= candidate.corpse_risk * kCorpseRiskScoreScale;
-    score -= candidate.uncertainty * kTargetValidityScoreScale;
-    if (source_equals(candidate.source, "weak_observed")) {
-        score -= kWeakObservedScorePenalty;
-    }
-
     const std::optional<float> distance = tracking_distance(
         candidate.target_x,
         candidate.target_y,
@@ -1660,7 +1584,8 @@ bool VisionTargetSelector::boxes_match(const Rect& lhs, const Rect& rhs) const {
 }
 
 bool VisionTargetSelector::targets_match(const TargetState& lhs, const TargetState& rhs) const {
-    if (boxes_match(lhs.candidate.body_box, rhs.candidate.body_box)) {
+    if (lhs.candidate.has_body_geometry && rhs.candidate.has_body_geometry &&
+        boxes_match(lhs.candidate.body_box, rhs.candidate.body_box)) {
         return true;
     }
     return point_distance(
@@ -1673,7 +1598,8 @@ bool VisionTargetSelector::active_target_matches_candidate(const Candidate& cand
         return false;
     }
 
-    if (boxes_match(selection_.active()->candidate.body_box, candidate.body_box)) {
+    if (selection_.active()->candidate.has_body_geometry && candidate.has_body_geometry &&
+        boxes_match(selection_.active()->candidate.body_box, candidate.body_box)) {
         return true;
     }
 
@@ -1688,17 +1614,17 @@ bool VisionTargetSelector::candidate_has_enemy_evidence(const Candidate& candida
 
 std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::confirm_pickup(
     const TargetState& target,
-    bool allow_marked_single_frame_pickup) {
-    const bool safe_marked_pickup = allow_marked_single_frame_pickup &&
+    bool allow_single_frame_pickup) {
+    const bool credible_person_pickup = allow_single_frame_pickup &&
         source_equals(target.candidate.source, "observed") &&
-        candidate_has_enemy_evidence(target.candidate) &&
-        target.candidate.conf >= kPickupEnemyConfidenceThreshold &&
-        target.candidate.live_score >= 0.80f &&
-        target.candidate.corpse_risk < kWeakObservedRiskThreshold &&
-        target.candidate.uncertainty <= 0.35f;
-    return selection_.confirm(target,
-        selection_.pending().has_value() && targets_match(*selection_.pending(), target),
-        safe_marked_pickup, kPickupConfirmFrames);
+        target.candidate.conf >= pipeline_contract::PersonTargetPolicy::single_frame_confidence;
+    const auto& pending = selection_.pending();
+    const bool same_scope = pending && pending->directed_pickup_epoch == target.directed_pickup_epoch;
+    const bool fresh_pair = !target.directed_pickup_epoch || (same_scope &&
+        target.directed_sample_ns > pending->directed_sample_ns &&
+        target.directed_sample_ns - pending->directed_sample_ns <= 40'000'000ull);
+    return selection_.confirm(target, same_scope && fresh_pair && targets_match(*pending, target),
+        credible_person_pickup && !target.directed_pickup_epoch, kPickupConfirmFrames);
 }
 
 void VisionTargetSelector::clear_pending() {
@@ -1707,10 +1633,10 @@ void VisionTargetSelector::clear_pending() {
 
 std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::commit_target(
     const TargetState& target,
-    bool allow_marked_single_frame_pickup) {
+    bool allow_single_frame_pickup) {
     const bool begins_new_generation = !selection_.has_identity() ||
         !targets_match(*selection_.active(), target);
-    if (begins_new_generation &&
+    if (begins_new_generation && !target.range_transfer && !target.directed_pickup_epoch &&
         !candidate_within_pickup_envelope(target.candidate)) {
         diagnostics_.outcome="outside_pickup_envelope";
         clear_pending();
@@ -1719,7 +1645,7 @@ std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::commit_ta
 
     std::optional<TargetState> committed = target;
     if (!selection_.has_identity()) {
-        committed = confirm_pickup(target, allow_marked_single_frame_pickup);
+        committed = confirm_pickup(target, allow_single_frame_pickup);
         if (!committed.has_value()) {
             diagnostics_.outcome="pickup_confirmation_pending";
             return std::nullopt;
@@ -1754,6 +1680,11 @@ std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::commit_ta
     stored_target.intent_decision = "none";
     stored_target.intent_score = 0.0f;
     selection_.commit(stored_target, begins_confirmed_generation);
+    if (begins_confirmed_generation) {
+        directed_pickup_epoch_ = target.directed_pickup_epoch;
+        range_generation_ = target.range_transfer || directed_pickup_epoch_ ? selection_.generation() : 0;
+        if ((is_replacement || directed_pickup_epoch_) && committed->intent_applied) gesture_spent_ = true;
+    }
     selection_.matched();
     last_target_center_ = {
         selection_.active()->candidate.target_x,
@@ -1762,171 +1693,148 @@ std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::commit_ta
     return committed;
 }
 
-std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::select_single_candidate(
-    const Candidate& candidate,
-    const pipeline_contract::UserAimIntent* intent) const {
-    if (!active_target_matches_candidate(candidate) &&
-        !candidate_within_pickup_envelope(candidate)) {
-        if (candidate.source_detection_index < diagnostics_.count) diagnostics_.boxes[candidate.source_detection_index].gate="outside_pickup_envelope";
+std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::admit_cue_candidate(
+    const Candidate& candidate, const pipeline_contract::UserAimIntent* intent) const {
+    if (!active_target_matches_candidate(candidate) && !candidate_within_pickup_envelope(candidate))
         return std::nullopt;
-    }
-    TargetState selected = target_from_candidate(
-        candidate,
-        candidate.color_bonus +
-            (candidate.conf * kConfidenceScoreScale));
-    const auto intent_score = score_intent(
-        candidate,
-        screen_center_x_,
-        screen_center_y_,
-        frame_width_,
-        frame_height_,
-        intent);
-    selected.intent_applied = intent_score.applied;
-    selected.intent_decision = intent_score.decision;
-    selected.intent_score = intent_score.bonus;
-    return selected;
+    auto scored = score_candidate(candidate, last_target_center_, intent);
+    scored.score = candidate.conf * kConfidenceScoreScale;
+    TargetDecisionPolicy policy(decision_context(intent));
+    policy.consider(scored,{active_target_matches_candidate(candidate),candidate_within_pickup_envelope(candidate),0});
+    const auto ranked=policy.rank();
+    if(!ranked.chosen) return std::nullopt;
+    return target_from_scored_candidate(*ranked.chosen);
 }
 
-std::pair<std::optional<VisionTargetSelector::TargetState>, std::optional<VisionTargetSelector::TargetState>>
-VisionTargetSelector::select_multi_candidate(
-    const std::vector<Candidate>& candidates,
-    const std::optional<std::pair<float, float>>& last_target_center,
+TargetDecisionContext VisionTargetSelector::decision_context(
     const pipeline_contract::UserAimIntent* intent) const {
-    std::optional<ScoredCandidate> best;
-    std::optional<ScoredCandidate> tracked;
-    std::optional<ScoredCandidate> best_intent_non_active;
-    std::optional<std::pair<float, ScoredCandidate>> active_match;
-    float second_active_distance=std::numeric_limits<float>::max();
-    const bool predict_association=cue_identity_enabled_ && association_velocity_valid_ &&
+    TargetDecisionContext context;
+    context.center_x=screen_center_x_; context.center_y=screen_center_y_;
+    context.proximity_margin=crosshair_priority_margin_;
+    context.has_identity=selection_.has_identity();
+    context.retained_target=selection_.active() ? &selection_.active()->candidate : nullptr;
+    context.predict_association=cue_identity_enabled_ && association_velocity_valid_ &&
         association_generation_==selection_.generation() && selection_frame_ns_>association_ns_ &&
         selection_frame_ns_-association_ns_<=40'000'000ull;
-    const float prediction_seconds=predict_association ? float(selection_frame_ns_-association_ns_)*1e-9f : 0.f;
-    const std::pair<float,float> predicted_center{
-        association_center_.first+association_velocity_.first*prediction_seconds,
-        association_center_.second+association_velocity_.second*prediction_seconds};
-
-    for (const auto& candidate : candidates) {
-        const bool matches_active = active_target_matches_candidate(candidate);
-        if (!matches_active && !candidate_within_pickup_envelope(candidate)) {
-            if (candidate.source_detection_index < diagnostics_.count) diagnostics_.boxes[candidate.source_detection_index].gate="outside_pickup_envelope";
-            continue;
-        }
-        const ScoredCandidate scored = score_candidate(candidate, last_target_center, intent);
-        if (candidate.source_detection_index < diagnostics_.count) diagnostics_.boxes[candidate.source_detection_index].rank_score=scored.score;
-        if (prefer_candidate(best, scored)) {
-            best = scored;
-        }
-
-        if (scored.has_tracking_distance) {
-            if (!tracked.has_value()
-                || scored.tracking_distance < tracked->tracking_distance
-                || (std::fabs(scored.tracking_distance - tracked->tracking_distance) < 0.001f
-                    && scored.score > tracked->score)) {
-                tracked = scored;
-            }
-        }
-
-        if (!matches_active && scored.intent_applied &&
-            scored.intent_score > 0.0f &&
-            (!best_intent_non_active.has_value() ||
-             scored.intent_score > best_intent_non_active->intent_score ||
-             (std::fabs(scored.intent_score -
-                        best_intent_non_active->intent_score) < 0.001f &&
-              prefer_candidate(best_intent_non_active, scored)))) {
-            best_intent_non_active = scored;
-        }
-
-        if (matches_active) {
-            const float active_distance = predict_association ? point_distance(
-                {(candidate.body_box.left+candidate.body_box.right)*.5f,
-                 (candidate.body_box.top+candidate.body_box.bottom)*.5f}, predicted_center) : point_distance(
-                {candidate.target_x, candidate.target_y},
-                {selection_.active()->candidate.target_x, selection_.active()->candidate.target_y});
-            if (!active_match.has_value()
-                || active_distance < active_match->first
-                || (std::fabs(active_distance - active_match->first) < 0.001f
-                    && scored.score > active_match->second.score)) {
-                if (active_match &&
-                    (candidate.body_box.left!=active_match->second.candidate.body_box.left ||
-                     candidate.body_box.top!=active_match->second.candidate.body_box.top))
-                    second_active_distance=std::min(second_active_distance,active_match->first);
-                active_match = std::make_pair(active_distance, scored);
-            } else if (candidate.body_box.left!=active_match->second.candidate.body_box.left ||
-                       candidate.body_box.top!=active_match->second.candidate.body_box.top) {
-                second_active_distance=std::min(second_active_distance,active_distance);
-            }
-        }
+    if(context.predict_association) {
+        const float seconds=float(selection_frame_ns_-association_ns_)*1e-9f;
+        context.association_motion_px={association_velocity_.first*seconds,association_velocity_.second*seconds};
     }
-
-    if (!best.has_value() || best->score <= kMinScoreThreshold) {
-        return {std::nullopt, std::nullopt};
+    if(intent) context.intent=*intent;
+    context.tracking_radius=tracking_radius_;
+    if(intent && intent->aiming && intent->independent_axes) {
+        const auto& execution=intent->execution;
+        context.executing=execution.selector_generation!=0 &&
+            execution.selector_generation==selection_.generation() && selection_frame_ns_!=0 &&
+            std::isfinite(execution.valid_until_seconds) &&
+            double(selection_frame_ns_)*1e-9<=execution.valid_until_seconds &&
+            std::isfinite(execution.source_point_px.x) && std::isfinite(execution.source_point_px.y);
     }
-
-    if (!selection_.has_identity()
-        && tracked.has_value()
-        && (best->candidate.target_x != tracked->candidate.target_x
-            || best->candidate.target_y != tracked->candidate.target_y)
-        && best->score < (tracked->score + kTrackingSwitchMargin)) {
-        best = tracked;
-    }
-
-    const bool identity_selection_intent = intent != nullptr &&
-        intent->valid && intent->aiming &&
-        (!selection_.has_identity() ||
-         intent->purpose ==
-            pipeline_contract::UserAimIntentPurpose::HandoverTarget);
-    if (predict_association && active_match && !identity_selection_intent &&
-        std::fabs(second_active_distance-active_match->first)<.001f) {
-        association_ambiguous_=true;
-        return {std::nullopt,std::nullopt};
-    }
-    if (identity_selection_intent && active_match.has_value() &&
-        best_intent_non_active.has_value()) {
-        const float locked_crosshair_distance = crosshair_distance(
-            active_match->second.candidate.target_x,
-            active_match->second.candidate.target_y);
-        const float active_intent_score =
-            active_match->second.intent_applied
-            ? active_match->second.intent_score
-            : 0.0f;
-        const float challenger_intent_score =
-            best_intent_non_active->intent_score;
-        const bool current_target_captured =
-            locked_crosshair_distance <= kHandoverCapturedRadiusPx;
-        const bool intent_points_away_from_current =
-            active_intent_score <=
-            challenger_intent_score * kHandoverActiveIntentRatio;
-        if (current_target_captured || intent_points_away_from_current) {
-            // Crosshair proximity owns ordinary ranking.  A decisive flick
-            // owns handover identity so the old near target cannot trap the
-            // user's motion before Controller gets a chance to seek B.
-            best = best_intent_non_active;
-        }
-    }
-
-    const std::optional<TargetState> chosen_target = target_from_scored_candidate(*best);
-    const std::optional<TargetState> active_match_target = active_match.has_value()
-        ? std::optional<TargetState>(target_from_scored_candidate(active_match->second))
-        : std::nullopt;
-    return {chosen_target, active_match_target};
+    return context;
 }
 
-std::pair<std::optional<VisionTargetSelector::TargetState>, std::optional<VisionTargetSelector::TargetState>>
+VisionTargetSelector::CandidateSelection
 VisionTargetSelector::select_candidate_targets(
     const std::vector<Candidate>& candidates,
     const std::optional<std::pair<float, float>>& last_target_center,
-    const pipeline_contract::UserAimIntent* intent) const {
-    if (candidates.empty()) {
-        return {std::nullopt, std::nullopt};
+    const pipeline_contract::UserAimIntent* intent,
+    const DetectionBatch& batch) {
+    const auto context=decision_context(intent);
+    const double capture_seconds = static_cast<double>(batch.captured_at_ns) * 1e-9;
+    const double intent_age = intent ? capture_seconds - intent->timestamp.value : -1.;
+    const bool explicit_exit = intent &&
+        intent->purpose == pipeline_contract::UserAimIntentPurpose::HandoverTarget;
+    const bool initial = !selection_.has_identity() && intent && intent->directed_pickup_epoch != 0;
+    const bool can_point = (selection_.has_identity() || initial) && !gesture_spent_ && intent &&
+        intent->independent_axes && intent->valid && intent->aiming && intent->has_direction &&
+        intent_age >= 0. && intent_age <= .040 && ((!initial && explicit_exit) || intent->strength >= .3f);
+    if (!intent || !intent->aiming || !intent->valid) gesture_spent_ = false;
+    const Candidate* pointed = nullptr;
+    unsigned hits = 0;
+    TargetDecisionPolicy policy(context);
+    const std::pair<float,float> predicted_center{
+        association_center_.first+context.association_motion_px.x,
+        association_center_.second+context.association_motion_px.y};
+    for(const auto& candidate : candidates) {
+        TargetCandidateEvidence evidence;
+        evidence.active_match=active_target_matches_candidate(candidate);
+        evidence.within_pickup=candidate_within_pickup_envelope(candidate);
+        if (can_point && !evidence.active_match && candidate.has_source_detection &&
+            candidate.has_body_geometry && source_equals(candidate.source, "observed") &&
+            candidate.conf >= pipeline_contract::PersonTargetPolicy::single_frame_confidence) {
+            // The forward ray must intersect the visible body rectangle. Count in-range
+            // alternatives too: a nearer body on the same ray makes a distant choice ambiguous.
+            const auto& box = candidate.body_box;
+            const auto& direction = intent->direction;
+            const float x = (box.left + box.right) * .5f - screen_center_x_;
+            const float y = (box.top + box.bottom) * .5f - screen_center_y_;
+            const float support = (std::fabs(direction.y) * (box.right - box.left) +
+                std::fabs(direction.x) * (box.bottom - box.top)) * .5f;
+            if (x * direction.x + y * direction.y > 0 &&
+                std::fabs(x * direction.y - y * direction.x) <= support) {
+                ++hits;
+                if (!evidence.within_pickup) pointed = &candidate;
+            }
+        }
+        if(!evidence.active_match && !evidence.within_pickup) {
+            if(candidate.source_detection_index<diagnostics_.count)
+                diagnostics_.boxes[candidate.source_detection_index].gate="outside_pickup_envelope";
+            continue;
+        }
+        auto scored=score_candidate(candidate,last_target_center,intent);
+        // Preserve the existing single-person scoring and confirmation rules.
+        if(candidates.size()==1) scored.score=candidate.conf*kConfidenceScoreScale;
+        if(candidate.source_detection_index<diagnostics_.count)
+            diagnostics_.boxes[candidate.source_detection_index].rank_score=scored.score;
+        if(evidence.active_match) {
+            evidence.association_distance=context.predict_association ? point_distance(
+                {(candidate.body_box.left+candidate.body_box.right)*.5f,
+                 (candidate.body_box.top+candidate.body_box.bottom)*.5f},predicted_center) : point_distance(
+                {candidate.target_x,candidate.target_y},
+                {selection_.active()->candidate.target_x,selection_.active()->candidate.target_y});
+        }
+        policy.consider(scored,evidence);
     }
-    if (candidates.size() == 1) {
-        const auto chosen = select_single_candidate(candidates.front(), intent);
-        const auto active_match = (chosen.has_value() && active_target_matches_candidate(candidates.front()))
-            ? chosen
-            : std::nullopt;
-        return {chosen, active_match};
+    if(!policy.has_active_match()) {
+        if(const auto weak=select_weak_association(batch)) {
+            auto scored=score_candidate(weak->candidate,last_target_center,intent);
+            scored.score=weak->score;
+            policy.use_weak_active(scored);
+        }
     }
-    return select_multi_candidate(candidates, last_target_center, intent);
+    const auto decision=policy.rank();
+    diagnostics_.ranking_reason=target_decision_reason_name(decision.reason);
+    if(decision.reason==TargetDecisionReason::AmbiguousAssociation) association_ambiguous_=true;
+    const auto target=[this](const std::optional<ScoredCandidate>& scored)->std::optional<TargetState> {
+        return scored ? std::optional<TargetState>(target_from_scored_candidate(*scored)) : std::nullopt;
+    };
+    const bool outward = decision.active && decision.active->candidate.has_source_detection &&
+        (explicit_exit || TargetDecisionPolicy::outward_transfer(
+            decision.active->candidate, screen_center_x_, screen_center_y_, intent));
+    if (hits == 1 && pointed && (initial || outward) &&
+        decision.reason != TargetDecisionReason::ManualTransfer &&
+        decision.reason != TargetDecisionReason::AmbiguousAssociation) {
+        auto next = target_from_scored_candidate(score_candidate(*pointed,last_target_center,intent));
+        if (initial && next.intent_applied) {
+            diagnostics_.ranking_reason = "directed_initial_pickup";
+            next.directed_pickup_epoch = intent->directed_pickup_epoch;
+            next.directed_sample_ns = batch.captured_at_ns;
+            return {next, std::nullopt, false};
+        }
+        const bool confirmed = pointed_candidate_ && batch.captured_at_ns > pointed_capture_ns_ &&
+            batch.captured_at_ns - pointed_capture_ns_ <= 40'000'000ull &&
+            boxes_match(pointed_candidate_->candidate.body_box, next.candidate.body_box);
+        pointed_capture_ns_ = batch.captured_at_ns;
+        pointed_candidate_ = next;
+        if (confirmed && next.intent_applied) {
+            diagnostics_.ranking_reason = "directed_range_transfer";
+            next.range_transfer = true;
+            return {next,target(decision.active),false};
+        }
+    } else {
+        pointed_candidate_.reset();
+    }
+    return {target(decision.chosen),target(decision.active),decision.single_eligible_candidate};
 }
 
 std::optional<VisionTargetSelector::TargetState>
@@ -1934,51 +1842,24 @@ VisionTargetSelector::resolve_active_target_transition(
     const TargetState& chosen_target,
     const std::optional<TargetState>& active_match_target,
     const pipeline_contract::UserAimIntent* intent) {
-    if (!selection_.has_identity()) {
-        return chosen_target;
-    }
-
-    if (active_match_target.has_value()) {
-        if (!targets_match(chosen_target, *active_match_target)) {
-            const bool identity_selection_allowed = intent != nullptr &&
-                intent->valid && intent->aiming &&
-                intent->purpose ==
-                    pipeline_contract::UserAimIntentPurpose::HandoverTarget;
-            // While Controller owns I, raw direction is D correction and can
-            // never be reused as a competing selector vote. Ordinary score
-            // changes likewise cannot replace a still-valid active identity.
-            if (!identity_selection_allowed || !chosen_target.intent_applied) {
-                TargetState retained = *active_match_target;
-                retained.intent_applied = false;
-                retained.intent_decision = identity_selection_allowed
-                    ? "ignored_unaligned_challenger"
-                    : "current_target_correction_only";
-                retained.intent_score = chosen_target.intent_score;
-                return retained;
-            }
-            // Boundary-qualified handover already paid its temporal
-            // disambiguation cost in Controller. Do not add another frame
-            // queue before allowing the selector-owned identity transition.
-            return chosen_target;
-        }
-
+    const TargetDecisionPolicy policy(decision_context(intent));
+    const auto decision=policy.transition(active_match_target ? active_match_target->candidate : Candidate{},
+        active_match_target.has_value(),active_match_target && targets_match(chosen_target,*active_match_target),
+        chosen_target.intent_applied);
+    diagnostics_.transition_action=target_decision_action_name(decision.action);
+    diagnostics_.transition_reason=target_decision_reason_name(decision.reason);
+    if(decision.action==TargetDecisionAction::Release) return std::nullopt;
+    if(decision.action!=TargetDecisionAction::Keep) return chosen_target;
+    if(decision.reason==TargetDecisionReason::SameIdentity) {
         selection_.matched();
         return *active_match_target;
     }
-
-    const bool identity_selection_allowed = intent != nullptr &&
-        intent->valid && intent->aiming &&
-        intent->purpose ==
-            pipeline_contract::UserAimIntentPurpose::HandoverTarget &&
-        chosen_target.intent_applied;
-    if (identity_selection_allowed) {
-        return chosen_target;
-    }
-
-    // The previous I disappeared. Release it first; a credible replacement
-    // still needs a new acquisition/handover intent rather than an automatic
-    // score-based switch.
-    return std::nullopt;
+    TargetState retained=*active_match_target;
+    retained.intent_applied=false;
+    retained.intent_decision=decision.reason==TargetDecisionReason::UnalignedChallenger
+        ? "ignored_unaligned_challenger" : "current_target_correction_only";
+    retained.intent_score=chosen_target.intent_score;
+    return retained;
 }
 
 std::optional<VisionTargetSelector::TargetState> VisionTargetSelector::try_external_cue_hold(
@@ -2087,7 +1968,7 @@ bool VisionTargetSelector::cue_reconstructed_target_is_reasonable(
 }
 
 bool VisionTargetSelector::cue_hold_is_active(std::uint64_t observation_ns) const {
-    if (!selection_.has_identity()
+    if (!enemy_cue_enabled_ || !selection_.has_identity()
         || !last_cue_point_.has_value()
         || !last_target_offset_from_cue_.has_value()
         || cue_tracking_generation_ == 0
@@ -2198,7 +2079,13 @@ VisionResult VisionTargetSelector::finalize_selected_target(
 
 DetectionBatch VisionTargetSelector::apply_detection_policy(const DetectionBatch& batch) const {
     DetectionBatch effective = batch;
+    if(!enemy_cue_enabled_) effective.has_external_cue=false;
     for (auto& detection : effective.detections) {
+        if(!enemy_cue_enabled_) {
+            detection.has_cue_point=false; detection.color_bonus=0;
+            detection.cue_x=detection.cue_y=detection.cue_score=detection.cue_size=0;
+        }
+        detection.handover_candidate = false;
         if (!friendly_filter_enabled_) detection.is_friendly = false;
         // Detector coordinates are a trust boundary. Only the observed
         // capture intersection may define body size, aim region or pickup
@@ -2218,11 +2105,26 @@ DetectionBatch VisionTargetSelector::apply_detection_policy(const DetectionBatch
     return effective;
 }
 
+void VisionTargetSelector::attach_selection_candidates(
+    VisionResult& result, std::vector<Detection> detections) const {
+    result.detections = std::move(detections);
+    // This capture's eligible alternatives grant no target or fire ownership.
+    // They only let current manual input leave a still-selected person without
+    // local friction. Reuse valid candidates across the full capture, including
+    // those outside AI pickup range; pickup admission remains unchanged.
+    if (!result.has_target || !result.has_selected_detection) return;
+    for (const auto& candidate : candidate_scratch_) {
+        if (candidate.has_source_detection && candidate.source_detection_index < result.detections.size() &&
+            !active_target_matches_candidate(candidate))
+            result.detections[candidate.source_detection_index].handover_candidate = true;
+    }
+}
+
 VisionResult VisionTargetSelector::select(const DetectionBatch& batch) {
     DetectionBatch effective = apply_detection_policy(batch);
     VisionResult result = select_impl(effective, nullptr, nullptr);
     result.preprocess_mode = batch.preprocess_mode;
-    result.detections = std::move(effective.detections);
+    attach_selection_candidates(result, std::move(effective.detections));
     return result;
 }
 
@@ -2236,7 +2138,7 @@ VisionResult VisionTargetSelector::select(
         result.intent_id = intent.intent_id;
     }
     result.preprocess_mode = batch.preprocess_mode;
-    result.detections = std::move(effective.detections);
+    attach_selection_candidates(result, std::move(effective.detections));
     return result;
 }
 
@@ -2264,11 +2166,13 @@ VisionResult VisionTargetSelector::select_with_frame(
         update_selected_motion_anchor(
             annotated.detections[result.selected_detection_index], frame);
         apply_motion_body_reference(result,annotated.detections[result.selected_detection_index]);
-    } else if (!result.has_target) {
+    } else if (has_motion_template_ || motion_body_reference_) {
+        // A marker-only frame can move the selected point without observing
+        // the body patch. A subsequent weak box must start a new patch pair.
         reset_motion_anchor();
     }
     result.preprocess_mode = batch.preprocess_mode;
-    result.detections = std::move(annotated.detections);
+    attach_selection_candidates(result, std::move(annotated.detections));
     return result;
 }
 
@@ -2279,8 +2183,7 @@ VisionResult VisionTargetSelector::select_with_frame(
     DetectionBatch annotated = annotate_colors(batch, frame);
     VisionResult result = select_impl(annotated, &frame, &intent);
     if (result.selector_target_changed) {
-        // See the frame-only overload: only a confirmed selector generation
-        // change may retire the prior person's appearance anchor.
+        // A replacement starts its own appearance reference.
         reset_motion_anchor();
     }
     if (result.has_selected_detection &&
@@ -2295,7 +2198,7 @@ VisionResult VisionTargetSelector::select_with_frame(
         update_selected_motion_anchor(
             annotated.detections[result.selected_detection_index], frame);
         apply_motion_body_reference(result,annotated.detections[result.selected_detection_index]);
-    } else if (!result.has_target) {
+    } else if (has_motion_template_ || motion_body_reference_) {
         reset_motion_anchor();
     }
     result.user_aim_intent = intent;
@@ -2303,8 +2206,21 @@ VisionResult VisionTargetSelector::select_with_frame(
         result.intent_id = intent.intent_id;
     }
     result.preprocess_mode = batch.preprocess_mode;
-    result.detections = std::move(annotated.detections);
+    attach_selection_candidates(result, std::move(annotated.detections));
     return result;
+}
+
+void VisionTargetSelector::remember_person(const Detection& detection,std::uint64_t ns,bool confirmed) {
+    RecentPerson next{detection,ns,selection_.generation(),confirmed};
+    if(recent_person_ && recent_person_->generation==next.generation && ns>recent_person_->captured_at_ns &&
+        ns-recent_person_->captured_at_ns<=40'000'000ull &&
+        boxes_match(to_rect(detection),to_rect(recent_person_->detection))) {
+        const auto& old=recent_person_->detection;
+        const float dt=float(ns-recent_person_->captured_at_ns)*1e-9f;
+        next.velocity_x=(detection.x1+detection.x2-old.x1-old.x2)*.5f/dt;
+        next.velocity_y=(detection.y1+detection.y2-old.y1-old.y2)*.5f/dt;
+    }
+    recent_person_=next;
 }
 
 VisionResult VisionTargetSelector::select_impl(
@@ -2314,6 +2230,12 @@ VisionResult VisionTargetSelector::select_impl(
     selection_frame_ns_=batch.captured_at_ns;
     association_ambiguous_=false;
     diagnostics_.generation_before = selection_.generation();
+    // An outside-only acquisition belongs to one physical press. Evaluate
+    // the next press from fresh evidence, even if the same person stays visible.
+    if (range_generation_ && directed_pickup_epoch_ &&
+        (!intent || intent->directed_pickup_epoch != directed_pickup_epoch_)) {
+        clear_tracking_state();
+    }
     if (selection_.has_identity()) {
         diagnostics_.previous_target_x=selection_.active()->candidate.target_x;
         diagnostics_.previous_target_y=selection_.active()->candidate.target_y;
@@ -2331,7 +2253,27 @@ VisionResult VisionTargetSelector::select_impl(
         v.class_id=d.class_id; v.color_checked=d.color_classified; v.friendly=d.is_friendly;
         v.has_cue=d.has_cue_point; v.cue_x=d.cue_x; v.cue_y=d.cue_y; v.cue_score=d.cue_score;
     }
+    const bool fresh_cue_capture=batch.captured_at_ns && batch.captured_at_ns>last_cue_frame_ns_;
     auto result=cue_identity_enabled_ ? select_cue_identity(batch,frame,intent) : select_impl_core(batch,frame,intent);
+    if(cue_identity_enabled_ && frame && fresh_cue_capture) {
+        if(result.has_selected_detection && std::strcmp(result.target_source,"observed")==0) {
+            remember_person(batch.detections[result.selected_detection_index],batch.captured_at_ns,true);
+        } else if(!result.has_target && !selection_.has_identity()) {
+            // A unique plausible detection may await independent cue evidence
+            // without passing person-only confidence or receiving authority.
+            const Detection* proposal=nullptr;bool ambiguous=false;
+            for(const auto& d:batch.detections) {
+                if(d.class_id!=0 || d.is_friendly || d.conf<kPickupConfidenceThreshold ||
+                    !passes_geometry_gate(d.x2-d.x1,d.y2-d.y1,false))continue;
+                Candidate c;c.body_box=to_rect(d);const auto p=target_point(c.body_box);
+                c.target_x=p.first;c.target_y=p.second;
+                if(!candidate_within_pickup_envelope(c))continue;
+                if(proposal){ambiguous=true;break;}proposal=&d;
+            }
+            if(ambiguous)recent_person_.reset();
+            else if(proposal)remember_person(*proposal,batch.captured_at_ns,false);
+        }
+    }
     if (cue_identity_enabled_ && result.has_target && result.has_selected_detection) {
         last_identity_evidence_ns_=batch.captured_at_ns;
         if(cue_body_reference_ && cue_body_reference_->generation==selection_.generation())
@@ -2358,10 +2300,28 @@ VisionResult VisionTargetSelector::select_impl(
         association_ns_=0;
         association_velocity_valid_=false;
     }
+    if (!intent || !intent->aiming || !result.has_selected_detection ||
+        !source_equals(result.target_source, "observed") || !selection_.active() ||
+        candidate_within_pickup_envelope(selection_.active()->candidate)) range_generation_ = 0;
+    if (!result.has_selected_detection) pointed_candidate_.reset();
+    const bool range_selected = range_generation_ != 0 && range_generation_ == result.selector_target_generation;
+    result.selector_range_transfer = range_selected && !directed_pickup_epoch_;
+    result.directed_pickup_epoch = range_selected ? directed_pickup_epoch_ : 0;
     diagnostics_.generation_after=selection_.generation();
+    if(result.has_target && result.has_selected_detection) {
+        const auto weights=weigh_person_cue({true,source_equals(result.target_source,"observed"),
+            true,result.target_confidence,false,false,0});
+        diagnostics_.person_localization_weight=weights.person;
+    }
     if (result.has_target && cue_identity_enabled_ && cue_identity_.fresh() &&
         cue_body_reference_ && cue_body_reference_->generation==selection_.generation()) {
-        result.motion_cue_id=cue_identity_.id();
+        const auto weights=weigh_person_cue({result.has_selected_detection,
+            source_equals(result.target_source,"observed"),true,result.target_confidence,
+            true,true,cue_identity_.active()->score});
+        diagnostics_.cue_localization_weight=weights.cue;
+        // Keep the paired correspondence for future occlusion, but do not let
+        // its pixels override the winning current person's motion evidence.
+        if(weights.owner==LocalizationOwner::Cue) result.motion_cue_id=cue_identity_.id();
         result.motion_cue_x=cue_identity_.active()->x;
         result.motion_cue_y=cue_identity_.active()->y;
     }
@@ -2373,6 +2333,18 @@ VisionResult VisionTargetSelector::select_impl(
     return result;
 }
 
+std::pair<float,float> VisionTargetSelector::cue_reference_translation(const CueBodyReference& reference) const {
+    // A cue-held anatomical point may differ from the latest fragment's box
+    // point. Only compare corresponding domains when predicting cue location.
+    if (selection_.active() && source_equals(selection_.active()->candidate.source,"cue_hold")) {
+        const auto& active=selection_.active()->candidate;
+        return {active.cue_x-reference.cue.x,active.cue_y-reference.cue.y};
+    }
+    if (last_target_center_) return {last_target_center_->first-reference.target.candidate.target_x,
+        last_target_center_->second-reference.target.candidate.target_y};
+    return {};
+}
+
 VisionResult VisionTargetSelector::select_impl_core(
     const DetectionBatch& batch,
     const ColorFrameView* frame,
@@ -2380,11 +2352,18 @@ VisionResult VisionTargetSelector::select_impl_core(
     selection_.begin_frame();
     const float boxes_seen = static_cast<float>(batch.detections.size());
     const auto last_target_center = last_target_center_;
-    build_candidates(batch, last_target_center, intent);
+    build_candidates(batch, last_target_center);
     const auto& candidates = candidate_scratch_;
     diagnostics_.admitted=static_cast<std::uint32_t>(candidates.size());
-    if (candidates.empty()) {
-        diagnostics_.outcome="no_admitted_candidate";
+    const auto selected = candidates.empty() ? CandidateSelection{} :
+        select_candidate_targets(candidates, last_target_center, intent, batch);
+    const auto transition = selected.first ? resolve_active_target_transition(
+        *selected.first, selected.second, intent) : std::nullopt;
+    // No candidate and an unpermitted replacement both lack a current usable
+    // observation. One miss lifecycle owns retention, recovery and expiry.
+    if (!transition) {
+        diagnostics_.outcome=selected.first ? "identity_transition_rejected" :
+            candidates.empty() ? "no_admitted_candidate" : "pickup_or_score_gate";
         clear_pending();
         const auto weak_association = select_weak_association(batch);
         if (weak_association.has_value()) {
@@ -2463,12 +2442,15 @@ VisionResult VisionTargetSelector::select_impl_core(
             // cue/body calibration survives for a unique current cue to acquire
             // again; it cannot lend tracking confidence to a new person box.
             auto recent_geometry=std::move(cue_body_reference_);
+            auto recent_person=std::move(recent_person_);
+            if(recent_person && (batch.captured_at_ns<recent_person->captured_at_ns ||
+                batch.captured_at_ns-recent_person->captured_at_ns>kCueHoldMaxDurationNs))recent_person.reset();
             if(recent_geometry && (!recent_geometry->last_person_ns ||
                 batch.captured_at_ns<recent_geometry->last_person_ns ||
                 batch.captured_at_ns-recent_geometry->last_person_ns>kCueHoldMaxDurationNs))recent_geometry.reset();
-            if(recent_geometry && last_target_center_) {
-                const float dx=last_target_center_->first-recent_geometry->target.candidate.target_x;
-                const float dy=last_target_center_->second-recent_geometry->target.candidate.target_y;
+            if(recent_geometry) {
+                const auto shift=cue_reference_translation(*recent_geometry);
+                const float dx=shift.first,dy=shift.second;
                 auto& c=recent_geometry->target.candidate;
                 c.target_x+=dx;c.target_y+=dy;
                 for(auto* box:{&c.body_box,&c.aim_region,&c.fire_zone}){box->left+=dx;box->right+=dx;box->top+=dy;box->bottom+=dy;}
@@ -2476,6 +2458,7 @@ VisionResult VisionTargetSelector::select_impl_core(
             }
             clear_tracking_state();
             cue_body_reference_=std::move(recent_geometry);
+            recent_person_=std::move(recent_person);
         }
         selection_.mark_missing();
         VisionResult result = empty_result(boxes_seen);
@@ -2484,35 +2467,7 @@ VisionResult VisionTargetSelector::select_impl_core(
         return result;
     }
 
-    const auto selected = select_candidate_targets(candidates, last_target_center, intent);
-    if (!selected.first.has_value()) {
-        diagnostics_.outcome="pickup_or_score_gate";
-        selection_.mark_missing();
-        VisionResult result = empty_result(boxes_seen);
-        clear_auto_fire_state();
-        result.auto_fire = false;
-        return result;
-    }
-
-    const bool single_credible_candidate = candidates.size() == 1;
-    const auto transition = resolve_active_target_transition(
-        *selected.first,
-        selected.second,
-        intent);
-    if (!transition.has_value()) {
-        diagnostics_.outcome="identity_transition_rejected";
-        // Identity was invalidated or replacement was not explicitly
-        // requested. Current Vision has declined control ownership.
-        if (!selection_.reject_transition(kActiveIdentityMissFramesBeforeInvalidation)) {
-            clear_tracking_state();
-        }
-        selection_.mark_missing();
-        VisionResult result = empty_result(boxes_seen);
-        clear_auto_fire_state();
-        result.auto_fire = false;
-        return result;
-    }
-
+    const bool single_credible_candidate = selected.single_eligible_candidate;
     diagnostics_.outcome="pickup_confirmation_or_envelope";
     return finalize_selected_target(
         *transition,

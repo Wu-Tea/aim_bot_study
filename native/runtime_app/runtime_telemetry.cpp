@@ -417,8 +417,9 @@ void RuntimeTelemetry::serialize(const TelemetryRecord& record) {
             << ",\"stopping_reserve_x\":" << record.controller.stopping_reserve_x
             << ",\"stopping_reserve_y\":" << record.controller.stopping_reserve_y
             << ",\"camera_response_scale\":" << record.controller.camera_response_scale
+            << ",\"camera_response_scale_y\":" << record.controller.camera_response_scale_y
+            << ",\"scene_motion_x_used\":" << (record.controller.scene_motion_x_used ? "true" : "false")
             << ",\"camera_effect_delay_ms\":" << record.controller.camera_effect_delay_ms
-            << ",\"camera_alignment_valid\":" << (record.controller.camera_alignment_valid ? "true" : "false")
             << ",\"bodylock_error_rate_x\":"
             << record.controller.bodylock_error_rate_x
             << ",\"bodylock_error_rate_y\":"
@@ -618,6 +619,9 @@ void RuntimeTelemetry::serialize(const TelemetryRecord& record) {
             << ",\"friendly_rejections\":" << i.friendly_rejections
             << ",\"reliability_rejections\":" << i.reliability_rejections << '}'
             << ",\"selection\":{\"outcome\":\"" << d.outcome << '"'
+            << ",\"ranking_reason\":\"" << d.ranking_reason << '"'
+            << ",\"transition_action\":\"" << d.transition_action << '"'
+            << ",\"transition_reason\":\"" << d.transition_reason << '"'
             << ",\"previous_target\":[" << d.previous_target_x << ',' << d.previous_target_y << ']'
             << ",\"generation_before\":" << d.generation_before << ",\"generation_after\":" << d.generation_after
             << ",\"total_boxes\":" << d.total << ",\"recorded_boxes\":" << d.count
@@ -625,6 +629,8 @@ void RuntimeTelemetry::serialize(const TelemetryRecord& record) {
             << ",\"admitted\":" << d.admitted << ",\"selected_index\":" << d.selected_index
             << ",\"cue_reason\":\"" << d.cue_reason << '"'
             << ",\"cue_best_score\":" << d.cue_best_score << ",\"cue_threshold\":" << d.cue_threshold
+            << ",\"person_localization_weight\":" << d.person_localization_weight
+            << ",\"cue_localization_weight\":" << d.cue_localization_weight
             << ",\"cue_direct_age_ms\":" << d.cue_direct_age_ms << ",\"cue_age_ms\":" << d.cue_age_ms
             << ",\"boxes\":[";
         for (std::size_t index=0; index<std::min<std::size_t>(d.count,d.boxes.size()); ++index) {
@@ -656,6 +662,11 @@ void RuntimeTelemetry::serialize(const TelemetryRecord& record) {
             << ",\"capture_acquire_begin_ns\":" << value.capture_acquire_begin_ns
             << ",\"capture_acquire_complete_ns\":" << value.capture_acquire_complete_ns
             << ",\"capture_copy_complete_ns\":" << value.capture_copy_complete_ns
+            << ",\"capture_copy_begin_ns\":" << value.capture_calls.copy_begin_ns
+            << ",\"capture_copy_return_ns\":" << value.capture_calls.copy_return_ns
+            << ",\"capture_flush_return_ns\":" << value.capture_calls.flush_return_ns
+            << ",\"capture_release_begin_ns\":" << value.capture_calls.release_begin_ns
+            << ",\"capture_release_return_ns\":" << value.capture_calls.release_return_ns
             << ",\"accumulated_frames\":" << value.accumulated_frames
             << ",\"ads_acquisition_begin_ns\":" << value.ads_acquisition_begin_ns
             << ",\"ads_acquisition_complete_ns\":" << value.ads_acquisition_complete_ns

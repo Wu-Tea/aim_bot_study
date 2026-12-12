@@ -18,6 +18,7 @@ struct SdlJoystickDevice {
     // Independent of enumeration order. Prefer serial, then driver path;
     // name-only identity is accepted only when the matching device is unique.
     std::string id;
+    std::string path;
 };
 
 std::vector<SdlJoystickDevice> scan_sdl_joystick_devices();

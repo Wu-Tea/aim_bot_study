@@ -32,6 +32,9 @@ struct VisionCandidateSnapshot {
     float motion_anchor_score = 0.0f;
     common_native::TargetAuthorityState suggested_authority_state =
         common_native::TargetAuthorityState::Reject;
+    // Valid alternative across the capture, not necessarily in AI pickup range.
+    // Permits manual departure, never AI aim.
+    bool handover_candidate = false;
 };
 
 struct ControllerTargetSnapshot {

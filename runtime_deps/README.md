@@ -1,5 +1,13 @@
-# 原生设备库
+# Windows x64 设备依赖
 
-将 Windows x64 的 `SDL2.dll` 和 `ViGEmClient.dll` 放在 `windows-x64/`，或向 `tools/build_native_runtime.ps1` 传入 `-SDL2Dll` / `-ViGEmClientDll`。启用 ViGEm 输出需要安装对应设备驱动。
+在构建前把对应的 DLL 放进仓库的 `runtime_deps/windows-x64/`。构建脚本会将可用的运行库复制到程序旁边。
 
-这些 DLL 是原生依赖，保留在本地并被 Git 忽略。原生控制链无需 Python；React/WebView2 桌面助手需要 Python/pywebview，参见 [构建与运行](../docs/BUILD_AND_RUN.md)。
+| 用途 | DLL | 设备条件 |
+| --- | --- | --- |
+| 手柄读取 | `SDL2.dll` | 也可通过构建参数 `-SDL2Dll` 指定路径 |
+| 虚拟手柄输出 | `ViGEmClient.dll` | 需要 ViGEmBus，可通过 `-ViGEmClientDll` 指定 DLL 路径 |
+| 鼠标代理 | `interception.dll` | 需要 Interception 和 FakerInput 驱动就绪 |
+
+构建不会安装驱动。能打开界面或检查配置，只说明该步骤的依赖可用。实际启动前请在对应助手刷新设备并核对就绪状态。
+
+DLL 和驱动都不随源码分发。其余依赖见[构建与运行](../docs/BUILD_AND_RUN.md)。

@@ -46,6 +46,7 @@ private:
             output_started, output_finished;
         std::uint64_t physical_read_ns;
     };
+    void run_assisted();
     void run_once(const ManualRelay::Sample& input_sample);
     void record_vision_diagnostics(bool aiming);
     void record_tick_diagnostics(
@@ -58,6 +59,7 @@ private:
     void submit_vision_result(const vision_native::VisionResult& result,
                               std::uint64_t controller_consume_ns,
                               std::uint64_t published_at_ns);
+    void open_physical_gamepad();
     controller_native::PhysicalGamepadState read_physical_gamepad();
     bool should_stop_requested() const;
 
@@ -66,7 +68,7 @@ private:
     std::shared_ptr<const controller_native::RuntimeConfig> pending_hot_config_;
     bool policy_requested_ = false;
     std::uint64_t vision_policy_revision_ = 0;
-    std::uint64_t last_learning_publish_ms_ = 0;
+    std::uint64_t last_status_publish_ms_ = 0;
     PerfLogger perf_logger_;
     FrameRateCounter frame_rates_;
     PerfSummaryLogger perf_summary_logger_;
@@ -90,7 +92,6 @@ private:
     ViewportController viewport_controller_;
     std::unique_ptr<controller_native::VirtualGamepad> virtual_gamepad_;
     std::unique_ptr<ManualRelay> manual_relay_;
-    std::uint64_t last_relay_discontinuity_ = 0;
     std::uint64_t last_input_scope_revision_ = 0;
     PersonDetectionGesture person_detection_gesture_;
     std::unique_ptr<LivePipelineTrace> live_trace_;

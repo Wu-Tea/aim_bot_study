@@ -97,7 +97,9 @@ void apply_runtime_vision_value(
     VisionRuntimeConfig& config,
     const std::string& key,
     const std::string& value) {
-    if (key == "crop_width" || key == "capture_width") {
+    if (key == "enabled") {
+        config.enabled = parse_bool_value(value);
+    } else if (key == "crop_width" || key == "capture_width") {
         config.capture_width = parse_int_value(value);
     } else if (key == "crop_height" || key == "capture_height") {
         config.capture_height = parse_int_value(value);
@@ -142,6 +144,8 @@ void apply_runtime_vision_value(
         config.keepwarm_when_idle = parse_bool_value(value);
     } else if (key == "friendly_filter_enabled") {
         config.friendly_filter_enabled = parse_bool_value(value);
+    } else if (key == "enemy_cue_enabled") {
+        config.enemy_cue_enabled = parse_bool_value(value);
     } else if (key == "enemy_marker_color") {
         config.enemy_marker_color = parse_string_value(value);
     } else if (key == "friendly_marker_color") {
@@ -150,6 +154,8 @@ void apply_runtime_vision_value(
         config.target_height_ratio = parse_float_value(value);
     } else if (key == "target_wide_low_height_ratio") {
         config.target_wide_low_height_ratio = parse_float_value(value);
+    } else if (key == "cue_pickup_offset_y_px") {
+        config.cue_pickup_offset_y_px = parse_float_value(value);
     } else if (key == "color_readback_mode") {
         config.color_readback_mode = parse_string_value(value);
     } else if (key == "model_path") {
@@ -177,7 +183,8 @@ void apply_runtime_vision_value(
 bool is_known_key(const std::string& section, const std::string& key) {
     static const std::unordered_set<std::string> runtime_keys{"profile"};
     static const std::unordered_set<std::string> vision_keys{
-        "friendly_filter_enabled", "enemy_marker_color", "friendly_marker_color", "target_height_ratio", "target_wide_low_height_ratio",
+        "enabled",
+        "friendly_filter_enabled", "enemy_cue_enabled", "enemy_marker_color", "friendly_marker_color", "target_height_ratio", "target_wide_low_height_ratio", "cue_pickup_offset_y_px",
         "crop_width", "capture_width", "crop_height", "capture_height",
         "tensor_width", "tensor_height", "require_isotropic_resize", "capture_fps",
         "dynamic_viewport_enabled", "viewport_precision_width",
@@ -199,15 +206,19 @@ bool is_known_key(const std::string& section, const std::string& key) {
         "auto_detect", "controller_index", "rb_counts_as_aiming", "device_id", "device_name"};
     static const std::unordered_set<std::string> output_keys{"enabled", "validation_mode"};
     static const std::unordered_set<std::string> mouse_keys{
+        "independent_response",
+#define MOUSE_RESPONSE_FIELD(KEY, DEFAULT, MIN, MAX) #KEY,
+#include "mouse_response_fields.inc"
+#undef MOUSE_RESPONSE_FIELD
         "speed", "breakaway", "bodylock_deadzone", "dpi", "sensitivity", "fov", "ads_multiplier",
         "bodylock_range_px", "bodylock_accel_ms", "bodylock_decel_ms", "bodylock_point_tolerance_px",
         "recoil_enabled", "recoil_counts_per_second", "recoil_require_ads", "log_enabled", "log_directory", "log_max_mb"};
     static const std::unordered_set<std::string> tracker_keys{
         "aim_height_ratio", "max_observation_age_ms"};
     static const std::unordered_set<std::string> aim_response_curve_keys{
-        "algorithm", "calibration_reference_stick", "custom_points"};
+        "algorithm", "calibration_reference_stick", "custom_points", "input_start", "input_end", "output_start", "output_end"};
     static const std::unordered_set<std::string> output_transfer_keys{
-        "enabled", "axial", "deadzone", "game_exponent"};
+        "enabled", "axial", "deadzone", "outer_deadzone", "game_exponent", "response_model", "custom_points", "curve_name", "input_start", "input_end", "output_start", "output_end"};
     static const std::unordered_set<std::string> ads_keys{
         "strength_scale", "vertical_strength_scale", "activation_radius_px",
         "pickup_base_radius_px",
@@ -229,7 +240,7 @@ bool is_known_key(const std::string& section, const std::string& key) {
         "enabled", "feedback_amount", "feedback_min_amount", "feedback_max_amount",
         "hipfire_multiplier"};
     static const std::unordered_set<std::string> ai_aim_keys{
-        "ai_delta_gain", "hipfire_multiplier", "aim_response_learning_enabled", "target_max_age_ms", "ads_activation_radius_px",
+        "ai_delta_gain", "hipfire_multiplier", "target_max_age_ms", "ads_activation_radius_px",
         "ads_pickup_base_radius_px", "ads_scope_ready_trigger", "ads_snap_window_ms",
         "ads_snap_max_ai_force", "ads_snap_max_ai_force_y",
         "ads_completion_radius_px", "ads_completion_fresh_frames",
@@ -243,13 +254,16 @@ bool is_known_key(const std::string& section, const std::string& key) {
         "body_lock_max_ai_force", "body_lock_max_ai_force_y",
         "body_lock_box_tolerance_px", "body_lock_activation_box_px",
         "aim_response_effect_delay_ms", "aim_response_initial_scale",
-        "body_free_initial_scale", "body_slow_initial_scale",
-        "ads_free_initial_scale", "ads_slow_initial_scale",
+        "body_free_initial_scale", "body_vertical_initial_scale", "body_slow_initial_scale", "aim_response_learning_enabled",
+        "ads_free_initial_scale", "ads_vertical_initial_scale", "ads_slow_initial_scale",
         "desired_point_traversal_ms", "desired_point_boundary_exit_ms",
         "visual_authority_enabled"};
 #define NATIVE_EDITABLE_FLOAT(SECTION, KEY, MEMBER, NAME, DEFAULT, MIN, MAX, HOT, RETAIN) if (section == SECTION && key == KEY) return true;
 #include "editable_float_parameters.inc"
 #undef NATIVE_EDITABLE_FLOAT
+    if (section == "gamepad.touch_sequence")
+        return key == "upper" || key == "lower" || key == "gap_ms" || key == "upper_repeat" ||
+            key == "lower_repeat";
     if (section == "runtime") return runtime_keys.count(key) != 0;
     if (section == "runtime.vision") return vision_keys.count(key) != 0;
     if (section == "runtime.telemetry") return telemetry_keys.count(key) != 0;
@@ -265,6 +279,7 @@ bool is_known_key(const std::string& section, const std::string& key) {
         return output_transfer_keys.count(key) != 0;
     if (section == "gamepad.ads") return ads_keys.count(key) != 0;
     if (section == "gamepad.bodylock") return bodylock_keys.count(key) != 0;
+    if (section == "gamepad") return key == "follow_response_curve";
     if (section == "runtime.gamepad") return gamepad_keys.count(key) != 0;
     if (section == "gamepad.enemy_mark") return enemy_mark_keys.count(key) != 0;
     if (section == "gamepad.detection_haptics") return key == "enabled";
@@ -303,7 +318,11 @@ void apply_runtime_gamepad_value(
     GamepadRuntimeConfig& config,
     const std::string& key,
     const std::string& value) {
-    if (key == "auto_fire_output") {
+    if (key == "follow_response_curve") {
+        if (value != "true" && value != "false")
+            throw std::runtime_error("gamepad.follow_response_curve must be true or false");
+        config.follow_response_curve = parse_bool_value(value);
+    } else if (key == "auto_fire_output") {
         config.auto_fire_output = parse_string_value(value);
         config.auto_fire.fire_output = config.auto_fire_output;
     } else if (key == "rb_counts_as_aiming") {
@@ -355,6 +374,10 @@ void apply_gamepad_aim_response_curve_value(
         config.algorithm = algorithm;
     } else if (key == "calibration_reference_stick") {
         config.calibration_reference_stick = parse_float_value(value);
+    } else if (key == "input_start") { config.input_start = parse_float_value(value);
+    } else if (key == "input_end") { config.input_end = parse_float_value(value);
+    } else if (key == "output_start") { config.output_start = parse_float_value(value);
+    } else if (key == "output_end") { config.output_end = parse_float_value(value);
     } else if (key == "custom_points") {
         const auto text = parse_string_value(value);
         std::istringstream points(text);
@@ -363,8 +386,8 @@ void apply_gamepad_aim_response_curve_value(
         if (text.empty() || text.back() == ';') throw std::runtime_error("invalid custom curve points");
         while (std::getline(points, pair, ';')) {
             const auto separator = pair.find(':');
-            if (separator == std::string::npos || config.custom_count == 32)
-                throw std::runtime_error("custom curve requires 2..32 x:y points");
+            if (separator == std::string::npos || config.custom_count == config.custom_stick.size())
+                throw std::runtime_error("custom curve requires 2..128 x:y points");
             std::size_t used_x = 0, used_y = 0;
             float x = 0, y = 0;
             try {
@@ -385,10 +408,6 @@ void apply_gamepad_ai_aim_value(
     const std::string& value) {
     if (key == "hipfire_multiplier") {
         config.hipfire_multiplier = parse_float_value(value);
-    } else if (key == "aim_response_learning_enabled") {
-        const auto text = trim(value);
-        if (text != "true" && text != "false") throw std::runtime_error("aim_response_learning_enabled requires true or false");
-        config.aim_response_learning_enabled = text == "true";
     } else if (key == "ai_delta_gain") {
         config.ai_delta_gain = parse_float_value(value);
     } else if (key == "target_max_age_ms") {
@@ -450,13 +469,16 @@ void apply_gamepad_ai_aim_value(
         config.aim_response_effect_delay_ms = parse_float_value(value);
     } else if (key == "aim_response_initial_scale") {
         config.aim_response_initial_scale = parse_float_value(value);
-    } else if (key == "body_free_initial_scale" || key == "body_slow_initial_scale" ||
-               key == "ads_free_initial_scale" || key == "ads_slow_initial_scale") {
-        const float scale = parse_float_value(value);
-        if (key == "body_free_initial_scale") config.body_free_initial_scale = scale;
-        else if (key == "body_slow_initial_scale") config.body_slow_initial_scale = scale;
-        else if (key == "ads_free_initial_scale") config.ads_free_initial_scale = scale;
-        else config.ads_slow_initial_scale = scale;
+    } else if (key == "body_free_initial_scale") {
+        config.body_free_initial_scale = parse_float_value(value);
+    } else if (key == "body_vertical_initial_scale") {
+        config.body_vertical_initial_scale = parse_float_value(value);
+    } else if (key == "ads_free_initial_scale") {
+        config.ads_free_initial_scale = parse_float_value(value);
+    } else if (key == "ads_vertical_initial_scale") {
+        config.ads_vertical_initial_scale = parse_float_value(value);
+    } else if (key == "body_slow_initial_scale" || key == "ads_slow_initial_scale" || key == "aim_response_learning_enabled") {
+        // Retired: old profile data is accepted but never used for control.
     } else if (key == "desired_point_traversal_ms") {
         config.desired_point_traversal_ms =
             parse_float_value(value);
@@ -572,6 +594,10 @@ void apply_value(
 #include "editable_float_parameters.inc"
 #undef NATIVE_EDITABLE_FLOAT
     if (section == "mouse") {
+        if (key == "independent_response") {
+            config.mouse.response.independent_response = parse_bool_value(value);
+            return;
+        }
         if (key == "log_directory") {
             config.mouse.log_directory = parse_string_value(value);
             if (config.mouse.log_directory.empty()) throw std::runtime_error("invalid mouse.log_directory");
@@ -594,6 +620,9 @@ void apply_value(
         catch (const std::exception&) { throw std::runtime_error("invalid mouse." + key); }
         if (used != text.size() || !std::isfinite(parsed))
             throw std::runtime_error("invalid mouse." + key);
+#define MOUSE_RESPONSE_FIELD(KEY, DEFAULT, MIN, MAX) if (key == #KEY) { config.mouse.response.KEY = parsed; return; }
+#include "mouse_response_fields.inc"
+#undef MOUSE_RESPONSE_FIELD
         if (key == "speed") config.mouse.speed = parsed;
         else if (key == "breakaway") config.mouse.breakaway = parsed;
         else if (key == "bodylock_deadzone") config.mouse.bodylock_deadzone = parsed;
@@ -663,6 +692,17 @@ void apply_value(
         } else if (key == "rb_counts_as_aiming") {
             config.gamepad.rb_counts_as_aiming = parse_bool_value(value);
         }
+    } else if (section == "gamepad.touch_sequence") {
+        auto& sequence = config.gamepad.touch_sequence;
+        if (key == "upper_repeat" || key == "lower_repeat") {
+            (key == "upper_repeat" ? sequence.upper_repeat : sequence.lower_repeat) = parse_bool_value(value);
+        } else if (key == "gap_ms") {
+            sequence.gap_ms = parse_int_value(value);
+            if (sequence.gap_ms < 1 || sequence.gap_ms > 5000)
+                throw std::runtime_error("expected a gap of 1 to 5000 ms");
+        } else {
+            (key == "upper" ? sequence.upper : sequence.lower) = parse_button_sequence(parse_string_value(value));
+        }
     } else if (section == "runtime.output") {
         if (key == "enabled") config.output.enabled = parse_bool_value(value);
         else if (key == "validation_mode") config.output.validation_mode = parse_string_value(value);
@@ -677,11 +717,26 @@ void apply_value(
         if (key == "enabled") transfer.enabled = parse_bool_value(value);
         else if (key == "axial") transfer.axial = parse_bool_value(value);
         else if (key == "deadzone") transfer.deadzone = parse_float_value(value);
+        else if (key == "outer_deadzone") transfer.outer_deadzone = parse_float_value(value);
         else if (key == "game_exponent") transfer.game_exponent = parse_float_value(value);
+        else if (key == "input_start" || key == "input_end" || key == "output_start" || key == "output_end")
+            apply_gamepad_aim_response_curve_value(transfer.curve, key, value);
+        else if (key == "custom_points") {
+            if (parse_string_value(value).empty()) transfer.curve.custom_count = 0;
+            else apply_gamepad_aim_response_curve_value(transfer.curve, key, value);
+        } else if (key == "curve_name") config.gamepad.output_curve_name = parse_string_value(value);
+        else if (key == "response_model") {
+            const auto name = parse_string_value(value);
+            if (name == "power") transfer.response_model = GameStickResponseModel::Power;
+            else if (name == "cod_linear_legacy_lut") transfer.response_model = GameStickResponseModel::CodLinearLegacyLut;
+            else if (name == "custom_lut") transfer.response_model = GameStickResponseModel::CustomLut;
+            else if (name == "output_lut") transfer.response_model = GameStickResponseModel::OutputLut;
+            else throw std::runtime_error("expected power|cod_linear_legacy_lut|custom_lut|output_lut");
+        }
     } else if (section == "gamepad.aim_response_curve") {
         apply_gamepad_aim_response_curve_value(
             config.gamepad.aim_response_curve, key, value);
-    } else if (section == "runtime.gamepad") {
+    } else if (section == "gamepad" || section == "runtime.gamepad") {
         apply_runtime_gamepad_value(config.gamepad, key, value);
     } else if (section == "gamepad.ads") {
         auto& ads = config.gamepad.ai_aim;
@@ -771,6 +826,9 @@ void mark_environment_sources(RuntimeConfig& config) {
 }
 
 void validate_runtime_config(RuntimeConfig& config) {
+    if (!std::isfinite(config.vision.cue_pickup_offset_y_px) ||
+        config.vision.cue_pickup_offset_y_px < 10 || config.vision.cue_pickup_offset_y_px > 512)
+        throw std::runtime_error("cue_pickup_offset_y_px must be within 10..512 pixels");
     auto invalid = [](const std::string& key, const std::string& range) {
         throw std::runtime_error(
             "invalid user override for " + key + "; accepted range: " + range);
@@ -824,6 +882,16 @@ void validate_runtime_config(RuntimeConfig& config) {
     resolve("gamepad.assist.arrival_radius_px", aim.arrival_radius_px,
         config.effective_values.count("gamepad.ads.completion_radius_px") || config.effective_values.count("gamepad.ai_aim.ads_completion_radius_px")
             ? aim.ads_completion_radius_px : kArrivalRadiusPx);
+    if (config.effective_values.count("gamepad.assist.minimum_position_stick")) {
+        resolve("gamepad.ads.minimum_position_stick", aim.ads_minimum_position_stick, aim.minimum_position_stick);
+        resolve("gamepad.bodylock.minimum_position_stick", aim.bodylock_minimum_position_stick, aim.minimum_position_stick);
+    }
+    if (config.effective_values.count("gamepad.assist.arrival_radius_px") ||
+        config.effective_values.count("gamepad.ads.completion_radius_px") ||
+        config.effective_values.count("gamepad.ai_aim.ads_completion_radius_px")) {
+        resolve("gamepad.ads.arrival_radius_px", aim.ads_arrival_radius_px, aim.arrival_radius_px);
+        resolve("gamepad.bodylock.arrival_radius_px", aim.bodylock_arrival_radius_px, aim.arrival_radius_px);
+    }
     aim.normalized_assist_parameters = true;
     resolve("gamepad.assist.hipfire_ratio", aim.hipfire_ratio,
         std::clamp(aim.hipfire_multiplier, 0.f, 1.f));
@@ -842,6 +910,10 @@ void validate_runtime_config(RuntimeConfig& config) {
         invalid("gamepad.auto_fire.manual_fire_input", "both, RT or RB");
     if (!std::isfinite(transfer.deadzone) || transfer.deadzone < 0.0f || transfer.deadzone > 0.5f)
         invalid("gamepad.output_transfer.deadzone", "finite 0..0.5");
+    if (!std::isfinite(transfer.outer_deadzone) || transfer.outer_deadzone < 0.0f || transfer.outer_deadzone > 0.5f)
+        invalid("gamepad.output_transfer.outer_deadzone", "finite 0..0.5");
+    if (transfer.deadzone + transfer.outer_deadzone >= 1.0f)
+        invalid("gamepad.output_transfer.outer_deadzone", "start + end deadzone must be less than 1");
     if (!std::isfinite(transfer.game_exponent) || transfer.game_exponent < 1.0f || transfer.game_exponent > 3.0f)
         invalid("gamepad.output_transfer.game_exponent", "finite 1..3");
     if (!std::isfinite(config.gamepad.recoil.hipfire_multiplier) ||
@@ -853,17 +925,19 @@ void validate_runtime_config(RuntimeConfig& config) {
         invalid("gamepad.ai_aim.hipfire_multiplier", "finite 0..3");
     const float initial_response = config.gamepad.ai_aim.aim_response_initial_scale;
     if (!std::isfinite(initial_response) ||
-        (initial_response != 0.0f && (initial_response < 80.0f || initial_response > 4000.0f)))
-        invalid("gamepad.ai_aim.aim_response_initial_scale", "0 inherits calibration; otherwise 80..4000");
+        (initial_response != 0.0f && initial_response < 80.0f))
+        invalid("gamepad.ai_aim.aim_response_initial_scale", "0 inherits calibration; otherwise finite >=80");
     for (const auto& prior : {
+            std::make_pair("body_vertical_initial_scale", config.gamepad.ai_aim.body_vertical_initial_scale),
             std::make_pair("body_free_initial_scale", config.gamepad.ai_aim.body_free_initial_scale),
-            std::make_pair("body_slow_initial_scale", config.gamepad.ai_aim.body_slow_initial_scale),
-            std::make_pair("ads_free_initial_scale", config.gamepad.ai_aim.ads_free_initial_scale),
-            std::make_pair("ads_slow_initial_scale", config.gamepad.ai_aim.ads_slow_initial_scale)}) {
+            std::make_pair("ads_vertical_initial_scale", config.gamepad.ai_aim.ads_vertical_initial_scale),
+            std::make_pair("ads_free_initial_scale", config.gamepad.ai_aim.ads_free_initial_scale)}) {
         if (!std::isfinite(prior.second) ||
-            (prior.second != 0.0f && (prior.second < 80.0f || prior.second > 4000.0f)))
-            invalid(std::string("gamepad.ai_aim.") + prior.first, "0 inherits legacy policy; otherwise 80..4000");
+            (prior.second != 0.0f && prior.second < 80.0f))
+            invalid(std::string("gamepad.ai_aim.") + prior.first, "0 inherits legacy policy; otherwise finite >=80");
     }
+    if (!config.mouse.response.valid())
+        invalid("mouse", "invalid response limits, timing, geometry or acquisition radius");
     if (!std::isfinite(config.mouse.speed) || config.mouse.speed < 0.5f || config.mouse.speed > 3.0f)
         invalid("mouse.speed", "0.5..3");
     if (!std::isfinite(config.mouse.breakaway) || config.mouse.breakaway < 1.0f ||
@@ -999,8 +1073,8 @@ void validate_runtime_config(RuntimeConfig& config) {
         invalid("gamepad.ads.vertical_strength_scale", "0..3");
     if (config.ads.completion_radius_px < 1.0f || config.ads.completion_radius_px > 64.0f)
         invalid("gamepad.ads.completion_radius_px", "1..64");
-    if (config.gamepad.ai_aim.body_lock_activation_box_px < config.gamepad.ai_aim.arrival_radius_px)
-        invalid("gamepad.bodylock.activation_range_px", ">= gamepad.assist.arrival_radius_px; no implicit floor");
+    if (config.gamepad.ai_aim.body_lock_activation_box_px < config.gamepad.ai_aim.bodylock_arrival_radius_px)
+        invalid("gamepad.bodylock.activation_range_px", ">= gamepad.bodylock.arrival_radius_px; no implicit floor");
     if (config.ads.completion_fresh_frames < 1 || config.ads.completion_fresh_frames > 20)
         invalid("gamepad.ads.completion_fresh_frames", "1..20");
     if (config.gamepad.ai_aim.ads_target_wait_ms < 50.0f ||
@@ -1023,19 +1097,27 @@ void validate_runtime_config(RuntimeConfig& config) {
         invalid(
             "gamepad.aim_response_curve.calibration_reference_stick",
             "0.05..1");
-    const auto& curve = config.gamepad.aim_response_curve;
-    if (curve.algorithm == AimResponseCurveAlgorithm::CustomLut || curve.custom_count != 0) {
-        if (curve.custom_count < 2 || curve.custom_count > 32 ||
+    const auto validate_curve = [&](const AimResponseCurveConfig& curve, bool required, const char* path) {
+    for (const auto window : {std::pair<float,float>{curve.input_start, curve.input_end}, {curve.output_start, curve.output_end}})
+        if (!std::isfinite(window.first) || !std::isfinite(window.second) || window.first < 0 || window.second < 0 || window.first + window.second >= 1)
+            invalid(path, "finite curve window with nonnegative endpoints and sum < 1");
+    if (curve_has_window(curve) && !required)
+        invalid(path, "curve windows require custom_lut");
+    if (required || curve.custom_count != 0) {
+        if (curve.custom_count < 2 || curve.custom_count > curve.custom_stick.size() ||
             curve.custom_stick[0] != 0 || curve.custom_response[0] != 0 ||
             curve.custom_stick[curve.custom_count - 1] != 1 || curve.custom_response[curve.custom_count - 1] != 1)
-            invalid("gamepad.aim_response_curve.custom_points", "2..32 points with (0,0) and (1,1) endpoints");
+            invalid(path, "2..128 points with (0,0) and (1,1) endpoints");
         for (std::size_t i = 0; i < curve.custom_count; ++i) {
             const float x = curve.custom_stick[i], y = curve.custom_response[i];
             if (!std::isfinite(x) || !std::isfinite(y) || x < 0 || x > 1 || y < 0 || y > 1 ||
-                (i && (x - curve.custom_stick[i - 1] < 1e-5f || y - curve.custom_response[i - 1] < 1e-5f)))
-                invalid("gamepad.aim_response_curve.custom_points", "finite strictly increasing input and response");
+                (i && (x <= curve.custom_stick[i - 1] || y <= curve.custom_response[i - 1])))
+                invalid(path, "finite strictly increasing input and response");
         }
     }
+    };
+    validate_curve(config.gamepad.aim_response_curve, config.gamepad.aim_response_curve.algorithm == AimResponseCurveAlgorithm::CustomLut, "gamepad.aim_response_curve.custom_points");
+    validate_curve(transfer.curve, transfer.response_model == GameStickResponseModel::CustomLut || transfer.response_model == GameStickResponseModel::OutputLut, "gamepad.output_transfer.custom_points");
     if (config.gamepad.xinput_user_index > 3)
         invalid("runtime.input.controller_index", "0..3");
     if (!std::isfinite(config.gamepad.tracker.max_observation_age_ms) ||
@@ -1150,8 +1232,14 @@ RuntimeConfig load_runtime_config(
         resolved.push_back(std::move(entry));
     }
     entries = std::move(resolved);
-    for (const auto& entry : entries)
+    for (const auto& entry : entries) {
+        // Retired profile data is readable but is not effective configuration,
+        // including for reload policy comparisons.
+        if (entry.section == "gamepad.ai_aim" &&
+            (entry.key == "body_slow_initial_scale" || entry.key == "ads_slow_initial_scale" ||
+             entry.key == "aim_response_learning_enabled")) continue;
         config.effective_values[entry.section + "." + entry.key] = entry.value;
+    }
 
     if (!profile_override.empty()) {
         apply_profile(config, profile_override);

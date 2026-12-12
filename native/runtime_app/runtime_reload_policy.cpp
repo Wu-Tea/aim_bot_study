@@ -12,17 +12,8 @@ namespace {
 
 const std::set<std::string> hot_keys = [] {
     std::set<std::string> result{
-    "gamepad.ads.strength_scale", "gamepad.ads.vertical_strength_scale",
-    "gamepad.ai_aim.hipfire_multiplier", "gamepad.ai_aim.aim_response_learning_enabled",
-    "gamepad.ai_aim.aim_response_initial_scale",
-    "gamepad.ai_aim.body_free_initial_scale", "gamepad.ai_aim.body_slow_initial_scale",
-    "gamepad.ai_aim.ads_free_initial_scale", "gamepad.ai_aim.ads_slow_initial_scale",
-    "gamepad.recoil.enabled", "gamepad.recoil.feedback_amount", "gamepad.recoil.hipfire_multiplier",
-    "gamepad.detection_haptics.enabled",
-    "gamepad.auto_fire.fire_output", "gamepad.auto_fire.manual_fire_input",
-    "gamepad.auto_fire.manual_fire_activates_ai_aim",
-    "runtime.vision.friendly_filter_enabled", "runtime.vision.target_height_ratio",
-    "runtime.vision.target_wide_low_height_ratio"};
+#include "additional_hot_parameters.inc"
+    };
     // Catalog-owned floats take their eligibility only from the catalog.
 #define NATIVE_EDITABLE_FLOAT(SECTION, KEY, MEMBER, NAME, DEFAULT, MIN, MAX, HOT, RETAIN) if (HOT) result.insert(SECTION "." KEY);
 #include "editable_float_parameters.inc"
@@ -31,7 +22,7 @@ const std::set<std::string> hot_keys = [] {
 }();
 
 // Walk the sorted maps once, including additions and removals. Both restart
-// eligibility and learning retention use the same definition of a change.
+// eligibility and motion history retention use the same definition of a change.
 std::vector<std::string> changed_keys(const controller_native::RuntimeConfig& before,
                                       const controller_native::RuntimeConfig& after) {
     std::vector<std::string> changed;
@@ -58,12 +49,27 @@ std::vector<std::string> changed_keys(const controller_native::RuntimeConfig& be
             config.gamepad.ai_aim.body_lock_feedback_distance_px);
     };
     changed.erase(std::remove_if(changed.begin(), changed.end(), [](const std::string& key) {
-        return key=="gamepad.bodylock.tolerance_px" ||
+        return key.rfind("mouse.", 0)==0 || key=="gamepad.bodylock.tolerance_px" ||
             key=="gamepad.ai_aim.body_lock_box_tolerance_px" ||
             key=="gamepad.bodylock.feedback_distance_px";
     }), changed.end());
     if (distance(before)!=distance(after)) changed.push_back("gamepad.bodylock.feedback_distance_px");
+    const auto& old_sequence = before.gamepad.touch_sequence;
+    const auto& new_sequence = after.gamepad.touch_sequence;
+    changed.erase(std::remove_if(changed.begin(), changed.end(), [&](const std::string& key) {
+        if (key == "gamepad.touch_sequence.upper") return old_sequence.upper == new_sequence.upper;
+        if (key == "gamepad.touch_sequence.lower") return old_sequence.lower == new_sequence.lower;
+        if (key == "gamepad.touch_sequence.upper_repeat") return old_sequence.upper_repeat == new_sequence.upper_repeat;
+        if (key == "gamepad.touch_sequence.lower_repeat") return old_sequence.lower_repeat == new_sequence.lower_repeat;
+        return key == "gamepad.touch_sequence.gap_ms" && old_sequence.gap_ms == new_sequence.gap_ms;
+    }), changed.end());
     return changed;
+}
+
+bool independent_of_controller(const std::string& key) {
+    return key == "runtime.vision.capture_fps" || key == "runtime.vision.idle_capture_fps" ||
+        key == "gamepad.enemy_mark.enabled" || key.rfind("gamepad.touch_sequence.", 0) == 0 ||
+        key.rfind("gamepad.detection_haptics.", 0) == 0;
 }
 
 } // namespace
@@ -71,16 +77,25 @@ std::vector<std::string> changed_keys(const controller_native::RuntimeConfig& be
 bool vision_policy_changed(const controller_native::RuntimeConfig& before,
                            const controller_native::RuntimeConfig& after) noexcept {
     return before.vision.friendly_filter_enabled != after.vision.friendly_filter_enabled ||
+        before.vision.enemy_cue_enabled != after.vision.enemy_cue_enabled ||
+        before.vision.enemy_marker_color != after.vision.enemy_marker_color ||
+        before.vision.friendly_marker_color != after.vision.friendly_marker_color ||
+        before.vision.cue_pickup_offset_y_px != after.vision.cue_pickup_offset_y_px ||
+        before.gamepad.ai_aim.ads_pickup_base_radius_px != after.gamepad.ai_aim.ads_pickup_base_radius_px ||
         before.vision.target_height_ratio != after.vision.target_height_ratio ||
         before.vision.target_wide_low_height_ratio != after.vision.target_wide_low_height_ratio;
 }
 
-bool haptics_only_reload(const controller_native::RuntimeConfig& before,
-                         const controller_native::RuntimeConfig& after) {
-    const auto changed = changed_keys(before, after);
-    return !changed.empty() && std::all_of(changed.begin(), changed.end(), [](const std::string& key) {
-        return key == "gamepad.detection_haptics.enabled" || key == "gamepad.detection_haptics.strength";
-    });
+ReloadTargets reload_targets(const controller_native::RuntimeConfig& before,
+                             const controller_native::RuntimeConfig& after) {
+    ReloadTargets targets;
+    for (const auto& key : changed_keys(before, after)) {
+        if (!independent_of_controller(key)) targets.controller = true;
+        if (key.rfind("gamepad.touch_sequence.", 0) == 0 || key.rfind("gamepad.output_transfer.", 0) == 0 ||
+            key.rfind("gamepad.aim_response_curve.", 0) == 0 || key == "gamepad.follow_response_curve")
+            targets.relay = true;
+    }
+    return targets;
 }
 
 std::string hot_reload_restrictions(const controller_native::RuntimeConfig& before,
@@ -95,8 +110,18 @@ std::string hot_reload_restrictions(const controller_native::RuntimeConfig& befo
         const auto& key = entry.first;
         const auto& value = entry.second;
         if (!hot_keys.count(key)) continue;
-        if (key.find("fire_output") != std::string::npos || key.find("manual_fire_input") != std::string::npos) continue;
-        if (key.find("enabled") != std::string::npos || key.find("activates") != std::string::npos) {
+        // These have dedicated parsers and validation in load_runtime_config.
+        static const std::set<std::string> text_keys{
+            "gamepad.auto_fire.fire_output", "gamepad.auto_fire.manual_fire_input",
+            "runtime.vision.enemy_marker_color", "runtime.vision.friendly_marker_color",
+            "gamepad.touch_sequence.upper", "gamepad.touch_sequence.lower",
+            "gamepad.output_transfer.curve_name", "gamepad.output_transfer.custom_points",
+            "gamepad.output_transfer.response_model", "gamepad.aim_response_curve.custom_points",
+            "gamepad.aim_response_curve.algorithm"};
+        if (text_keys.count(key)) continue;
+        if (key.find("enabled") != std::string::npos || key.find("activates") != std::string::npos ||
+            key == "gamepad.output_transfer.axial" || key == "gamepad.follow_response_curve" ||
+            key == "gamepad.touch_sequence.upper_repeat" || key == "gamepad.touch_sequence.lower_repeat") {
             if (value != "true" && value != "false") throw std::runtime_error("invalid boolean: " + key);
         } else {
             std::size_t used = 0;
@@ -111,20 +136,23 @@ std::string hot_reload_restrictions(const controller_native::RuntimeConfig& befo
     return restart;
 }
 
-bool preserve_response_learning_on_reload(const controller_native::RuntimeConfig& before,
+bool preserve_motion_history_on_reload(const controller_native::RuntimeConfig& before,
                                           const controller_native::RuntimeConfig& after) {
     const auto changed = changed_keys(before, after);
     if (changed.empty()) return false;
-    // These controls change actuation/training admission, not game response.
+    // These controls change actuation settings, not game response.
     for (const auto& key : changed) {
         bool catalog_retains = false;
 #define NATIVE_EDITABLE_FLOAT(SECTION, KEY, MEMBER, NAME, DEFAULT, MIN, MAX, HOT, RETAIN) if (key == SECTION "." KEY) catalog_retains = RETAIN;
 #include "editable_float_parameters.inc"
 #undef NATIVE_EDITABLE_FLOAT
-        if (catalog_retains) continue;
-        if (key != "gamepad.detection_haptics.enabled" &&
-            key != "gamepad.ai_aim.hipfire_multiplier" &&
-            key != "gamepad.ai_aim.aim_response_learning_enabled") return false;
+        if (catalog_retains || independent_of_controller(key)) continue;
+        if (key != "gamepad.ai_aim.aim_response_initial_scale" &&
+            key != "gamepad.ai_aim.body_free_initial_scale" &&
+            key != "gamepad.ai_aim.body_vertical_initial_scale" &&
+            key != "gamepad.ai_aim.ads_free_initial_scale" &&
+            key != "gamepad.ai_aim.ads_vertical_initial_scale" &&
+            key != "gamepad.ai_aim.hipfire_multiplier") return false;
     }
     return true;
 }

@@ -36,6 +36,9 @@ public:
         : config_(config) {}
 
     void reset() noexcept { pending_ = {}; }
+    void set_bodylock_radius(float radius_px) noexcept {
+        config_.bodylock_base_radius_px = radius_px;
+    }
 
     AdsReacquisitionDecision on_input(
         const AimScopeSnapshot& scope,

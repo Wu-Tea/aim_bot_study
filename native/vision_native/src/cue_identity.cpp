@@ -2,6 +2,9 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#if defined(_M_X64) || defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 namespace vision_native {
 namespace {
@@ -40,6 +43,22 @@ const std::vector<CueObservation>& CueDetector::detect(const unsigned char* pixe
     if(regions && regions->empty())return observations_;
     constexpr unsigned char unknown=255;
     mask_.assign(std::size_t(width)*height,unknown);
+#if defined(_M_X64) || defined(__SSE2__)
+    // For magenta, 255*(max(R,B)-G) >= saturation_min * value_min.
+    // Test four unaligned BGRA pixels at a time. A possible hit still goes
+    // through the exact palette test and the usual connected-component walk.
+    const bool magenta=format==PixelFormat::BGRA8 && enemy_color_.fast_sector==1;
+    const int delta=(std::clamp(enemy_color_.saturation_min,0,255)*
+                     std::clamp(enemy_color_.value_min,0,255)+254)/255;
+    const __m128i threshold=_mm_set1_epi32(std::max(0,delta-1));
+    const auto skip_group=[&](const unsigned char* ptr) {
+        const auto bgra=_mm_loadu_si128(reinterpret_cast<const __m128i*>(ptr));
+        const auto high=_mm_max_epu8(bgra,_mm_srli_epi32(bgra,16));
+        const auto diff=_mm_subs_epu8(high,_mm_srli_epi32(bgra,8));
+        const auto values=_mm_and_si128(diff,_mm_set1_epi32(255));
+        return !_mm_movemask_epi8(_mm_cmpgt_epi32(values,threshold));
+    };
+#endif
     const auto color_at = [&](int x,int y) {
         auto& value=mask_[y*width+x];
         if (value==unknown) value=static_cast<unsigned char>(enemy_color(
@@ -76,6 +95,13 @@ const std::vector<CueObservation>& CueDetector::detect(const unsigned char* pixe
         seed_spans_.resize(merged);
       }
       for(const auto span:seed_spans_) for(int seed_x=span.first;seed_x<span.second;++seed_x) {
+#if defined(_M_X64) || defined(__SSE2__)
+        if (magenta && span.second-seed_x>=4 &&
+            skip_group(pixels+std::size_t(seed_y)*pitch+std::size_t(seed_x)*4)) {
+            seed_x+=3;
+            continue;
+        }
+#endif
         const int start=seed_y*width+seed_x;
         const int color = color_at(seed_x,seed_y);
         if (!color) continue;

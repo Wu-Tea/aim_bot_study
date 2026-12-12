@@ -1,4 +1,5 @@
 #pragma once
+#include "pipeline_contract/scene_motion.h"
 
 #include "common_native/screen_geometry.h"
 
@@ -50,6 +51,7 @@ struct VisionCandidate {
 };
 
 struct VisionObservationBatch {
+    pipeline_contract::SceneMotionX scene_motion{};
     std::uint64_t motion_cue_id = 0;
     Vec2f motion_cue_px{};
     std::uint64_t frame_id = 0;
@@ -65,6 +67,8 @@ struct VisionObservationBatch {
     // selector-owned generation. Zero means unavailable.
     std::uint64_t selector_target_generation = 0;
     bool selector_target_changed = false;
+    bool selector_range_transfer = false;
+    std::uint64_t directed_pickup_epoch = 0;
     bool selector_enemy_cue_current = false;
     bool selector_enemy_identity_confirmed = false;
     bool selector_enemy_cue_checked = false;
@@ -72,6 +76,9 @@ struct VisionObservationBatch {
     // without fabricating a detector observation id. The coordinator must
     // validate the existing identity/generation before consuming it.
     bool selector_cue_continuation = false;
+    // Explicit selector-owned unpaired cue acquisition. Its configured point
+    // has no body geometry and never grants fire authority.
+    bool selector_cue_acquisition = false;
     bool roi_fallback = false;
     bool fire_requested = false;
     bool observed_fire_eligible = false;

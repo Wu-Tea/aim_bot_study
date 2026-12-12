@@ -1,4 +1,6 @@
 #include "native_gamepad_controller.h"
+#include "manual_stick_translation.h"
+#include "transfer_manual_authority.h"
 #include "bodylock_feedback_geometry.h"
 #include "output_composer.h"
 #include "../tracking_native/tracker_authority.h"
@@ -13,6 +15,26 @@ namespace controller_native {
 namespace {
 
 constexpr float kCueHoldReducedForceMaxTargetHeightRatio = 0.12f;
+
+pipeline_contract::Vec2f limit_assist_response(
+    pipeline_contract::Vec2f stick, pipeline_contract::Vec2f limits,
+    const AimResponseCurveConfig& curve) noexcept {
+    if (stick.x == 0.f && stick.y == 0.f) return stick;
+    auto response = forward_aim_response_curve(stick, curve);
+    const bool clear_x = limits.x <= 0.f && stick.x != 0.f;
+    const bool clear_y = limits.y <= 0.f && stick.y != 0.f;
+    if (clear_x) response.x = 0.f;
+    if (clear_y) response.y = 0.f;
+    const float fraction = std::hypot(limits.x > 0.f ? response.x / limits.x : 0.f,
+                                      limits.y > 0.f ? response.y / limits.y : 0.f);
+    if (fraction > 1.f) {
+        response.x /= fraction;
+        response.y /= fraction;
+    } else if (!clear_x && !clear_y) {
+        return stick;
+    }
+    return inverse_aim_response_curve(response, curve);
+}
 
 float cue_hold_bodylock_force_scale(
     const GamepadAiAimConfig& config,
@@ -107,6 +129,10 @@ TargetCoordinatorConfig coordinator_config(const GamepadRuntimeConfig& config) {
         !config.ai_aim.adapter_direct_mouse_manual ? 32.f : 0.f;
     result.settle_radius_px = config.ai_aim.normalized_assist_parameters && !config.ai_aim.adapter_direct_mouse_manual
         ? config.ai_aim.arrival_radius_px : std::max(1.0f, config.ai_aim.ads_completion_radius_px);
+    result.ads_arrival_radius_px = config.ai_aim.normalized_assist_parameters && !config.ai_aim.adapter_direct_mouse_manual
+        ? config.ai_aim.ads_arrival_radius_px : result.settle_radius_px;
+    result.bodylock_arrival_radius_px = config.ai_aim.normalized_assist_parameters && !config.ai_aim.adapter_direct_mouse_manual
+        ? config.ai_aim.bodylock_arrival_radius_px : result.settle_radius_px;
     result.settle_frames = static_cast<std::uint32_t>(
         std::max(1, config.ai_aim.ads_completion_fresh_frames));
     result.ads_nominal_acquisition_ms = std::max(
@@ -119,9 +145,9 @@ TargetCoordinatorConfig coordinator_config(const GamepadRuntimeConfig& config) {
     result.ads_pickup_base_radius_px = std::max(
         0.0f, config.ai_aim.ads_pickup_base_radius_px);
     result.bodylock_activation_radius_px = std::max(
-        result.settle_radius_px, config.ai_aim.body_lock_activation_box_px);
+        result.bodylock_arrival_radius_px, config.ai_aim.body_lock_activation_box_px);
     result.bodylock_exit_radius_px = std::max(
-        result.settle_radius_px * 2.0f,
+        result.bodylock_arrival_radius_px * 2.0f,
         config.ai_aim.body_lock_box_tolerance_px * 3.0f);
     result.desired_point_traversal_ms =
         config.ai_aim.desired_point_traversal_ms;
@@ -148,15 +174,19 @@ AdsAcquisitionControllerConfig ads_config(const GamepadRuntimeConfig& config) {
         static_cast<float>(config.ai_aim.ads_snap_window_ms) / 1000.0f,
         0.060f,
         0.350f);
+    if (config.ai_aim.adapter_independent_mouse_response) {
+        result.force_headroom = 1.f;
+        result.arrival_horizon_seconds = config.ai_aim.ads_response_time_ms / 1000.f;
+    }
     if (config.ai_aim.normalized_assist_parameters && !config.ai_aim.adapter_direct_mouse_manual) {
         result.range_position_response = true;
-        result.minimum_position_stick = config.ai_aim.minimum_position_stick;
+        result.minimum_position_stick = config.ai_aim.ads_minimum_position_stick;
         result.max_force_x = config.ai_aim.ads_output_limit_x;
         result.max_force_y = config.ai_aim.ads_output_limit_y;
         result.force_headroom = 1.0f;
         result.arrival_horizon_seconds = config.ai_aim.ads_response_time_ms / 1000.0f;
     }
-    result.response_curve = config.aim_response_curve;
+    result.response_curve = controller_response_curve(config);
     return result;
 }
 
@@ -171,7 +201,7 @@ BodylockFollowControllerConfig bodylock_config(const GamepadRuntimeConfig& confi
     result.feedback_range_y_px = result.feedback_range_x_px;
     if (config.ai_aim.normalized_assist_parameters && !config.ai_aim.adapter_direct_mouse_manual) {
         result.range_position_response = true;
-        result.minimum_position_stick = config.ai_aim.minimum_position_stick;
+        result.minimum_position_stick = config.ai_aim.bodylock_minimum_position_stick;
         result.max_force_x = config.ai_aim.bodylock_output_limit_x;
         result.max_force_y = config.ai_aim.bodylock_output_limit_y;
         result.response_time_x_seconds = config.ai_aim.bodylock_response_time_x_ms / 1000.0f;
@@ -180,30 +210,31 @@ BodylockFollowControllerConfig bodylock_config(const GamepadRuntimeConfig& confi
             config.ai_aim.aim_response_effect_delay_ms, 0.f, 30.f) / 1000.f;
     }
     result.feedforward_gain = 0.72f;
+    if (config.ai_aim.adapter_independent_mouse_response) {
+        result.response_time_x_seconds = config.ai_aim.bodylock_response_time_x_ms / 1000.f;
+        result.response_time_y_seconds = config.ai_aim.bodylock_response_time_y_ms / 1000.f;
+    }
     if (config.ai_aim.adapter_direct_mouse_manual)
         result.bodylock_point_tolerance_px = config.ai_aim.adapter_bodylock_point_tolerance_px;
-    result.response_curve = config.aim_response_curve;
+    result.response_curve = controller_response_curve(config);
     return result;
 }
 
 float initial_response_scale(const GamepadRuntimeConfig& config) {
-    // A learned-response prior is separate from the calibrated baseline that
-    // defines the BodyLock horizon. Mouse adapters retain their own calibration.
+    // Explicit user calibration is the only control gain. Passive measurement
+    // never replaces it. Mouse adapters retain their own calibration.
     return !config.ai_aim.adapter_direct_mouse_manual &&
             config.ai_aim.aim_response_initial_scale > 0.0f
         ? config.ai_aim.aim_response_initial_scale
         : config.ai_aim.adapter_response_px_per_second;
 }
 
-AimResponseEstimatorConfig response_estimator_config(const GamepadRuntimeConfig& config) {
-    AimResponseEstimatorConfig result{};
-    result.fallback_scale = initial_response_scale(config);
-    if (!config.ai_aim.adapter_direct_mouse_manual) {
-        if (config.ai_aim.body_free_initial_scale > 0.0f)
-            result.fallback_scale = config.ai_aim.body_free_initial_scale;
-        result.slow_fallback_scale = config.ai_aim.body_slow_initial_scale;
-    }
-    return result;
+pipeline_contract::Vec2f configured_response(const GamepadRuntimeConfig& config, bool ads) {
+    const float value = ads ? config.ai_aim.ads_free_initial_scale : config.ai_aim.body_free_initial_scale;
+    const float x = !config.ai_aim.adapter_direct_mouse_manual && value > 0.f
+        ? value : initial_response_scale(config);
+    const float y = ads ? config.ai_aim.ads_vertical_initial_scale : config.ai_aim.body_vertical_initial_scale;
+    return {x, !config.ai_aim.adapter_direct_mouse_manual && y > 0.f ? y : x};
 }
 
 AimDynamicsShaperConfig dynamics_config(const GamepadRuntimeConfig& config) {
@@ -214,22 +245,6 @@ AimDynamicsShaperConfig dynamics_config(const GamepadRuntimeConfig& config) {
         result.bodylock_max_force={config.ai_aim.body_lock_max_ai_force,config.ai_aim.body_lock_max_ai_force_y};
         result.bodylock_authority_budget_scale=config.ai_aim.adapter_force_budget_scale;
     }
-    return result;
-}
-
-AimResponseEstimatorConfig ads_response_estimator_config(const GamepadRuntimeConfig& config) {
-    AimResponseEstimatorConfig result{};
-    result.fallback_scale = initial_response_scale(config);
-    if (!config.ai_aim.adapter_direct_mouse_manual) {
-        if (config.ai_aim.ads_free_initial_scale > 0.0f)
-            result.fallback_scale = config.ai_aim.ads_free_initial_scale;
-        result.slow_fallback_scale = config.ai_aim.ads_slow_initial_scale;
-    }
-    // ADS needs accumulated evidence, but should approach a measured
-    // slowdown conservatively before it is allowed to replace the established
-    // response estimate used by the rest of the controller.
-    result.scale_alpha = 0.04f;
-    result.confidence_alpha = 0.02f;
     return result;
 }
 
@@ -271,8 +286,6 @@ NativeGamepadController::NativeGamepadController(
     : config_(config),
       intent_filter_(intent_filter_config(config)),
       target_coordinator_(coordinator_config(config)),
-      aim_response_estimator_(response_estimator_config(config)),
-      ads_response_estimator_(ads_response_estimator_config(config)),
       ads_controller_(ads_config(config)),
       ads_reacquisition_reducer_({
           config.ai_aim.body_lock_activation_box_px,
@@ -298,7 +311,7 @@ void NativeGamepadController::reset() {
     operation_intent_classifier_.reset();
     last_operation_intent_ = {};
     target_coordinator_.reset();
-    clear_learning();
+    reset_response_history();
     nonfiring_pov_motion_snapshot_ = {};
     nonfiring_pov_error_snapshot_ = {};
     nonfiring_pov_left_stick_ = {};
@@ -313,8 +326,6 @@ void NativeGamepadController::reset() {
     input_edge_reducer_.reset();
     aim_scope_reducer_.reset();
     auto_fire_gate_.reset();
-    touchpad_fire_.reset();
-    touchpad_triangle_.reset();
     pending_snapshot_ = {};
     has_pending_snapshot_ = false;
     activation_reducer_.reset();
@@ -336,6 +347,7 @@ void NativeGamepadController::reset() {
     last_acquisition_trace_ = {};
     acquisition_trace_target_id_ = 0;
     last_output_components_ = {};
+    last_pre_recoil_response_ = {};
     last_frame_vision_state_ = {};
     last_target_plan_ = {};
     last_ai_aim_mode_ = "manual";
@@ -346,33 +358,19 @@ void NativeGamepadController::submit_vision_snapshot(const ControllerVisionSnaps
     has_pending_snapshot_ = true;
 }
 
-std::array<AimResponseEstimate, 4> NativeGamepadController::learning_snapshot() const noexcept {
-    return {aim_response_estimator_.learning_region(false), aim_response_estimator_.learning_region(true),
-        ads_response_estimator_.learning_region(false), ads_response_estimator_.learning_region(true)};
-}
-
-void NativeGamepadController::clear_learning() noexcept {
+void NativeGamepadController::reset_response_history() noexcept {
     capture_evidence_.reset();
-    camera_alignment_.reset();
     aim_response_effect_delay_seconds_=std::clamp(config_.ai_aim.aim_response_effect_delay_ms,0.f,30.f)*.001;
-    aim_response_estimator_.reset();
-    ads_response_estimator_.reset();
     aim_response_command_history_ = {};
     aim_response_history_begin_ = aim_response_history_count_ = 0;
-    last_aim_response_frame_id_ = last_aim_response_target_id_ = last_ads_response_epoch_ = 0;
-    last_aim_response_capture_seconds_ = 0.0;
-    last_aim_response_source_error_px_ = {};
-    last_aim_response_motion_anchor_error_px_ = {};
-    has_last_aim_response_motion_anchor_ = false;
-    last_aim_response_motion_cue_id_ = 0;
-    has_last_aim_response_observation_ = false;
+    last_motion_frame_ = 0;
     motion_observation_anchor_ = {};
     bodylock_target_motion_observer_.reset();
     // ACKs, frame pairs and excitation anchors from the old configuration may
     // not become samples for the new one. Target and ADS state stay owned.
 }
 
-void NativeGamepadController::apply_hot_config(const GamepadRuntimeConfig& config, bool preserve_learning) {
+void NativeGamepadController::apply_hot_config(const GamepadRuntimeConfig& config, bool preserve_motion_history) {
     // The catalog owns hot float copies; explicit copies below cover other
     // settings and resolved compatibility values.
 #define NATIVE_EDITABLE_FLOAT(SECTION, KEY, MEMBER, NAME, DEFAULT, MIN, MAX, HOT, RETAIN) if (HOT) config_.MEMBER = config.MEMBER;
@@ -381,11 +379,10 @@ void NativeGamepadController::apply_hot_config(const GamepadRuntimeConfig& confi
     intent_filter_.reconfigure(intent_filter_config(config_));
     config_.ai_aim.aim_response_initial_scale = config.ai_aim.aim_response_initial_scale;
     config_.ai_aim.body_free_initial_scale = config.ai_aim.body_free_initial_scale;
-    config_.ai_aim.body_slow_initial_scale = config.ai_aim.body_slow_initial_scale;
+    config_.ai_aim.body_vertical_initial_scale = config.ai_aim.body_vertical_initial_scale;
     config_.ai_aim.ads_free_initial_scale = config.ai_aim.ads_free_initial_scale;
-    config_.ai_aim.ads_slow_initial_scale = config.ai_aim.ads_slow_initial_scale;
+    config_.ai_aim.ads_vertical_initial_scale = config.ai_aim.ads_vertical_initial_scale;
     config_.ai_aim.hipfire_multiplier = config.ai_aim.hipfire_multiplier;
-    config_.ai_aim.aim_response_learning_enabled = config.ai_aim.aim_response_learning_enabled;
     config_.ai_aim.ads_snap_max_ai_force = config.ai_aim.ads_snap_max_ai_force;
     config_.ai_aim.ads_snap_max_ai_force_y = config.ai_aim.ads_snap_max_ai_force_y;
     config_.recoil.enabled = config.recoil.enabled;
@@ -395,15 +392,19 @@ void NativeGamepadController::apply_hot_config(const GamepadRuntimeConfig& confi
     config_.ai_aim.normalized_assist_parameters = config.ai_aim.normalized_assist_parameters;
     config_.ai_aim.body_lock_feedback_distance_px = config.ai_aim.body_lock_feedback_distance_px;
     config_.ai_aim.body_lock_box_tolerance_px = config.ai_aim.body_lock_box_tolerance_px;
+    // Keep the active identity, ADS epoch and any pending post-press sample.
+    target_coordinator_.update_radii(coordinator_config(config_));
+    ads_reacquisition_reducer_.set_bodylock_radius(config_.ai_aim.body_lock_activation_box_px);
+    config_.aim_response_curve = config.aim_response_curve;
+    config_.follow_response_curve = config.follow_response_curve;
+    config_.output_transfer = config.output_transfer;
+    config_.output_curve_name = config.output_curve_name;
     ads_controller_ = AdsAcquisitionController(ads_config(config_));
     bodylock_controller_ = BodylockFollowController(bodylock_config(config_));
     recoil_ = RecoilReducer(config_.recoil);
     auto_fire_gate_.reconfigure(config_.auto_fire, config_.ai_aim);
-    if (!preserve_learning) {
-        // Install the new priors and invalidate old evidence as one decision.
-        aim_response_estimator_ = AimResponseEstimator(response_estimator_config(config_));
-        ads_response_estimator_ = AdsResponseEstimator(ads_response_estimator_config(config_));
-        clear_learning();
+    if (!preserve_motion_history) {
+        reset_response_history();
     }
 }
 
@@ -411,6 +412,7 @@ pipeline_contract::VisionObservationBatch NativeGamepadController::observation_b
     const ControllerVisionSnapshot& snapshot) const noexcept {
     pipeline_contract::VisionObservationBatch batch{};
     batch.frame_id = snapshot.frame_id;
+    batch.scene_motion = snapshot.scene_motion;
     batch.preferred_source_id = snapshot.selected_observation_id;
     batch.source_time_seconds = snapshot.capture_time_seconds;
     batch.publish_time_seconds = snapshot.ready_time_seconds;
@@ -421,19 +423,26 @@ pipeline_contract::VisionObservationBatch NativeGamepadController::observation_b
     batch.capture_fresh = snapshot.frame_updated || snapshot.state.fresh_observation;
     batch.selector_identity_protocol = snapshot.selector_identity_protocol;
     batch.selector_target_generation = snapshot.selector_target_generation;
+    batch.selector_range_transfer = snapshot.selector_range_transfer;
+    batch.directed_pickup_epoch = snapshot.directed_pickup_epoch;
     batch.selector_target_changed = snapshot.selector_target_changed;
     batch.selector_enemy_cue_current = snapshot.enemy_cue_current;
     batch.motion_cue_id = snapshot.motion_cue_id;
     batch.motion_cue_px = snapshot.motion_cue_px;
     batch.selector_enemy_identity_confirmed = snapshot.enemy_identity_confirmed;
-    batch.selector_cue_continuation =
+    batch.selector_cue_acquisition = snapshot.selector_identity_protocol &&
+        snapshot.selector_target_generation != 0 && snapshot.selected_observation_id == 0 &&
+        snapshot.state.has_target && snapshot.state.aim_authority &&
+        !snapshot.state.has_body_box && snapshot.enemy_cue_current &&
+        snapshot.state.target_tier == "cue_unpaired";
+    batch.selector_cue_continuation = batch.selector_cue_acquisition || (
         snapshot.selector_identity_protocol &&
         snapshot.selector_target_generation != 0 &&
         !snapshot.selector_target_changed &&
         snapshot.selected_observation_id == 0 &&
         snapshot.state.has_target && snapshot.state.aim_authority &&
         tracking_native::is_cue_hold_observation(
-            snapshot.state.target_tier);
+            snapshot.state.target_tier));
     batch.fire_requested = snapshot.state.auto_fire_requested;
     batch.observed_fire_eligible = snapshot.state.fire_authority &&
         (snapshot.state.target_tier == "strong" ||
@@ -446,8 +455,15 @@ pipeline_contract::VisionObservationBatch NativeGamepadController::observation_b
     if (!batch.selector_cue_continuation) {
         const auto limit = std::min<std::size_t>(
             snapshot.candidates.size(), pipeline_contract::kMaxVisionCandidates);
+        // Capacity bounds transport, not selector ownership. If the selected
+        // person is beyond the retained prefix, reserve its final slot instead
+        // of dropping the only candidate that owns current control geometry.
+        const auto selected_tail = std::find_if(
+            snapshot.candidates.begin() + limit, snapshot.candidates.end(),
+            [&](const auto& value) { return value.id == snapshot.selected_observation_id; });
         for (std::size_t index = 0; index < limit; ++index) {
-            const auto& source = snapshot.candidates[index];
+            const auto& source = index + 1 == limit && selected_tail != snapshot.candidates.end()
+                ? *selected_tail : snapshot.candidates[index];
             if (!source.valid || source.is_friendly) continue;
             auto& destination = batch.candidates[batch.count++];
             destination.source_id = source.id;
@@ -625,8 +641,7 @@ const NativeControlTickPreparation& NativeGamepadController::begin_tick(
         config_.rb_counts_as_aiming,
         &next_command_sequence_,
         config_.ai_aim.ads_scope_ready_trigger, config_.auto_fire.manual_fire_input,
-        config_.ai_aim.ads_activation_trigger,
-        !config_.ai_aim.adapter_direct_mouse_manual && TouchpadFire::requested(physical));
+        config_.ai_aim.ads_activation_trigger);
     const AimScopeSnapshot scope = aim_scope_reducer_.reduce(
         input_edges,
         config_.auto_fire.manual_fire_activates_ai_aim, now);
@@ -669,6 +684,8 @@ const NativeControlTickPreparation& NativeGamepadController::begin_tick(
     last_tick_preparation_.intent = sampled_intent_;
     last_tick_preparation_.input_cause = input_edges.cause_event;
     last_tick_preparation_.acquisition_rearmed = acquisition_rearm;
+    last_tick_preparation_.directed_pickup_epoch = scope.physical_ads_active &&
+        pipeline_contract::owns_ads_task(activation) && sampled_intent_.independent_right_axes ? ads_epoch_ : 0;
     return last_tick_preparation_;
 }
 
@@ -680,7 +697,8 @@ GamepadOutputState NativeGamepadController::build_output(
 
 GamepadOutputState NativeGamepadController::build_output_from_sampled_input() {
     ControlFrame frame = resolve_control_frame();
-    OutputComposer composer(config_.output_transfer);
+    OutputComposer composer(final_stick_transfer(config_), config_.ai_aim.adapter_direct_mouse_manual
+        ? AimResponseCurveConfig{} : controller_response_curve(config_));
     if (composer.compose(frame) != OutputComposeStatus::Ok ||
         composer.finalized_output() == nullptr) {
         return {};
@@ -701,15 +719,6 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     const double now = now_seconds();
     const float dt = sampled_dt_seconds_;
     has_sampled_input_ = false;
-    const auto touch_fire = touchpad_fire_.update(
-        config_.ai_aim.adapter_direct_mouse_manual ? PhysicalGamepadState{} : physical,
-        now);
-    // Touch fire disturbs camera-response observations even though this source
-    // deliberately has no recoil compensation. Include pulse gaps as firing.
-    if (touch_fire.requested) last_firing_activity_seconds_ = now;
-    const bool touch_triangle = touchpad_triangle_.update(
-        config_.ai_aim.adapter_direct_mouse_manual ? PhysicalGamepadState{} : physical, now);
-
     const auto controller_tick = pipeline_contract::ControllerTickId::from(
         last_tick_preparation_.tick_id);
     const auto sample_sequence = pipeline_contract::EventSequence::from(
@@ -720,7 +729,8 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     last_pipeline_traces_.clear();
     NativeControllerOutputComponents components{};
     components.physical_stick = {physical.right_x, physical.right_y};
-    components.manual_stick = {physical.right_x, physical.right_y};
+    const auto manual_stick = translate_manual_stick({physical.right_x, physical.right_y}, config_);
+    components.manual_stick = {manual_stick.x, manual_stick.y};
     components.target_final_stick = components.manual_stick;
     components.final_stick = components.manual_stick;
     components.fire_button = manual_fire_pressed(physical);
@@ -752,14 +762,20 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
         last_tick_preparation_.acquisition_rearmed = true;
     }
     TargetControlFeedback control_feedback{};
-    control_feedback.previous_delivered_stick = {
-        last_output_components_.before_recoil_stick.x,
-        last_output_components_.before_recoil_stick.y};
-    const auto aim_response_before_update = aim_response_estimator_.estimate();
-    control_feedback.aim_response_px_per_stick_second =
-        aim_response_before_update.scale_px_per_stick_second;
-    // estimate() already blends toward its safe fallback while confidence is low.
-    control_feedback.aim_response_confidence = aim_response_before_update.confidence;
+    control_feedback.previous_delivered_stick = last_pre_recoil_response_;
+    const bool response_ads = last_tick_preparation_.scope.physical_ads_ready;
+    if (response_ads != response_ads_) {
+        // Camera state, not acquisition/follow stage, owns calibration. A
+        // scope transition cannot join exposure intervals from two cameras.
+        response_ads_ = response_ads;
+        motion_observation_anchor_ = {};
+        bodylock_target_motion_observer_.begin_target(0);
+        aim_response_effect_delay_seconds_ = std::clamp(config_.ai_aim.aim_response_effect_delay_ms,0.f,30.f)*.001;
+    }
+    const auto active_response = configured_response(config_, response_ads);
+    control_feedback.aim_response_px_per_stick_second = active_response.x;
+    control_feedback.aim_response_y_px_per_stick_second = active_response.y;
+    control_feedback.aim_response_confidence = 0.f;
     constexpr double kFiringDisturbanceWindowSeconds = 0.075;
     control_feedback.firing_recently =
         manual_fire_pressed(physical) ||
@@ -790,7 +806,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
             const float seconds=static_cast<float>(continuation_seconds);
             const float scale=std::max(50.f,last_target_plan_.response_scale)*seconds;
             control_feedback.continuation_offset_px={target.x*seconds-tracking.x*scale,
-                                                    target.y*seconds+tracking.y*scale};
+                                                    target.y*seconds+tracking.y*(std::max(50.f,last_target_plan_.response_scale_y)*seconds)};
             control_feedback.continuation_valid=true;
         }
     }
@@ -798,43 +814,10 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
         observations, intent, now, control_feedback);
     const bool canonical_gamepad = config_.ai_aim.normalized_assist_parameters &&
         !config_.ai_aim.adapter_direct_mouse_manual;
-    const float aim_response_zone_weight = aim_response_slow_zone_weight(
-        plan.error_px, plan.ads_target_size_px);
     if (plan.target_id != 0) {
-        const auto localized_response = aim_response_estimator_.estimate(
-            aim_response_zone_weight);
-        plan.response_scale = std::max(
-            50.0f, localized_response.scale_px_per_stick_second);
-        plan.response_confidence = localized_response.confidence;
-        if (plan.mode == pipeline_contract::ControlMode::AdsAcquire ||
-            (canonical_gamepad && last_tick_preparation_.scope.physical_ads_ready)) {
-            // Scope state owns camera calibration. Finishing acquisition does
-            // not change the physical scoped camera or invalidate its model.
-            const auto ads_response = ads_response_estimator_.estimate(
-                aim_response_zone_weight);
-            // Do not replace a mature legacy estimate with an ADS model that
-            // has only primed its history. Eight accepted multi-anchor fits
-            // and 0.35 confidence require repeated, mutually consistent
-            // evidence rather than one apparent slowdown transition.
-            constexpr std::uint32_t kMinimumAdsResponseSamples = 8;
-            constexpr float kMinimumAdsResponseConfidence = 0.35f;
-            // Explicit ADS priors select the ADS model from startup; the
-            // confidence still represents only this run's measured evidence.
-            const bool configured_ads_prior = !config_.ai_aim.adapter_direct_mouse_manual &&
-                (config_.ai_aim.ads_free_initial_scale > 0.0f || config_.ai_aim.ads_slow_initial_scale > 0.0f);
-            if (configured_ads_prior || (ads_response.accepted_samples >=
-                    kMinimumAdsResponseSamples &&
-                ads_response.confidence >=
-                    kMinimumAdsResponseConfidence)) {
-                plan.response_scale = std::max(
-                    50.0f, ads_response.scale_px_per_stick_second);
-                plan.response_confidence = ads_response.confidence;
-            }
-        }
-    }
-    if (canonical_gamepad && camera_alignment_.estimate().valid) {
-        plan.response_scale = camera_alignment_.estimate().response;
-        aim_response_effect_delay_seconds_ = camera_alignment_.estimate().delay_seconds;
+        plan.response_scale = std::max(50.0f, active_response.x);
+        plan.response_scale_y = std::max(50.f,active_response.y);
+        plan.response_confidence = 0.f;
     }
     if (plan.cue_continuation) {
         // A same-generation cue may continue ADS identity, but must not create
@@ -916,10 +899,9 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
         plan.selector_target_generation;
     last_acquisition_trace_.selector_target_changed =
         plan.selector_target_changed;
-    const bool new_observed_frame = observations.count > 0 &&
-        !plan.cue_continuation &&
-        observations.frame_id != 0 &&
-        observations.frame_id != last_aim_response_frame_id_;
+    const bool new_observed_frame = observations.count > 0 && !plan.cue_continuation &&
+        observations.frame_id != 0 && observations.frame_id != last_motion_frame_;
+    if (new_observed_frame) last_motion_frame_ = observations.frame_id;
     const double capture_seconds = observations.source_time_seconds;
     pipeline_contract::Vec2f motion_anchor_error_px{};
     bool has_motion_anchor = false;
@@ -963,128 +945,10 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
         motion_anchor_error_px = {observations.motion_cue_px.x-screen_center.x,
                                   observations.motion_cue_px.y-screen_center.y};
     }
-    if (new_observed_frame) {
-        bool advance_response_anchor = true;
-        const bool same_response_target =
-            has_last_aim_response_observation_ &&
-            plan.target_id != 0 &&
-            plan.target_id == last_aim_response_target_id_;
-        if (!same_response_target) {
-            aim_response_estimator_.begin_target(plan.target_id);
-            ads_response_estimator_.begin_target(plan.target_id);
-        } else {
-            if (plan.mode == pipeline_contract::ControlMode::AdsAcquire &&
-                plan.physical_ads_epoch != 0 &&
-                plan.physical_ads_epoch != last_ads_response_epoch_) {
-                // Preserve learned weapon response, but never regress a new
-                // physical ADS event against anchors from an older token or
-                // an intervening BodyLock interval.
-                ads_response_estimator_.begin_target(plan.target_id);
-            }
-            const double interval_seconds =
-                capture_seconds - last_aim_response_capture_seconds_;
-            // The estimators own a minimum measurement duration. Keep the
-            // source anchor until that duration is available; replacing it on
-            // every rejected high-rate frame starves estimation indefinitely.
-            // Invalid time and a new ADS epoch must prime a new interval.
-            advance_response_anchor = !std::isfinite(interval_seconds) ||
-                interval_seconds <= 0.0 ||
-                static_cast<float>(interval_seconds) >=
-                    AimResponseEstimatorConfig{}.minimum_interval_seconds ||
-                (plan.mode == pipeline_contract::ControlMode::AdsAcquire &&
-                 plan.physical_ads_epoch != last_ads_response_epoch_);
-            pipeline_contract::Vec2f average_stick{};
-            pipeline_contract::Vec2f average_tracking_stick{};
-            bool manual_ambiguous = false;
-            const bool command_window_available =
-                advance_response_anchor &&
-                std::isfinite(interval_seconds) && interval_seconds > 0.0 &&
-                average_aim_response_command(
-                    last_aim_response_capture_seconds_ -
-                        aim_response_effect_delay_seconds_,
-                    capture_seconds - aim_response_effect_delay_seconds_,
-                    &average_stick,
-                    &average_tracking_stick,
-                    &manual_ambiguous);
-            if (command_window_available && motion_cue_id==last_aim_response_motion_cue_id_) {
-                // Corresponding person pixels measure camera/target motion;
-                // a semantic box-derived aim point can shift as box geometry
-                // changes even when those pixels do not. Keep D and geometry
-                // ownership out of this derivative. Legacy observations with
-                // no supported correspondence retain their source-point
-                // measurement; never subtract one domain from the other.
-                const bool pixel_pair = has_motion_anchor &&
-                    has_last_aim_response_motion_anchor_;
-                const auto measured_position = pixel_pair
-                    ? motion_anchor_error_px : source_error_px;
-                const auto previous_position = pixel_pair
-                    ? last_aim_response_motion_anchor_error_px_
-                    : last_aim_response_source_error_px_;
-                const pipeline_contract::Vec2f observed_error_rate{
-                    static_cast<float>(
-                        (measured_position.x - previous_position.x) /
-                        interval_seconds),
-                    static_cast<float>(
-                        (measured_position.y - previous_position.y) /
-                        interval_seconds),
-                };
-                if (config_.ai_aim.aim_response_learning_enabled) {
-                    aim_response_estimator_.update({
-                        average_stick,
-                        observed_error_rate,
-                        plan.target_id,
-                        static_cast<float>(interval_seconds),
-                        plan.reliability,
-                        // Manual/fire ambiguity is rejected by the causally
-                        // aligned command ledger instead of target acceleration.
-                        0.0f,
-                        aim_response_zone_weight,
-                        plan.lifecycle ==
-                            pipeline_contract::TargetLifecycle::Observed,
-                        manual_ambiguous,
-                    });
-                }
-                if (config_.ai_aim.aim_response_learning_enabled &&
-                    plan.mode == pipeline_contract::ControlMode::AdsAcquire) {
-                    ads_response_estimator_.update({
-                        average_stick,
-                        observed_error_rate,
-                        plan.target_id,
-                        static_cast<float>(interval_seconds),
-                        plan.reliability,
-                        0.0f,
-                        aim_response_zone_weight,
-                        plan.lifecycle ==
-                            pipeline_contract::TargetLifecycle::Observed,
-                        manual_ambiguous,
-                    });
-                }
-            }
-        }
-        last_aim_response_frame_id_ = observations.frame_id;
-        if (plan.mode == pipeline_contract::ControlMode::AdsAcquire &&
-            plan.physical_ads_epoch != 0) {
-            last_ads_response_epoch_ = plan.physical_ads_epoch;
-        }
-        if (advance_response_anchor) {
-            last_aim_response_target_id_ = plan.target_id;
-            last_aim_response_capture_seconds_ = capture_seconds;
-            last_aim_response_source_error_px_ = source_error_px;
-            last_aim_response_motion_anchor_error_px_ = motion_anchor_error_px;
-            has_last_aim_response_motion_anchor_ = has_motion_anchor;
-            last_aim_response_motion_cue_id_ = motion_cue_id;
-            has_last_aim_response_observation_ = plan.target_id != 0 &&
-                std::isfinite(capture_seconds) &&
-                pipeline_contract::finite(source_error_px);
-        }
-    }
     // A persistent marker spans person/hold changes without changing motion
     // coordinates. Other references still require their own capture pair.
-    // Response calibration above requires a direct person, even with a cue.
     if (plan.direct_person_observation || plan.current_cue_observation) {
-        // Use a motion-owned capture pair. Response identification deliberately
-        // accumulates longer evidence, but it must not halve motion updates at
-        // 220 Hz merely because 1/220 s is shorter than its 5 ms window.
+        // Use capture-aligned motion samples, independently of controller ticks.
         auto& motion_anchor = motion_observation_anchor_;
         if (motion_anchor.target_id != plan.target_id || motion_anchor.cue_id != motion_cue_id)
             bodylock_target_motion_observer_.begin_target(plan.target_id);
@@ -1108,36 +972,6 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
                 const bool pixel_pair = has_motion_anchor && motion_anchor.has_motion_anchor;
                 const auto current = pixel_pair ? motion_anchor_error_px : source_error_px;
                 const auto previous = pixel_pair ? motion_anchor.motion_anchor_error_px : motion_anchor.source_error_px;
-                if (canonical_gamepad && config_.ai_aim.aim_response_learning_enabled &&
-                    plan.direct_person_observation && !disturbed && plan.reliability >= .75f) {
-                    // This physical fit observes the complete delivered vector.
-                    // Known manual input is excitation, not unknown camera work.
-                    // Weapon disturbance still invalidates every fitted interval;
-                    // the legacy estimators above keep their ambiguity policy.
-                    CameraResponseAlignment::Commands commands{};
-                    bool complete = true;
-                    for(int lag=0;lag<CameraResponseAlignment::delay_count;++lag) {
-                        pipeline_contract::Vec2f unused{};bool uncertain=false, disturbance=false;
-                        complete = average_aim_response_command(
-                            motion_anchor.capture_seconds-lag*.001,
-                            capture_seconds-lag*.001, &commands[lag], &unused, &uncertain, &disturbance) &&
-                            !disturbance && complete;
-                    }
-                    camera_alignment_.begin_target(plan.target_id);
-                    if(complete) camera_alignment_.update(capture_seconds,
-                        {float((current.x-previous.x)/motion_interval),
-                         float((current.y-previous.y)/motion_interval)}, commands);
-                    if(camera_alignment_.estimate().valid) {
-                        plan.response_scale=camera_alignment_.estimate().response;
-                        aim_response_effect_delay_seconds_=camera_alignment_.estimate().delay_seconds;
-                        // Re-align this very observation before estimating target
-                        // motion. A calibration update must not mix time domains.
-                        average_aim_response_command(
-                            motion_anchor.capture_seconds-aim_response_effect_delay_seconds_,
-                            capture_seconds-aim_response_effect_delay_seconds_,
-                            &delivered,&tracking,&ambiguous);
-                    }
-                }
                 auto measured_rate=pipeline_contract::Vec2f{
                     float((current.x-previous.x)/motion_interval),float((current.y-previous.y)/motion_interval)};
                 if(canonical_gamepad) {
@@ -1145,21 +979,30 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
                     capture_evidence_.align_interval(motion_anchor.capture_seconds);
                     capture_evidence_.update(plan.target_id,plan.cue_continuation,pixel_pair,
                         capture_seconds,source_error_px,
-                        {-tracking.x*camera_scale,tracking.y*camera_scale},
-                        plan.response_scale,config_.ai_aim.ai_input_deadzone);
+                        {-tracking.x*camera_scale,tracking.y*(plan.response_scale_y*float(motion_interval))},
+                        plan.response_scale,config_.ai_aim.ai_input_deadzone,plan.response_scale_y);
                 }
+                const auto& scene=observations.scene_motion;
+                const bool scene_valid=canonical_gamepad && response_ads &&
+                    plan.mode==pipeline_contract::ControlMode::AdsAcquire && scene.previous_frame &&
+                    scene.previous_frame==motion_anchor.frame_id;
+                const float scene_dx=scene.translation+scene.scale_delta*previous.x+scene.cross_axis*previous.y;
+                const float relative_x=measured_rate.x-scene_dx/static_cast<float>(motion_interval);
+                components.scene_motion_x_used=scene_valid && std::isfinite(relative_x);
                 bodylock_target_motion_observer_.update({
                     plan.target_id, capture_seconds, static_cast<float>(motion_interval),
                     measured_rate,
                     tracking, plan.response_scale, plan.reliability, plan.direct_person_observation,
-                    motion_cue_id!=0 || plan.current_cue_observation});
+                    motion_cue_id!=0 || plan.current_cue_observation,
+                    canonical_gamepad ? plan.ads_target_size_px.y : 0.f,
+                    canonical_gamepad && response_ads, components.scene_motion_x_used, relative_x, plan.response_scale_y});
             }
         }
         if (advance_motion_anchor) {
             motion_anchor = {plan.target_id, capture_seconds, source_error_px,
                 motion_anchor_error_px, has_motion_anchor,
                 plan.target_id != 0 &&
-                std::isfinite(capture_seconds) && pipeline_contract::finite(source_error_px), plan.cue_continuation, motion_cue_id};
+                std::isfinite(capture_seconds) && pipeline_contract::finite(source_error_px), plan.cue_continuation, motion_cue_id, observations.frame_id};
         }
     }
     if (plan.target_id == 0 ||
@@ -1277,7 +1120,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
             const float response = std::max(50.0f, target_motion.response_px_per_stick_second);
             plan.bodylock_target_motion_px_per_sec = {
                 target_motion.target_motion_stick.x * response,
-                -target_motion.target_motion_stick.y * response,
+                -target_motion.target_motion_stick.y * target_motion.response_y_px_per_stick_second,
             };
         }
     }
@@ -1300,19 +1143,19 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
         if(average_aim_response_command(now-elapsed,now,&actual,&tracking,&ambiguous)) {
             const auto target=plan.bodylock_target_motion_valid
                 ? plan.bodylock_target_motion_px_per_sec : pipeline_contract::Vec2f{};
-            const pipeline_contract::Vec2f sustaining{target.x/response,-target.y/response};
-            const auto tail=dynamics_shaper_.stopping_work(sustaining,config_.aim_response_curve);
+            const pipeline_contract::Vec2f sustaining{target.x/response,-target.y/plan.response_scale_y};
+            const auto tail=dynamics_shaper_.stopping_work(sustaining,controller_response_curve(config_));
             plan.position_stopping_reserve_px={
                 (tracking.x-sustaining.x)*response*elapsed+tail.x*response,
-                -(tracking.y-sustaining.y)*response*elapsed-tail.y*response};
+                -(tracking.y-sustaining.y)*plan.response_scale_y*elapsed-tail.y*plan.response_scale_y};
             plan.camera_effect_delay_seconds=float(aim_response_effect_delay_seconds_);
         }
     }
     components.closing_rate_px_per_sec={plan.error_rate_px_per_sec.x,plan.error_rate_px_per_sec.y};
     components.stopping_reserve_px={plan.position_stopping_reserve_px.x,plan.position_stopping_reserve_px.y};
     components.camera_response_scale=plan.response_scale;
+    components.camera_response_scale_y=plan.response_scale_y;
     components.camera_effect_delay_ms=float(aim_response_effect_delay_seconds_*1000);
-    components.camera_alignment_valid=camera_alignment_.estimate().valid;
     last_target_plan_ = plan;
     resolved_visual_source_seconds_ = now - static_cast<double>(plan.source_capture_age_ms) * .001;
     last_frame_vision_state_ = vision_state_from_plan(
@@ -1337,16 +1180,39 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
         requested = bodylock_diagnostics.stick;
     }
     auto shaping_request = requested;
-    if (canonical_gamepad && !last_tick_preparation_.scope.physical_ads_ready) {
-        shaping_request.x = clamp_unit(shaping_request.x * hipfire_ratio);
-        shaping_request.y = clamp_unit(shaping_request.y * hipfire_ratio);
+    if (canonical_gamepad && !last_tick_preparation_.scope.physical_ads_ready && hipfire_ratio != 1.f) {
+        auto response = normalized_aim_response_curve(shaping_request, controller_response_curve(config_));
+        response.x *= hipfire_ratio;
+        response.y *= hipfire_ratio;
+        shaping_request = normalized_aim_response_curve(response, controller_response_curve(config_), true);
     }
     shaped = dynamics_shaper_.shape(shaping_request, plan, dt);
+    const bool limit_assist = canonical_gamepad &&
+        plan.mode != pipeline_contract::ControlMode::Manual;
+    const auto& aim_curve = controller_response_curve(config_);
+    const auto& aim = config_.ai_aim;
+    const auto assist_limits = plan.mode == pipeline_contract::ControlMode::AdsAcquire
+        ? pipeline_contract::Vec2f{aim.ads_output_limit_x, aim.ads_output_limit_y}
+        : pipeline_contract::Vec2f{aim.bodylock_output_limit_x, aim.bodylock_output_limit_y};
+    if (limit_assist) {
+        // Slew and mode handoffs retain work in stick coordinates. Project
+        // that state back into the current profile's camera-response envelope.
+        shaped = limit_assist_response(shaped, assist_limits, aim_curve);
+        dynamics_shaper_.adopt(shaped);
+    }
     // Scale only AI, before arbitration. Physical input and recoil stay owned
     // independently; the physical ADS-ready signal selects full ADS strength.
     if (!canonical_gamepad && !last_tick_preparation_.scope.physical_ads_ready && hipfire_ratio != 1.0f) {
         shaped.x = clamp_unit(shaped.x * hipfire_ratio);
         shaped.y = clamp_unit(shaped.y * hipfire_ratio);
+    }
+    if (aim.adapter_independent_mouse_response && plan.mode != pipeline_contract::ControlMode::Manual) {
+        // Retained slew from a different stage must respect this stage's cap.
+        // Physical counts are composed later and never pass through this limit.
+        const auto limits = plan.mode == pipeline_contract::ControlMode::AdsAcquire
+            ? pipeline_contract::Vec2f{aim.ads_snap_max_ai_force, aim.ads_snap_max_ai_force_y}
+            : pipeline_contract::Vec2f{aim.body_lock_max_ai_force, aim.body_lock_max_ai_force_y};
+        shaped = limit_assist_response(shaped, limits, aim_curve);
     }
     if (intent.activation == pipeline_contract::AssistActivation::Application) {
         // Budget the AI proposal before the sole manual/AI arbiter. Physical
@@ -1413,8 +1279,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     AssistControlPhase assist_control_phase = AssistControlPhase::Manual;
     bool assist_handover_requested = false;
     bool assist_handover_braking = false;
-    pipeline_contract::Vec2f pre_recoil_stick{
-        physical.right_x, physical.right_y};
+    pipeline_contract::Vec2f pre_recoil_stick = manual_stick;
     // Mode-specific solvers publish one AI-only desired total. Final
     // manual/AI ownership is decided exactly once here. In particular, ADS is
     // target-first rather than manual+AI addition; BodyLock remains the
@@ -1423,20 +1288,33 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     control_input.activation = last_tick_preparation_.activation;
     control_input.target_authoritative = target_authoritative;
     control_input.fresh_observation = plan.direct_person_observation;
+    control_input.physical_ads_held = last_tick_preparation_.scope.physical_ads_active;
+    control_input.manual_onset_travel = config_.ai_aim.manual_intent_begin;
+    if (canonical_gamepad && plan.direct_person_observation &&
+        pending_snapshot_.directed_pickup_epoch != 0 &&
+        pending_snapshot_.directed_pickup_epoch == last_tick_preparation_.directed_pickup_epoch &&
+        pending_snapshot_.selector_target_generation == plan.selector_target_generation &&
+        pending_snapshot_.frame_id == plan.source_frame_id) {
+        const auto& captured = pending_snapshot_.user_intent;
+        control_input.directed_pickup_direction = {captured.direction.x, -captured.direction.y};
+    }
     control_input.cue_continuation = plan.cue_continuation;
+    control_input.observation_gap = plan.observation_gap;
     control_input.target_id = plan.target_id;
     control_input.selector_target_generation =
         plan.selector_target_generation;
     control_input.now_seconds = now;
-    control_input.target_error_px = plan.error_px;
+    control_input.target_error_px = canonical_gamepad && plan.mode == pipeline_contract::ControlMode::BodyLockFollow
+        ? pipeline_contract::Vec2f{components.control_error_px.x, components.control_error_px.y} : plan.error_px;
     control_input.mode = plan.mode;
     control_input.ads_acquisition_state = plan.ads_acquisition_state;
     control_input.visual_authority = plan.visual_authority;
     // Preserve the firing/downward invariant across short fire-pulse and
     // controller ordering gaps as well as on the physical fire tick.
     control_input.firing = control_feedback.firing_recently;
-    control_input.manual_stick = {
-        physical.right_x, physical.right_y};
+    control_input.manual_stick = {physical.right_x, physical.right_y};
+    control_input.manual_output_stick = manual_stick;
+    control_input.manual_output_available = true;
     control_input.centered_manual_stick = {
         physical.right_x - intent.right_x.neutral_bias,
         physical.right_y - intent.right_y.neutral_bias};
@@ -1444,10 +1322,15 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     control_input.filtered_manual_stick = intent.filtered_right;
     control_input.manual_axis_activity = {
         intent.right_x.activity, intent.right_y.activity};
+    if (canonical_gamepad)
+        control_input.transfer_manual_authority = transfer_manual_authority(pending_snapshot_, plan, intent);
     control_input.ai_stick = {shaped.x, shaped.y};
-    if (canonical_gamepad && target_authoritative) {
-        control_input.ads_manual_work = ads_controller_.cooperative_manual_work(
-            plan, control_input.manual_stick, shaped);
+    if (canonical_gamepad && target_authoritative &&
+        (plan.mode == pipeline_contract::ControlMode::AdsAcquire ||
+         assist_control_state_machine_.has_directed_pickup_gesture() ||
+         control_input.directed_pickup_direction.x != 0.f || control_input.directed_pickup_direction.y != 0.f)) {
+        control_input.position_manual_work = ads_controller_.cooperative_manual_work(
+            plan, manual_stick, shaped);
     }
     control_input.solver_hold_x = bodylock_diagnostics.position_hold_x;
     control_input.solver_hold_y = bodylock_diagnostics.position_hold_y;
@@ -1460,12 +1343,18 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     auto decision = assist_control_state_machine_.update(control_input);
     if (canonical_gamepad) {
         decision.stick = dynamics_shaper_.shape_ownership(
-            decision.stick, control_input.manual_stick, shaped, dt,
+            decision.stick, manual_stick, shaped, dt,
             target_authoritative && !plan.observation_gap &&
                 !decision.handover_requested && !plan.manual_exit_requested,
             decision.target_changed);
-        decision.manual_passthrough_x = std::fabs(decision.stick.x-physical.right_x) <= 1.e-6f;
-        decision.manual_passthrough_y = std::fabs(decision.stick.y-physical.right_y) <= 1.e-6f;
+        // Independent axis ownership can change the radial curve's total
+        // response. Recheck an AI-only command before adding recoil.
+        if (limit_assist && manual_stick.x == 0.f && manual_stick.y == 0.f &&
+            (decision.stick.x != shaped.x || decision.stick.y != shaped.y)) {
+            decision.stick = limit_assist_response(decision.stick, assist_limits, aim_curve);
+        }
+        decision.manual_passthrough_x = std::fabs(decision.stick.x-components.manual_stick.x) <= 1.e-6f;
+        decision.manual_passthrough_y = std::fabs(decision.stick.y-components.manual_stick.y) <= 1.e-6f;
     }
     components.mouse_manual_retention = {decision.mouse_x.retention, decision.mouse_y.retention};
     components.mouse_manual_conflict_x = mouse_manual_conflict_name(decision.mouse_x.conflict);
@@ -1481,7 +1370,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     target_manual_correction_x = decision.manual_correction_x;
     target_manual_correction_y = decision.manual_correction_y;
     {
-        // Operation-pattern model (§4.5): classify what the user is doing this
+        // Operation-pattern model (搂4.5): classify what the user is doing this
         // tick. The classifier is context-conditioned: the same stick push is
         // a recoil pull while firing, a flick during onset toward a new target,
         // a lead when the crosshair rides ahead of a fast target, and simply
@@ -1601,9 +1490,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
         !last_tick_preparation_.scope.physical_ads_active ||
         now >= last_tick_preparation_.scope.physical_ads_started_seconds +
             static_cast<double>(config_.auto_fire.ads_press_delay_ms) / 1000.0;
-    // Explicit touch fire owns the fire cadence while held. Target AutoFire
-    // must not fill its release gaps; use the existing manual takeover policy.
-    fire_input.manual_fire_pressed = manual_fire_pressed(physical) || touch_fire.requested;
+    fire_input.manual_fire_pressed = manual_fire_pressed(physical);
     fire_input.now_seconds = now;
     fire_input.manual_right_x = physical.right_x;
     fire_input.manual_right_y = physical.right_y;
@@ -1634,6 +1521,9 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
 
     components.before_recoil_stick = {
         pre_recoil_stick.x, pre_recoil_stick.y};
+    // The next capture must use this command's response, even if a new
+    // curve is bound before it arrives.
+    last_pre_recoil_response_ = forward_aim_response_curve(pre_recoil_stick, aim_curve);
     pending_unmodeled_disturbance_ =
         fire.should_fire || manual_fire_pressed(physical) ||
         (last_firing_activity_seconds_ >= 0.0 &&
@@ -1642,7 +1532,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
     pending_response_ambiguous_ = pending_unmodeled_disturbance_ ||
         std::hypot(physical.right_x, physical.right_y) >= 0.35f;
     const auto recoil_contribution = recoil_.reduce(
-        !touch_fire.requested && (fire.should_fire || manual_fire_pressed(physical)),
+        fire.should_fire || manual_fire_pressed(physical),
         last_tick_preparation_.scope.physical_ads_ready,
         now,
         sample_sequence);
@@ -1653,23 +1543,7 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
             sample_sequence);
 
     frame.fire_command() = fire_reduction.command;
-    pending_visual_fire_ = fire_reduction.command.synthetic_active && !touch_fire.pressed;
-    if (touch_triangle) {
-        auto& command = frame.auxiliary_buttons();
-        command.header.controller_tick = controller_tick;
-        command.header.sequence = pipeline_contract::EventSequence::from(next_command_sequence_++);
-        command.header.cause_event = sample_sequence;
-        command.triangle = true;
-    }
-    if (touch_fire.pressed) {
-        auto& command = frame.fire_command();
-        command.header.controller_tick = controller_tick;
-        command.header.sequence = pipeline_contract::EventSequence::from(next_command_sequence_++);
-        command.header.cause_event = sample_sequence;
-        command.synthetic_active = true;
-        command.synthetic_rb = config_.auto_fire.fire_output != "RT";
-        command.synthetic_right_trigger = command.synthetic_rb ? 0.0f : 1.0f;
-    }
+    pending_visual_fire_ = fire_reduction.command.synthetic_active;
     frame.recoil_contribution() = recoil_contribution;
 
     last_output_components_ = components;
@@ -1681,8 +1555,6 @@ ControlFrame NativeGamepadController::resolve_control_frame() {
 void NativeGamepadController::reset_after_input_discontinuity() {
     // A lost release/repress is a new control lifecycle, not a continuous
     // held gesture. Preserve calibrated response, never old target authority.
-    const auto response = aim_response_estimator_;
-    const auto ads_response = ads_response_estimator_;
     const auto epoch = ads_epoch_;
     const auto next_tick = next_controller_tick_id_;
     const auto next_command = next_command_sequence_;
@@ -1690,10 +1562,6 @@ void NativeGamepadController::reset_after_input_discontinuity() {
     ads_epoch_ = epoch;
     next_controller_tick_id_ = next_tick;
     next_command_sequence_ = next_command;
-    aim_response_estimator_ = response;
-    ads_response_estimator_ = ads_response;
-    aim_response_estimator_.begin_target(0);
-    ads_response_estimator_.begin_target(0);
 }
 
 bool NativeGamepadController::expire_visual_output(
@@ -1703,8 +1571,9 @@ bool NativeGamepadController::expire_visual_output(
     if (std::isfinite(now) && std::isfinite(deadline) &&
         now >= resolved_visual_source_seconds_ && now < deadline) return false;
     const auto& physical = frame.physical();
+    const auto manual = translate_manual_stick({physical.right_x, physical.right_y}, config_);
     frame.pre_recoil_command() = pipeline_contract::PreRecoilStickCommand::from_stick(
-        {physical.right_x, physical.right_y}, frame.sample_sequence());
+        manual, frame.sample_sequence());
     if (pending_visual_fire_) {
         frame.fire_command() = {};
         if (!manual_fire_pressed(physical)) frame.recoil_contribution() = {};
@@ -1717,7 +1586,8 @@ bool NativeGamepadController::expire_visual_output(
     frame.auxiliary_dpad() = {};
     // Keep delivered-camera learning consistent with the command actually
     // composed. Revoked AI must not be misclassified as recoil compensation.
-    last_output_components_.before_recoil_stick = {physical.right_x, physical.right_y};
+    last_output_components_.before_recoil_stick = {manual.x, manual.y};
+    last_pre_recoil_response_ = forward_aim_response_curve(manual, controller_response_curve(config_));
     last_output_components_.assist_authority_reason = "visual_output_expired";
     last_acquisition_trace_.shaped_ai = {};
     return true;
@@ -1726,15 +1596,19 @@ bool NativeGamepadController::expire_visual_output(
 void NativeGamepadController::invalidate_delivery_history() noexcept {
     capture_evidence_.reset();
     aim_response_history_begin_ = aim_response_history_count_ = 0;
-    camera_alignment_.invalidate_evidence();
     bodylock_target_motion_observer_.reset();
     motion_observation_anchor_ = {};
     nonfiring_pov_motion_snapshot_ = {};
 }
 
 void NativeGamepadController::observe_delivered_output(
+    const GamepadOutputState& output, bool delivered, double submitted_at_seconds) {
+    observe_delivered_output(output, delivered, submitted_at_seconds, false);
+}
+
+void NativeGamepadController::observe_delivered_output(
     const GamepadOutputState& output,
-    bool delivered, double submitted_at_seconds) {
+    bool delivered, double submitted_at_seconds, bool manual_passthrough) {
     if (!delivered || !std::isfinite(submitted_at_seconds) ||
         !std::isfinite(output.right_x) || !std::isfinite(output.right_y)) {
         // No reliable camera-work interval may cross a failed publication.
@@ -1742,22 +1616,42 @@ void NativeGamepadController::observe_delivered_output(
         return;
     }
     const auto delivered_stick = transfer_game_stick(
-        {output.right_x, output.right_y}, config_.output_transfer, true);
-    // The curve maps the complete delivered vector into camera velocity.
-    // Remove only the modeled recoil-only baseline in that response space:
-    // F(delivered) - F(recoil), not F(delivered - recoil). A radial nonlinear
-    // curve couples X and Y; removing Y before F loses actual horizontal work.
-    // This is a compensation baseline, not a measurement of weapon kick;
-    // any uncompensated disturbance remains in the observed residual motion.
+        {output.right_x, output.right_y}, final_stick_transfer(config_), true);
+    // Recoil was added in response coordinates. Remove its realized response
+    // increment F(composed) - F(before), not F(stick_delta): a radial curve
+    // makes that stick delta depend on the pre-recoil command. Keep delivery
+    // quantization in the tracking residual; weapon kick is not measured here.
     const auto camera_response = forward_aim_response_curve(
-        delivered_stick, config_.aim_response_curve);
-    const auto recoil_response = forward_aim_response_curve(
-        {last_output_components_.recoil_stick.x, last_output_components_.recoil_stick.y},
-        config_.aim_response_curve);
+        delivered_stick, controller_response_curve(config_));
+    if (manual_passthrough) {
+        // Relay passthrough contains no controller recoil contribution. Its
+        // actual camera work is known even when the AI request was rejected.
+        record_aim_response_command(submitted_at_seconds,
+            camera_response, camera_response, true, false);
+        return;
+    }
+    pipeline_contract::Vec2f recoil_response{};
+    const auto& recoil = last_output_components_.recoil_stick;
+    if (recoil.x != 0.f || recoil.y != 0.f) {
+        const auto& before = last_output_components_.before_recoil_stick;
+        const auto baseline = forward_aim_response_curve({before.x, before.y}, controller_response_curve(config_));
+        const auto composed = forward_aim_response_curve(
+            {before.x + recoil.x, before.y + recoil.y}, controller_response_curve(config_));
+        recoil_response = {composed.x - baseline.x, composed.y - baseline.y};
+    }
     record_aim_response_command(submitted_at_seconds,
         camera_response,
         {camera_response.x - recoil_response.x, camera_response.y - recoil_response.y},
         pending_response_ambiguous_, pending_unmodeled_disturbance_);
+}
+
+NativeGamepadController::DeliveredCameraResponse
+NativeGamepadController::delivered_camera_response() const noexcept {
+    if (aim_response_history_count_ == 0) return {};
+    const auto index = (aim_response_history_begin_ + aim_response_history_count_ - 1)
+        % kAimResponseHistoryCapacity;
+    const auto speed = configured_response(config_, response_ads_);
+    return {aim_response_command_history_[index].stick, speed.x, speed.y};
 }
 
 void NativeGamepadController::record_aim_response_command(
@@ -1890,7 +1784,7 @@ void NativeGamepadController::observe_composed_output(
     if (!composed_output_pending_) return;
     const auto before_recoil = last_output_components_.before_recoil_stick;
     const auto internal = transfer_game_stick(
-        {output.right_x, output.right_y}, config_.output_transfer, true);
+        {output.right_x, output.right_y}, final_stick_transfer(config_), true);
     last_output_components_.recoil_stick = {
         internal.x - before_recoil.x,
         internal.y - before_recoil.y};

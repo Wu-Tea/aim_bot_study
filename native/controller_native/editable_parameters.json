@@ -1,5 +1,50 @@
 {
   "schema_version": 1,
+  "mouse_response": [
+    {"key":"cm_per_360","label":"腰射每圈距离","default":0,"min":0,"max":10000,"unit":"cm","help":"当前为 $value。填 0 按游戏灵敏度估算。填写腰射时水平转一圈的实测距离后，按该距离和鼠标 DPI 换算。"},
+    {"key":"ads_fov","label":"开镜水平视野角","default":0,"min":0,"max":179.99,"unit":"°","help":"当前为 $value。填 0 沿用腰射视野角，其他值按 16∶9 的水平视野角和开镜倍率估算屏幕响应。"},
+    {"key":"vertical_ratio","label":"垂直 / 水平响应","default":1,"min":0.1,"max":4,"unit":"×","help":"相同鼠标计数下，垂直位移按水平位移的 $value 换算。校准后仍使用该比例，横纵等速填 1。"},
+    {"key":"ads_pickup_radius_px","label":"定位基础半径","default":150,"min":16,"max":2048,"unit":"px","help":"首次选择目标时按 $value 和画面中的目标大小确定范围。"},
+    {"key":"ads_arrival_radius_px","label":"定位完成半径","default":8,"min":1,"max":64,"unit":"px","help":"定位误差进入 $value 并满足稳定帧要求后，转入跟随。"},
+    {"key":"ads_response_time_ms","label":"定位响应时间","default":135,"min":60,"max":350,"unit":"ms","help":"用 $value 规划定位移动，近距离目标可能更快。增大后定位更缓。"},
+    {"key":"ads_output_limit_x","label":"定位水平上限","default":0.7,"min":0,"max":1,"unit":"%","display_scale":100,"help":"定位时水平辅助速度最多使用速度预算的 $value。0% 保留手动输入。"},
+    {"key":"ads_output_limit_y","label":"定位垂直上限","default":0.7,"min":0,"max":1,"unit":"%","display_scale":100,"help":"定位时垂直辅助速度最多使用速度预算的 $value。0% 保留手动输入。"},
+    {"key":"bodylock_output_limit_x","label":"跟随水平上限","default":0.6,"min":0,"max":1,"unit":"%","display_scale":100,"help":"跟随时水平辅助速度最多使用速度预算的 $value。0% 保留手动输入。"},
+    {"key":"bodylock_output_limit_y","label":"跟随垂直上限","default":0.6,"min":0,"max":1,"unit":"%","display_scale":100,"help":"跟随时垂直辅助速度最多使用速度预算的 $value。0% 保留手动输入。"},
+    {"key":"bodylock_response_time_x_ms","label":"水平响应时间","default":80,"min":5,"max":1000,"unit":"ms","help":"以 $value 规划水平误差的修正。增大后水平跟随更缓。"},
+    {"key":"bodylock_response_time_y_ms","label":"垂直响应时间","default":80,"min":5,"max":1000,"unit":"ms","help":"以 $value 规划垂直误差的修正。增大后垂直跟随更缓。"},
+    {"key":"hipfire_ratio","label":"腰射辅助比例","default":1,"min":0,"max":1,"unit":"%","display_scale":100,"help":"未开镜时保留 $value 的辅助移动。设为 0% 时腰射只保留手动移动。"}
+  ],
+  "additional_hot_parameters": [
+    "gamepad.ads.strength_scale", "gamepad.ads.vertical_strength_scale",
+    "gamepad.ai_aim.hipfire_multiplier",
+    "gamepad.ai_aim.aim_response_initial_scale",
+    "gamepad.ai_aim.body_free_initial_scale",
+    "gamepad.ai_aim.body_vertical_initial_scale",
+    "gamepad.ai_aim.ads_free_initial_scale",
+    "gamepad.ai_aim.ads_vertical_initial_scale",
+    "gamepad.recoil.enabled", "gamepad.recoil.feedback_amount", "gamepad.recoil.hipfire_multiplier",
+    "gamepad.detection_haptics.enabled",
+    "gamepad.auto_fire.fire_output", "gamepad.auto_fire.manual_fire_input",
+    "gamepad.auto_fire.manual_fire_activates_ai_aim",
+    "runtime.vision.friendly_filter_enabled", "runtime.vision.target_height_ratio",
+    "runtime.vision.target_wide_low_height_ratio", "runtime.vision.cue_pickup_offset_y_px",
+    "runtime.vision.enemy_marker_color", "runtime.vision.friendly_marker_color",
+    "runtime.vision.enemy_cue_enabled", "runtime.vision.capture_fps", "runtime.vision.idle_capture_fps",
+    "gamepad.enemy_mark.enabled",
+    "gamepad.touch_sequence.upper", "gamepad.touch_sequence.lower",
+    "gamepad.touch_sequence.upper_repeat", "gamepad.touch_sequence.lower_repeat", "gamepad.touch_sequence.gap_ms",
+    "gamepad.follow_response_curve",
+    "gamepad.aim_response_curve.algorithm", "gamepad.aim_response_curve.custom_points",
+    "gamepad.aim_response_curve.input_start", "gamepad.aim_response_curve.input_end",
+    "gamepad.aim_response_curve.output_start", "gamepad.aim_response_curve.output_end",
+    "gamepad.output_transfer.enabled", "gamepad.output_transfer.response_model",
+    "gamepad.output_transfer.custom_points", "gamepad.output_transfer.curve_name",
+    "gamepad.output_transfer.deadzone", "gamepad.output_transfer.outer_deadzone",
+    "gamepad.output_transfer.input_start", "gamepad.output_transfer.input_end",
+    "gamepad.output_transfer.output_start", "gamepad.output_transfer.output_end",
+    "gamepad.output_transfer.axial", "gamepad.output_transfer.game_exponent"
+  ],
   "parameters": [
     {
       "path": "gamepad.detection_haptics.strength",
@@ -14,7 +59,7 @@
       "advanced": false,
       "editor": "slider",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "USB 连接 DSE 时，锁敌规则选中目标后按左、中、右轻震一次；中间为双侧同时震动。24% 为已试用的波形力度，0% 不播放。与瞄准共用目标筛选、准入门槛和目标身份，同一目标不重复提醒，锁敌策略切换或重新确认新目标时再次提醒。仅覆盖捕获区域。不按开镜也可提醒；原本暂停空闲检测时会增加视觉运算。DSE 音量为零时临时提升，关闭或退出后恢复；系统静音时不播放。",
       "display_scale": 100,
       "unit": "%"
@@ -32,7 +77,7 @@
       "advanced": false,
       "editor": "slider",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "L2 超过此力度后提前搜索目标，尚不授权瞄准辅助；0.05 表示 5%。达到开镜辅助阈值后才进入 L2 辅助阶段。退出搜索阈值低 2 个百分点，连续 3 次采样后退出，不影响实体 L2 透传。",
       "display_scale": 100,
       "unit": "%"
@@ -50,7 +95,7 @@
       "advanced": false,
       "editor": "slider",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "达到此力度后允许 ADS snap 与后续瞄准辅助；0.80 表示 80%。它按扳机力度判断，不确认游戏开镜动画完成，自动开火仍需满足原有就绪条件；必须高于预搜索阈值。",
       "display_scale": 100,
       "unit": "%"
@@ -59,7 +104,7 @@
       "path": "gamepad.ads.pickup_base_radius_px",
       "member": "ai_aim.ads_pickup_base_radius_px",
       "constant": "AdsPickupBaseRadiusPx",
-      "label": "基础抓取半径",
+      "label": "定位抓取半径",
       "default": 150,
       "min": 0.001,
       "max": 2000,
@@ -67,9 +112,9 @@
       "page": "ads",
       "advanced": false,
       "editor": "number",
-      "hot_reload": false,
-      "preserve_learning": false,
-      "help": "蓝圈以准星为圆心，目标瞄点进入圈内才满足新目标的距离条件；半径随目标变大而放宽。这里调整基础值，图下显示实际半径。参数影响视觉选择和控制器，保存后重启生效；图示即时预览草稿。 此阶段实际范围也决定位置衰减；范围越大，同样偏差的纠偏预算越低，低速参考在参数调校的高级参数中设置。",
+      "hot_reload": true,
+      "preserve_motion_history": true,
+      "help": "蓝圈以准星为圆心，目标瞄点进入圈内才满足新目标的距离条件；半径随目标变大而放宽。这里调整基础值，图下显示实际半径。图示即时预览草稿。此阶段实际范围也决定位置衰减；范围越大，同样偏差的纠偏预算越低。",
       "display_scale": 1,
       "unit": "px"
     },
@@ -77,7 +122,7 @@
       "path": "gamepad.bodylock.activation_range_px",
       "member": "ai_aim.body_lock_activation_box_px",
       "constant": "BodylockActivationRangePx",
-      "label": "基础跟随半径",
+      "label": "跟枪抓取半径",
       "default": 150,
       "min": 1,
       "max": 2000,
@@ -85,9 +130,9 @@
       "page": "ads",
       "advanced": false,
       "editor": "number",
-      "hot_reload": false,
-      "preserve_learning": false,
-      "help": "跟随基础半径，按目标大小放宽；必须不小于近点收尾半径，否则拒绝配置，不静默抬高。超出范围停止辅助并保留身份。保存后重启生效。 此阶段实际范围也决定位置衰减；范围越大，同样偏差的纠偏预算越低，低速参考在参数调校的高级参数中设置。",
+      "hot_reload": true,
+      "preserve_motion_history": true,
+      "help": "跟随基础半径，按目标大小放宽；必须不小于收力范围，否则拒绝配置，不静默抬高。超出范围停止辅助并保留身份。此阶段实际范围也决定位置衰减；范围越大，同样偏差的纠偏预算越低。",
       "display_scale": 1,
       "unit": "px"
     },
@@ -104,7 +149,7 @@
       "advanced": false,
       "editor": "number",
       "hot_reload": false,
-      "preserve_learning": false,
+      "preserve_motion_history": false,
       "help": "直接设置位置纠偏距离，不再乘 1.5 或限制在 18 px。数值越小，小偏差纠偏越急；越大越柔和。它不是容许误差，也不改变跟随范围。1 px 可以生效，但最短响应时间仍为 5 ms，并受最大力度限制；延迟和识别噪声可能放大摆动。旧配置按原来实际距离换算。保存后重启生效。",
       "legacy": true
     },
@@ -123,7 +168,7 @@
       "display_scale": 100,
       "unit": "%",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "位置纠偏和目标移动补偿共用的水平输出上限，0 关闭该轴。界面填 30% 表示最大 30% 摇杆力度；最终输出还受目标可信度、横纵联合限幅和手动权限约束。超过 100% 不会突破满幅输出。增大此值也会缩短纠偏时间，可能放大摆动。首次瞄准倍率在参数调校页设置，作用于开镜时拉向目标的阶段。这里作用于瞄上后的持续跟随，保存后热加载。",
       "legacy": true
     },
@@ -142,7 +187,7 @@
       "display_scale": 100,
       "unit": "%",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "位置纠偏和目标移动补偿共用的垂直输出上限，0 关闭该轴。界面填 42% 表示最大 42% 摇杆力度；最终输出还受目标可信度、横纵联合限幅和手动权限约束。超过 100% 不会突破满幅输出。首次瞄准倍率在参数调校页设置，作用于开镜时拉向目标的阶段。这里作用于瞄上后的持续跟随，保存后热加载。",
       "legacy": true
     },
@@ -158,7 +203,7 @@
       "advanced": true,
       "editor": "slider",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "逐轴力度达到此值前，不参与 AI 纠偏。0.15 表示 15%；只影响意图判断，实体摇杆始终原样透传。",
       "display_scale": 100,
       "unit": "%"
@@ -175,7 +220,7 @@
       "advanced": true,
       "editor": "slider",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "达到此值后完整采用手动意图；两阈值之间平滑增加手动权重。0.30 表示 30%；必须大于忽略阈值。",
       "display_scale": 100,
       "unit": "%"
@@ -192,7 +237,7 @@
       "advanced": false,
       "editor": "number",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "从实体 L2 按下开始计时，只禁止自动开火；0 不增加等待。保存后可热加载，手动开火与瞄准不延迟。"
     },
     {
@@ -207,7 +252,7 @@
       "advanced": true,
       "editor": "number",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "两次自动按下之间的周期，默认 100 ms 即每秒最多 10 次；必须不小于单次按住时长。只影响自动开火。"
     },
     {
@@ -222,7 +267,7 @@
       "advanced": true,
       "editor": "number",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "每次自动开火保持按下的时长，默认 30 ms；其余周期时间用于松开，不修改实体按键。"
     },
     {
@@ -240,8 +285,8 @@
       "display_scale": 100,
       "unit": "%",
       "hot_reload": true,
-      "preserve_learning": true,
-      "help": "AI 在此轴最多使用多少摇杆行程。100% 为满幅，0% 关闭该轴；不改变响应时间，手动输入仍有独立优先权。横纵同时输出还受联合限幅约束。"
+      "preserve_motion_history": true,
+      "help": "AI 在此轴允许的最大响应力度，以所选 AI 曲线的满响应为 100%。程序自动换算摇杆位置；0% 关闭该轴。横纵同时输出受联合限幅约束，手动输入保留独立优先权。"
     },
     {
       "path": "gamepad.ads.output_limit_y",
@@ -258,8 +303,8 @@
       "display_scale": 100,
       "unit": "%",
       "hot_reload": true,
-      "preserve_learning": true,
-      "help": "AI 在此轴最多使用多少摇杆行程。100% 为满幅，0% 关闭该轴；不改变响应时间，手动输入仍有独立优先权。横纵同时输出还受联合限幅约束。"
+      "preserve_motion_history": true,
+      "help": "AI 在此轴允许的最大响应力度，以所选 AI 曲线的满响应为 100%。程序自动换算摇杆位置；0% 关闭该轴。横纵同时输出受联合限幅约束，手动输入保留独立优先权。"
     },
     {
       "path": "gamepad.bodylock.output_limit_x",
@@ -276,8 +321,8 @@
       "display_scale": 100,
       "unit": "%",
       "hot_reload": true,
-      "preserve_learning": true,
-      "help": "AI 在此轴最多使用多少摇杆行程。100% 为满幅，0% 关闭该轴；不改变响应时间，手动输入仍有独立优先权。横纵同时输出还受联合限幅约束。"
+      "preserve_motion_history": true,
+      "help": "AI 在此轴允许的最大响应力度，以所选 AI 曲线的满响应为 100%。程序自动换算摇杆位置；0% 关闭该轴。横纵同时输出受联合限幅约束，手动输入保留独立优先权。"
     },
     {
       "path": "gamepad.bodylock.output_limit_y",
@@ -294,8 +339,8 @@
       "display_scale": 100,
       "unit": "%",
       "hot_reload": true,
-      "preserve_learning": true,
-      "help": "AI 在此轴最多使用多少摇杆行程。100% 为满幅，0% 关闭该轴；不改变响应时间，手动输入仍有独立优先权。横纵同时输出还受联合限幅约束。"
+      "preserve_motion_history": true,
+      "help": "AI 在此轴允许的最大响应力度，以所选 AI 曲线的满响应为 100%。程序自动换算摇杆位置；0% 关闭该轴。横纵同时输出受联合限幅约束，手动输入保留独立优先权。"
     },
     {
       "path": "gamepad.ads.response_time_ms",
@@ -312,7 +357,7 @@
       "display_scale": 1,
       "unit": "ms",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "位置纠偏的规划时间，越短越急；原样用于计算，不再按目标大小或向上方向缩短。不保证在此时间内到达，仍受游戏响应、曲线和输出上限影响。"
     },
     {
@@ -330,7 +375,7 @@
       "display_scale": 1,
       "unit": "ms",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "位置纠偏的基础响应时间，越短反应越急；反馈较慢时会自动延长有效响应时间，降低近点过冲。输出上限独立，可信目标移动补偿继续使用观测速度，不承诺在此时间内到达。"
     },
     {
@@ -348,7 +393,7 @@
       "display_scale": 1,
       "unit": "ms",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "位置纠偏的基础响应时间，越短反应越急；反馈较慢时会自动延长有效响应时间，降低近点过冲。输出上限独立，可信目标移动补偿继续使用观测速度，不承诺在此时间内到达。"
     },
     {
@@ -365,7 +410,7 @@
       "display_scale": 100,
       "unit": "%",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "腰射时保留多少辅助输出。100% 保持，0% 不输出腰射辅助；只衰减 AI，不改变手动输入和压枪。"
     },
     {
@@ -382,8 +427,8 @@
       "display_scale": 100,
       "unit": "%",
       "hot_reload": true,
-      "preserve_learning": true,
-      "help": "开火时向下施加的固定摇杆量。可设置 1%–50%，填写多少就输出多少；腰射再乘保留比例。需要零输出时关闭“固定力度压枪”，不设隐藏最低力度。"
+      "preserve_motion_history": true,
+      "help": "开火时向下增加的响应力度，以所选 AI 曲线的满响应为 100%，自动换算摇杆位置。可设置 1%–50%；腰射再乘保留比例，合成输出受满幅限制。需要零输出时关闭“固定力度压枪”。"
     },
     {
       "path": "gamepad.assist.input_deadzone",
@@ -399,7 +444,7 @@
       "display_scale": 100,
       "unit": "%",
       "hot_reload": true,
-      "preserve_learning": true,
+      "preserve_motion_history": true,
       "help": "按相机响应与捕获间隔换算观测扰动尺度，默认 3%。在实际相机运动对齐后抑制围绕近期轨迹的测量扰动；可信小偏差和慢速移动仍可产生小修正。此项不再按最终杆量清零，不抬高输出，不影响手动权和独立压枪；兼容旧配置字段，0% 不修正观测。",
       "page": "ads"
     },
@@ -407,7 +452,7 @@
       "path": "gamepad.assist.minimum_position_stick",
       "member": "ai_aim.minimum_position_stick",
       "constant": "MinimumPositionStick",
-      "label": "低速参考力度",
+      "label": "保底速度",
       "default": 0.2,
       "min": 0,
       "max": 1,
@@ -417,14 +462,15 @@
       "display_scale": 100,
       "unit": "%",
       "hot_reload": true,
-      "preserve_learning": true,
-      "help": "追赶目标时的低速参考，默认 20%，受各轴上限约束。BodyLock 将它换算为平滑追赶速度，接近瞄点或反馈变慢时连续降低，不是必须维持的最低输出；ADS 保留抓取时的近点刹车。0% 不抬高追赶力度。可信目标移动补偿、手动输入和 AI 死区独立处理。"
+      "preserve_motion_history": true,
+      "help": "追赶目标时的低速响应参考，以所选 AI 曲线的满响应为 100%，默认 20%，受各轴上限约束。BodyLock 将它换算为平滑追赶速度，接近瞄点或反馈变慢时连续降低，不是必须维持的最低输出；ADS 保留抓取时的近点刹车。0% 不抬高追赶力度。可信目标移动补偿、手动输入和 AI 死区独立处理。",
+      "legacy": true
     },
     {
       "path": "gamepad.assist.arrival_radius_px",
       "member": "ai_aim.arrival_radius_px",
       "constant": "ArrivalRadiusPx",
-      "label": "近点收尾半径",
+      "label": "收力范围",
       "default": 2,
       "min": 1,
       "max": 64,
@@ -434,8 +480,77 @@
       "display_scale": 1,
       "unit": "px",
       "hot_reload": false,
-      "preserve_learning": false,
-      "help": "以 target 瞄点为中心的连续收尾尺度，默认 2 px；越大则近点修正越柔和，不再进入半径就突然归零。ADS 仍用新鲜来源与运动证据判断抓取完成，随后 BodyLock 继续向瞄点收敛，可信移动补偿持续跟随。观测降噪不按最终杆量截断小修正。保存后重启生效。"
+      "preserve_motion_history": false,
+      "help": "以 target 瞄点为中心的连续收尾尺度，默认 2 px；越大则近点修正越柔和，不再进入半径就突然归零。ADS 仍用新鲜来源与运动证据判断抓取完成，随后 BodyLock 继续向瞄点收敛，可信移动补偿持续跟随。观测降噪不按最终杆量截断小修正。保存后重启生效。",
+      "legacy": true
+    },
+    {
+      "path": "gamepad.ads.minimum_position_stick",
+      "member": "ai_aim.ads_minimum_position_stick",
+      "constant": "AdsMinimumPositionStick",
+      "label": "保底速度",
+      "default": 0.3,
+      "min": 0,
+      "max": 1,
+      "group": "定位抓取",
+      "advanced": true,
+      "editor": "slider",
+      "display_scale": 100,
+      "unit": "%",
+      "hot_reload": true,
+      "preserve_motion_history": true,
+      "help": "调高保底速度会加快定位时的低速追赶，靠近瞄点时仍会减速。设为 0% 可关闭额外提速。"
+    },
+    {
+      "path": "gamepad.ads.arrival_radius_px",
+      "member": "ai_aim.ads_arrival_radius_px",
+      "constant": "AdsArrivalRadiusPx",
+      "label": "收力范围",
+      "default": 8,
+      "min": 1,
+      "max": 64,
+      "group": "定位抓取",
+      "advanced": true,
+      "editor": "number",
+      "display_scale": 1,
+      "unit": "px",
+      "hot_reload": true,
+      "preserve_motion_history": true,
+      "help": "定位抓取阶段接近瞄点时减速的距离尺度，调大可更早放缓，范围内仍会微调。"
+    },
+    {
+      "path": "gamepad.bodylock.minimum_position_stick",
+      "member": "ai_aim.bodylock_minimum_position_stick",
+      "constant": "BodylockMinimumPositionStick",
+      "label": "保底速度",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "group": "跟枪抓取",
+      "advanced": true,
+      "editor": "slider",
+      "display_scale": 100,
+      "unit": "%",
+      "hot_reload": true,
+      "preserve_motion_history": true,
+      "help": "调高保底速度会加快跟枪时的低速追赶。设为 0% 时仍会跟随目标，低速追赶时不再额外提速。"
+    },
+    {
+      "path": "gamepad.bodylock.arrival_radius_px",
+      "member": "ai_aim.bodylock_arrival_radius_px",
+      "constant": "BodylockArrivalRadiusPx",
+      "label": "收力范围",
+      "default": 16,
+      "min": 1,
+      "max": 64,
+      "group": "跟枪抓取",
+      "advanced": true,
+      "editor": "number",
+      "display_scale": 1,
+      "unit": "px",
+      "hot_reload": true,
+      "preserve_motion_history": true,
+      "help": "跟枪抓取阶段接近瞄点时减速的距离尺度，调大可更早放缓，范围内仍会微调。"
     }
   ],
   "relations": [

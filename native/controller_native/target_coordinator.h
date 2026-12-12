@@ -16,6 +16,8 @@ struct TargetCoordinatorConfig {
     float missing_observation_grace_ms = 0.0f;
     float association_radius_px = 80.0f;
     float settle_radius_px = 8.0f;
+    float ads_arrival_radius_px = 8.0f;
+    float bodylock_arrival_radius_px = 8.0f;
     std::uint32_t settle_frames = 5;
     float ads_nominal_acquisition_ms = 135.0f;
     // A held LT cannot wait forever for the first selector-owned person.
@@ -54,6 +56,7 @@ struct TargetCoordinatorConfig {
 struct TargetControlFeedback {
     pipeline_contract::Vec2f previous_delivered_stick{};
     float aim_response_px_per_stick_second = 500.0f;
+    float aim_response_y_px_per_stick_second = 0.f;
     float aim_response_confidence = 0.0f;
     bool firing_recently = false;
     // Capture-to-now displacement from actual delivered camera history.
@@ -66,6 +69,14 @@ struct TargetControlFeedback {
 class TargetCoordinator {
 public:
     explicit TargetCoordinator(TargetCoordinatorConfig config = {});
+
+    void update_radii(const TargetCoordinatorConfig& config) noexcept {
+        config_.ads_pickup_base_radius_px = config.ads_pickup_base_radius_px;
+        config_.ads_arrival_radius_px = config.ads_arrival_radius_px;
+        config_.bodylock_activation_radius_px = config.bodylock_activation_radius_px;
+        config_.bodylock_arrival_radius_px = config.bodylock_arrival_radius_px;
+        config_.bodylock_exit_radius_px = config.bodylock_exit_radius_px;
+    }
 
     pipeline_contract::TargetPlan update(
         const pipeline_contract::VisionObservationBatch& observations,
@@ -90,10 +101,6 @@ private:
         const pipeline_contract::VisionCandidate& candidate,
         bool cue_continuation,
         bool reset_desired_point) noexcept;
-    void update_desired_point_from_manual(
-        const pipeline_contract::IntentState& intent,
-        bool firing_recently,
-        float dt_seconds) noexcept;
     const pipeline_contract::VisionCandidate* choose_candidate(
         const pipeline_contract::VisionObservationBatch& observations,
         pipeline_contract::Vec2f association_anchor) const noexcept;
@@ -141,6 +148,7 @@ private:
     bool cue_continuation_active_ = false;
     bool observation_gap_active_ = false;
     std::uint64_t selector_target_generation_ = 0;
+    std::uint64_t range_transfer_generation_ = 0;
     float frame_width_px_ = 480.0f;
     float frame_height_px_ = 416.0f;
 };

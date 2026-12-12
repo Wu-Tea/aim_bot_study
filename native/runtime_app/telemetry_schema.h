@@ -1,4 +1,5 @@
 #pragma once
+#include "pipeline_contract/capture_call_timestamps.h"
 #include "pipeline_contract/selection_diagnostics.h"
 
 #include <cstdint>
@@ -150,8 +151,8 @@ struct ControllerSamplePayload {
     bool handover_braking = false;
     float closing_rate_x=0.f, closing_rate_y=0.f;
     float stopping_reserve_x=0.f, stopping_reserve_y=0.f;
-    float camera_response_scale=0.f, camera_effect_delay_ms=0.f;
-    bool camera_alignment_valid=false;
+    bool scene_motion_x_used=false;
+    float camera_response_scale=0.f, camera_response_scale_y=0.f, camera_effect_delay_ms=0.f;
     float bodylock_error_rate_x = 0.0f;
     float bodylock_error_rate_y = 0.0f;
     float bodylock_position_stick_x = 0.0f;
@@ -307,6 +308,7 @@ struct CommittedObservationPayload {
 };
 
 struct AdsAcquisitionTracePayload {
+    pipeline_contract::CaptureCallTimestamps capture_calls{};
     std::uint64_t source_frame_id = 0;
     std::uint64_t source_observation_id = 0;
     std::uint64_t persistent_target_id = 0;

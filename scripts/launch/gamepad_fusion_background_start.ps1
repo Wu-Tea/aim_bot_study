@@ -85,7 +85,7 @@ function Get-OwnedNativeState {
         return $null
     }
     try {
-        $state = Get-Content -LiteralPath $nativeStatePath -Raw | ConvertFrom-Json
+        $state = Get-Content -LiteralPath $nativeStatePath -Encoding UTF8 -Raw | ConvertFrom-Json
         $recordedProcessId = [int]$state.process_id
         $record = Get-ProcessRecord $recordedProcessId
         if ($null -eq $record -or
@@ -108,7 +108,7 @@ $ownedCanvasProcessId = 0
 try {
     if (Test-Path -LiteralPath $statePath) {
         try {
-            $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+            $state = Get-Content -LiteralPath $statePath -Encoding UTF8 -Raw | ConvertFrom-Json
             $recordedProcessId = [int]$state.process_id
             $record = Get-ProcessRecord $recordedProcessId
             if ($null -ne $record -and

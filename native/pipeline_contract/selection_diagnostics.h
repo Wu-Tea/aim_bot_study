@@ -18,8 +18,14 @@ struct SelectionDiagnostics {
     std::uint64_t generation_before=0, generation_after=0;
     float previous_target_x=0, previous_target_y=0;
     const char* outcome="not_evaluated";
+    // Policy proposals are separate from the final observation outcome: pickup
+    // confirmation and cue/body reconciliation can still defer a proposal.
+    const char* ranking_reason="not_evaluated";
+    const char* transition_action="none";
+    const char* transition_reason="not_evaluated";
     const char* cue_reason="not_attempted";
     float cue_best_score=-1, cue_threshold=0, cue_direct_age_ms=-1, cue_age_ms=-1;
+    float person_localization_weight=0, cue_localization_weight=0;
     std::array<DetectionDecision,8> boxes{};
 };
 struct IdentityDiagnostics {

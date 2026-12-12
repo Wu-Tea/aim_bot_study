@@ -1,4 +1,6 @@
 #pragma once
+#include "pipeline_contract/scene_motion.h"
+#include "pipeline_contract/capture_call_timestamps.h"
 #include "pipeline_contract/selection_diagnostics.h"
 
 #include "pipeline_contract/target_snapshot.h"
@@ -99,6 +101,10 @@ struct Detection {
     float motion_anchor_x = 0.0f;
     float motion_anchor_y = 0.0f;
     float motion_anchor_score = 0.0f;
+    // Current independently associated marker extent, not inferred body size.
+    float cue_size = 0.0f;
+    // Derived by selection for this capture; never detector-owned or sticky.
+    bool handover_candidate = false;
 };
 
 struct DetectionBatch {
@@ -136,6 +142,8 @@ struct DetectionBatch {
 };
 
 struct VisionResult {
+    pipeline_contract::SceneMotionX scene_motion{};
+    pipeline_contract::CaptureCallTimestamps capture_calls{};
     // Current selector-owned marker correspondence, independent of anatomy.
     std::uint64_t motion_cue_id = 0;
     float motion_cue_x = 0, motion_cue_y = 0;
@@ -144,6 +152,8 @@ struct VisionResult {
     bool selector_identity_protocol = false;
     std::uint64_t selector_target_generation = 0;
     bool selector_target_changed = false;
+    bool selector_range_transfer = false;
+    std::uint64_t directed_pickup_epoch = 0;
     uint64_t frame_id = 0;
     uint64_t capture_acquire_begin_ns = 0;
     uint64_t capture_acquire_complete_ns = 0;

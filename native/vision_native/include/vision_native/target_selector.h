@@ -4,6 +4,7 @@
 #include "vision_native/types.h"
 #include "vision_native/cue_identity.h"
 #include "vision_native/selection_state_machine.h"
+#include "vision_native/target_decision_policy.h"
 
 #include <cstdint>
 #include <array>
@@ -43,14 +44,15 @@ public:
         float target_wide_low_height_ratio = 0.65f);
 
     void reset();
-    // Startup only; changing palette invalidates color templates and cue identity.
-    void set_marker_palette(const pipeline_contract::MarkerPalette& palette) {
-        reset(); marker_palette_ = palette; cue_detector_.set_enemy_color(palette.enemy);
-    }
+    void set_marker_palette(const pipeline_contract::MarkerPalette& palette);
     // Set before the worker starts. COD dev uses independent person acquisition
     // plus cue/body association and same-identity cue motion continuation.
     void set_cue_identity_enabled(bool enabled) { reset(); cue_identity_enabled_ = enabled; }
-    // Vision worker only, between frames. Does not create a new identity.
+    // Independent of the selection implementation and friendly filtering.
+    void set_enemy_cue_enabled(bool enabled);
+    void set_cue_pickup_offset_y(float pixels);
+    void set_pickup_base_radius(float pixels);
+    // Vision worker only, between frames.
     void set_detection_policy(bool friendly, float height, float wide_height);
     VisionResult select(const DetectionBatch& batch);
     VisionResult select(
@@ -62,48 +64,19 @@ public:
         const ColorFrameView& frame,
         const pipeline_contract::UserAimIntent& intent);
     bool wants_color_frame() const;
+    bool requires_full_color_frame() const { return cue_identity_enabled_; }
     std::optional<FrameRegion> required_color_region(const DetectionBatch& batch) const;
 
-    struct Rect {
-        float left = 0.0f;
-        float top = 0.0f;
-        float right = 0.0f;
-        float bottom = 0.0f;
-    };
-
-    struct Candidate {
-        bool has_source_detection = false;
-        std::uint32_t source_detection_index = 0;
-        float target_x = 0.0f;
-        float target_y = 0.0f;
-        float conf = 0.0f;
-        float color_bonus = 0.0f;
-        bool has_cue = false;
-        float cue_x = 0.0f;
-        float cue_y = 0.0f;
-        float cue_score = 0.0f;
-        Rect body_box;
-        Rect aim_region;
-        Rect fire_zone;
-        float live_score = 1.0f;
-        float corpse_risk = 0.0f;
-        float uncertainty = 0.0f;
-        const char* source = "observed";
-    };
-
-    struct ScoredCandidate {
-        Candidate candidate;
-        float score = 0.0f;
-        bool has_tracking_distance = false;
-        float tracking_distance = 0.0f;
-        bool intent_applied = false;
-        const char* intent_decision = "none";
-        float intent_score = 0.0f;
-    };
+    using Rect = TargetRect;
+    using Candidate = TargetCandidate;
+    using ScoredCandidate = ScoredTargetCandidate;
 
     struct TargetState {
         Candidate candidate;
         float score = 0.0f;
+        bool range_transfer = false;
+        std::uint64_t directed_pickup_epoch = 0;
+        std::uint64_t directed_sample_ns = 0;
         bool intent_applied = false;
         const char* intent_decision = "none";
         float intent_score = 0.0f;
@@ -112,7 +85,11 @@ public:
 private:
     VisionResult select_cue_identity(const DetectionBatch& batch, const ColorFrameView* frame,
         const pipeline_contract::UserAimIntent* intent);
+    const CueObservation* embedded_marker(const Candidate& candidate, const Detection& person,
+        const std::vector<Detection>& people, const std::vector<CueObservation>& cues,
+        const ColorFrameView* frame);
     bool cue_identity_enabled_ = false;
+    bool enemy_cue_enabled_ = true;
     CueDetector cue_detector_;
     mutable CueDetector friendly_boundary_detector_;
     std::vector<CueSearchRegion> cue_search_regions_;
@@ -129,8 +106,25 @@ private:
         Rect calibrated_box;
         CueObservation calibrated_cue;
         std::uint64_t last_person_ns = 0;
+        bool simultaneous_pair = true;
+        // Anatomical displacement is calibrated separately from the latest
+        // person/cue correspondence used to search after a marker gap.
+        std::pair<float,float> aim_offset{};
+        std::pair<float,float> aim_reference_size{};
     };
+    std::pair<float,float> cue_reference_translation(const CueBodyReference& reference) const;
     std::optional<CueBodyReference> cue_body_reference_;
+    // Recent image evidence awaiting its first marker, not an output hold.
+    // A later unique cue may establish an aim-only provisional reference;
+    // the first simultaneous person/cue observation replaces that estimate.
+    struct RecentPerson {
+        Detection detection;
+        std::uint64_t captured_at_ns=0,generation=0;
+        bool confirmed=false;
+        float velocity_x=0,velocity_y=0;
+    };
+    std::optional<RecentPerson> recent_person_;
+    void remember_person(const Detection& detection,std::uint64_t captured_at_ns,bool confirmed);
     // The existing texture correspondence can translate trusted anatomy when
     // the current detector box is weak. Reacquiring a template clears it.
     struct MotionBodyReference {
@@ -140,10 +134,16 @@ private:
     };
     std::optional<MotionBodyReference> motion_body_reference_;
     void apply_motion_body_reference(VisionResult& result,const Detection& detection);
+    std::optional<float> refine_cue_hold_lateral_x(
+        const ColorFrameView* frame,
+        float nominal_x,
+        float nominal_y,
+        float body_width) const;
     pipeline_contract::MarkerPalette marker_palette_{};
     bool friendly_filter_enabled_ = true;
     float target_height_ratio_ = 0.40f;
     float target_wide_low_height_ratio_ = 0.65f;
+    float cue_pickup_offset_y_px_ = 40.0f;
     DetectionBatch apply_detection_policy(const DetectionBatch& batch) const;
     VisionResult empty_result(float boxes_seen) const;
     VisionResult result_from_target(const TargetState& target, float boxes_seen) const;
@@ -175,33 +175,27 @@ private:
     bool update_auto_fire(const TargetState* target);
 
     bool passes_geometry_gate(float box_w, float box_h, bool tracking_candidate) const;
-    bool passes_confidence_gate(float conf, bool tracking_candidate, bool enemy_colored) const;
 
     std::optional<Candidate> build_candidate(
         const Detection& detection,
         std::uint32_t source_detection_index,
-        const std::optional<std::pair<float, float>>& last_target_center,
-        const pipeline_contract::UserAimIntent* intent) const;
+        const std::optional<std::pair<float, float>>& last_target_center) const;
     std::optional<Candidate> build_weak_association_candidate(
         const Detection& detection,
         std::uint32_t source_detection_index) const;
     void build_candidates(
         const DetectionBatch& batch,
-        const std::optional<std::pair<float, float>>& last_target_center,
-        const pipeline_contract::UserAimIntent* intent);
+        const std::optional<std::pair<float, float>>& last_target_center);
     std::optional<TargetState> select_weak_association(const DetectionBatch& batch) const;
 
     float crosshair_distance(float x, float y) const;
-    float crosshair_region_distance(const Candidate& candidate) const;
     bool candidate_within_pickup_envelope(const Candidate& candidate) const;
     std::optional<float> tracking_distance(
         float x,
         float y,
         const std::optional<std::pair<float, float>>& last_target_center) const;
     float tracking_bonus_for_distance(const std::optional<float>& tracking_distance) const;
-    bool prefer_candidate(
-        const std::optional<ScoredCandidate>& current,
-        const ScoredCandidate& challenger) const;
+    TargetDecisionContext decision_context(const pipeline_contract::UserAimIntent* intent) const;
     ScoredCandidate score_candidate(
         const Candidate& candidate,
         const std::optional<std::pair<float, float>>& last_target_center,
@@ -215,23 +209,24 @@ private:
     bool candidate_has_enemy_evidence(const Candidate& candidate) const;
     std::optional<TargetState> confirm_pickup(
         const TargetState& target,
-        bool allow_marked_single_frame_pickup);
+        bool allow_single_frame_pickup);
     void clear_pending();
     std::optional<TargetState> commit_target(
         const TargetState& target,
-        bool allow_marked_single_frame_pickup);
+        bool allow_single_frame_pickup);
 
-    std::optional<TargetState> select_single_candidate(
-        const Candidate& candidate,
-        const pipeline_contract::UserAimIntent* intent) const;
-    std::pair<std::optional<TargetState>, std::optional<TargetState>> select_multi_candidate(
+    std::optional<TargetState> admit_cue_candidate(
+        const Candidate& candidate, const pipeline_contract::UserAimIntent* intent) const;
+    struct CandidateSelection {
+        std::optional<TargetState> first, second;
+        bool single_eligible_candidate = false;
+    };
+    CandidateSelection select_candidate_targets(
         const std::vector<Candidate>& candidates,
         const std::optional<std::pair<float, float>>& last_target_center,
-        const pipeline_contract::UserAimIntent* intent) const;
-    std::pair<std::optional<TargetState>, std::optional<TargetState>> select_candidate_targets(
-        const std::vector<Candidate>& candidates,
-        const std::optional<std::pair<float, float>>& last_target_center,
-        const pipeline_contract::UserAimIntent* intent) const;
+        const pipeline_contract::UserAimIntent* intent,
+        const DetectionBatch& batch);
+    void attach_selection_candidates(VisionResult& result, std::vector<Detection> detections) const;
 
     std::optional<TargetState> resolve_active_target_transition(
         const TargetState& chosen_target,
@@ -257,6 +252,11 @@ private:
         bool single_credible_candidate,
         std::uint64_t observation_ns);
 
+    std::optional<TargetState> pointed_candidate_;
+    std::uint64_t pointed_capture_ns_ = 0;
+    std::uint64_t range_generation_ = 0;
+    std::uint64_t directed_pickup_epoch_ = 0;
+    bool gesture_spent_ = false;
     float frame_width_ = 0.0f;
     float frame_height_ = 0.0f;
     float screen_center_x_ = 0.0f;

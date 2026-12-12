@@ -7,13 +7,17 @@ namespace runtime_app {
 bool vision_policy_changed(const controller_native::RuntimeConfig& before,
                            const controller_native::RuntimeConfig& after) noexcept;
 
-bool haptics_only_reload(const controller_native::RuntimeConfig& before,
-                         const controller_native::RuntimeConfig& after);
+struct ReloadTargets {
+    bool controller = false;
+    bool relay = false;
+};
+ReloadTargets reload_targets(const controller_native::RuntimeConfig& before,
+                             const controller_native::RuntimeConfig& after);
 
 // Configuration policy only: no worker, device or shared-memory dependency.
 std::string hot_reload_restrictions(const controller_native::RuntimeConfig& before,
                                    const controller_native::RuntimeConfig& after);
-bool preserve_response_learning_on_reload(const controller_native::RuntimeConfig& before,
+bool preserve_motion_history_on_reload(const controller_native::RuntimeConfig& before,
                                           const controller_native::RuntimeConfig& after);
 
 } // namespace runtime_app

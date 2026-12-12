@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import json
 import hashlib
 import os
+import math
 from pathlib import Path
 import subprocess
 import threading
@@ -18,9 +19,11 @@ import time
 from .settings import effective, lookup
 from .fields import COMMON_FIELDS, GAME_FIELDS, field_value, validate_fields
 from .long_capture import attach_capture
+from .storage import atomic_write, json_bytes
 
 CREATE_NO_WINDOW = 0x08000000
 kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+kernel.GetTickCount64.restype = ctypes.c_uint64
 kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
 kernel.OpenProcess.restype = w.HANDLE
 kernel.CloseHandle.argtypes = [w.HANDLE]
@@ -37,12 +40,12 @@ kernel.ReleaseMutex.argtypes = [w.HANDLE]
 
 
 @contextmanager
-def launch_lock(root):
+def launch_lock(root, wait_ms=0):
     name = 'Local\\cod_native_launch_' + hashlib.sha256(os.path.normcase(str(root)).encode()).hexdigest()[:16]
     handle = kernel.CreateMutexW(None, False, name)
     if not handle:
         raise OSError('无法创建启动锁')
-    acquired = kernel.WaitForSingleObject(handle, 0) in (0, 128)
+    acquired = kernel.WaitForSingleObject(handle, wait_ms) in (0, 128)
     try:
         if not acquired:
             raise ValueError('另一个入口正在处理启动，请等待它完成。')
@@ -81,7 +84,8 @@ class ProcessEntry(ctypes.Structure):
                 ('pcPriClassBase', w.LONG), ('dwFlags', w.DWORD), ('szExeFile', w.WCHAR * 260)]
 
 
-def matching_processes(executable):
+def matching_processes(*executables):
+    paths = {exe.name.lower(): os.path.normcase(str(exe)) for exe in executables}
     kernel.CreateToolhelp32Snapshot.argtypes = [w.DWORD, w.DWORD]
     kernel.CreateToolhelp32Snapshot.restype = w.HANDLE
     kernel.Process32FirstW.argtypes = [w.HANDLE, ctypes.POINTER(ProcessEntry)]
@@ -95,10 +99,11 @@ def matching_processes(executable):
         entry.dwSize = ctypes.sizeof(entry)
         more = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
         while more:
-            if entry.szExeFile.lower() == executable.name.lower():
+            expected = paths.get(entry.szExeFile.lower())
+            if expected:
                 identity = process_identity(entry.th32ProcessID)
-                if identity and identity['path'] == os.path.normcase(str(executable)):
-                    result.append(entry.th32ProcessID)
+                if identity and identity['path'] == expected:
+                    result.append((entry.th32ProcessID, expected))
             more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
     finally:
         kernel.CloseHandle(snapshot)
@@ -115,6 +120,31 @@ def tail(path, size=65536):
         return ''
 
 
+def mouse_metrics(output, now_ms):
+    # Windows can defer the last-write timestamp until the file closes.
+    # Use the runtime's monotonic timestamp and ignore an unfinished line.
+    for line in reversed(output.rpartition('\n')[0].splitlines()):
+        if not line.startswith('[MouseRuntime] tick_hz='):
+            continue
+        sample = dict(pair.split('=', 1) for pair in line.split() if '=' in pair)
+        stamp = sample.get('sample_ms', '')
+        if not stamp.isdecimal() or not 0 <= now_ms - int(stamp) < 3000:
+            break
+        rates = {}
+        for key in ('tick_hz', 'tick_p99_ms', 'source_event_hz'):
+            try:
+                value = float(sample.get(key, ''))
+            except ValueError:
+                continue
+            if math.isfinite(value) and value >= 0:
+                rates[key] = value
+        for key in ('hip_calibrated', 'ads_calibrated'):
+            if sample.get(key) in ('0', '1'):
+                rates[key] = sample[key] == '1'
+        return rates
+    return {}
+
+
 def startup_output(path):
     # Readiness is established at startup and must survive a growing log.
     try:
@@ -128,9 +158,12 @@ class RuntimeManager:
     def __init__(self, root):
         self.root = Path(root).resolve()
         self.executable = self.root / 'native/build/Release/cod_native_runtime.exe'
+        self.mouse_executable = self.executable.with_name('cod_native_mouse_runtime.exe')
         self.state_path = self.root / 'runs/runtime/background/native_runtime_state.json'
         self.lock = threading.Lock()
         self.child = None
+        self.launch_record = None
+        self._next_process_scan = 0
         self.stopping_pid = None
         self._model_inspection = None
         self._model_inspection_lock = threading.Lock()
@@ -162,11 +195,12 @@ class RuntimeManager:
             raise ValueError('原生手柄标识重复，无法确定选择。')
         return devices
 
-    def ads_geometry_policy(self):
-        """Read the production geometry policy, without starting a runtime."""
+    def ads_geometry_policy(self, *, include_examples=False):
+        """Read native preview constants. Only parity tests need reference samples."""
         if not self.executable.is_file():
             raise ValueError('请先构建原生程序，再查看触发范围。')
-        result = subprocess.run([str(self.executable), '--describe-ads-geometry'], cwd=self.executable.parent,
+        command = '--describe-ads-geometry' if include_examples else '--describe-ads-policy'
+        result = subprocess.run([str(self.executable), command], cwd=self.executable.parent,
             capture_output=True, creationflags=CREATE_NO_WINDOW, timeout=10)
         if result.returncode:
             raise ValueError('原生程序尚未提供范围预览，请构建更新版本。')
@@ -181,7 +215,7 @@ class RuntimeManager:
         candidate = None
         try:
             if config_text is not None:
-                handle, filename = tempfile.mkstemp(prefix='.inspect-config-', suffix='.toml', dir=self.root)
+                handle, filename = tempfile.mkstemp(prefix='.inspect-config-', suffix='.toml')
                 candidate = Path(filename)
                 with os.fdopen(handle, 'w', encoding='utf-8', newline='\n') as stream:
                     stream.write(config_text)
@@ -209,13 +243,45 @@ class RuntimeManager:
             values[path] = value
         return values
 
-    def active(self):
+    def mouse_devices(self):
+        from .mouse_devices import interception_issue, match_devices, windows_mice
+        physical = windows_mice()
+        def unavailable(message):
+            return match_devices(physical, [], message)
+        if not self.mouse_executable.is_file():
+            return unavailable('缺少鼠标运行程序，请先构建鼠标版本。')
+        if not self.mouse_executable.with_name('interception.dll').is_file():
+            return unavailable('鼠标运行目录缺少 interception.dll，请检查应用文件。')
+        try:
+            result = subprocess.run([str(self.mouse_executable), '--list-mouse-devices'],
+                cwd=self.root, capture_output=True, creationflags=CREATE_NO_WINDOW, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            return unavailable('鼠标运行程序无响应，请检查运行库后刷新。')
+        if result.returncode:
+            if b'mouse device enumeration unavailable' in result.stderr:
+                return unavailable(interception_issue())
+            return unavailable(f'鼠标运行程序读取失败（{result.returncode}），请检查程序版本与运行库。')
+        devices = []
+        for line in result.stdout.decode('ascii', errors='replace').splitlines():
+            index, _, name = line.partition('\t')
+            if index.isdecimal() and 11 <= int(index) <= 20 and name and name.isascii() and name.isprintable():
+                devices.append((int(index), name))
+        return match_devices(physical, devices)
+
+    def _record_executable(self, record):
+        return self.mouse_executable if record.get('input_mode') == 'mouse' else self.executable
+
+    def begin_orbit(self, options):
+        from .orbit_calibration import OrbitCalibration
+        return OrbitCalibration(self.executable, options)
+
+    def active(self, *, scan_now=False):
         paths = [self.state_path] + [self.state_path.parent / game / self.state_path.name for game in ('apex', 'bo3')]
         for path in paths:
             try:
                 record = json.loads(path.read_text(encoding='utf-8-sig'))
                 identity = process_identity(record['process_id'])
-                if not identity or identity['path'] != os.path.normcase(str(self.executable)):
+                if not identity or identity['path'] != os.path.normcase(str(self._record_executable(record))):
                     continue
                 if record.get('process_created') and record['process_created'] != identity['created']:
                     continue
@@ -225,6 +291,29 @@ class RuntimeManager:
                 return record
             except (OSError, ValueError, KeyError, TypeError):
                 continue
+        if self.launch_record:
+            record = self.launch_record
+            if process_identity(record['process_id']) == dict(
+                    path=os.path.normcase(str(self._record_executable(record))), created=record['process_created']):
+                return record.copy()
+            self.launch_record = None
+        if scan_now or time.monotonic() >= self._next_process_scan:
+            self._next_process_scan = time.monotonic() + 1
+            for pid, expected in matching_processes(self.executable, self.mouse_executable):
+                # Probes, device enumeration and the controller share an exe.
+                # Only the resident controller publishes this PID-specific event.
+                handle = kernel.OpenEventW(0x100000, False, f'Local\\cod_native_runtime_stop_{pid}')
+                if not handle:
+                    continue
+                try:
+                    identity = process_identity(pid)
+                    if identity and identity['path'] == expected:
+                        self.launch_record = dict(process_id=pid, process_created=identity['created'],
+                            input_mode='mouse' if expected == os.path.normcase(str(self.mouse_executable)) else 'gamepad',
+                            game='未知配置', recovered=True)
+                        return self.launch_record.copy()
+                finally:
+                    kernel.CloseHandle(handle)
         return None
 
     def inspect_model(self, path):
@@ -265,21 +354,30 @@ class RuntimeManager:
             raise ValueError('模型尺寸读取失败：' + str(error)) from error
         return shape
 
-    def start(self, game, document, config_path=None, profile_id=None):
+    def start(self, game, document, config_path=None, profile_id=None, *, mouse_device=None):
         with self.lock, launch_lock(self.root):
-            active = self.active()
+            active = self.active(scan_now=True)
             if active:
-                raise ValueError(f'当前正在运行 {active["game"]}，请先停止或使用切换并重启。')
-            if matching_processes(self.executable):
-                raise ValueError('已有其他入口启动了控制程序，请从原入口停止后再启动。')
+                raise ValueError(f'当前正在运行 {active["game"]}，请先停止配置，或选择「切换运行配置」。')
             validate_fields(document, [game])
             settings = effective(document, game)
-            model = self.root / lookup(settings, 'runtime.vision.model_path', '')
-            if not self.executable.is_file():
+            vision_enabled = lookup(settings, 'runtime.vision.enabled', True)
+            model_path = lookup(settings, 'runtime.vision.model_path', '')
+            model = self.root / model_path
+            mouse = mouse_device is not None
+            executable = self.mouse_executable if mouse else self.executable
+            if not executable.is_file():
                 raise ValueError('运行程序不存在，请先完成 Native 构建。')
-            if not model.is_file():
+            if mouse:
+                if not vision_enabled:
+                    raise ValueError('鼠标模式需要启用画面识别。')
+                if mouse_device.get('unavailable') or type(mouse_device.get('id')) is not int:
+                    raise ValueError('此鼠标目前只能查看，请检查驱动后刷新。')
+                if mouse_device not in self.mouse_devices():
+                    raise ValueError('鼠标设备已变化，请刷新列表后重新选择。')
+            if vision_enabled and not model.is_file():
                 raise ValueError(f'模型文件不存在：{model}')
-            if os.environ.get('FUSION_FORCE_OFF', '').lower() in ('1', 'true', 'on'):
+            if vision_enabled and not mouse and os.environ.get('FUSION_FORCE_OFF', '').lower() in ('1', 'true', 'on'):
                 raise ValueError('FUSION_FORCE_OFF 环境设置禁止启动当前显示通道。')
             session = datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:6]
             logs = self.root / 'runs/desktop/sessions' / session
@@ -289,38 +387,54 @@ class RuntimeManager:
             env = os.environ.copy()
             env['GAMEPAD_INPUT_LOG'] = '1'
             env['FUSION_SESSION'] = env.get('FUSION_SESSION', '').strip() or 'dev'
-            env['FUSION_ENABLED'] = '1'
+            env['FUSION_ENABLED'] = '1' if vision_enabled and not mouse else '0'
             env['FUSION_SHOW_ALL_DETECTIONS'] = '0'
             config_path = Path(config_path or self.root / 'config.toml').resolve()
-            capture_folder = attach_capture(self.root, session, config_path, env)
-            arguments = [str(self.executable), '--config', str(config_path), '--game', game]
+            capture_folder = attach_capture(self.root, session, config_path, env) if vision_enabled and not mouse else None
+            arguments = [str(executable), '--config', str(config_path)]
+            if mouse:
+                arguments.extend(['--transport', 'virtual-hid', '--mouse-device', str(mouse_device['id']),
+                                  '--mouse-hardware', mouse_device['name']])
+            else:
+                arguments.extend(['--game', game])
             with stdout.open('wb') as out, stderr.open('wb') as err:
                 self.child = subprocess.Popen(arguments, cwd=self.root, env=env, stdout=out, stderr=err,
                                               creationflags=CREATE_NO_WINDOW)
-            identity = process_identity(self.child.pid)
+                identity = process_identity(self.child.pid)
             if not identity:
                 self.child.wait(timeout=1)
                 raise ValueError(tail(stderr) or '程序启动后立即退出，请查看日志。')
+            from .curve_binding import runtime_curve_binding
             record = {'process_id': self.child.pid, 'process_created': identity['created'], 'game': game,
-                      'executable_path': str(self.executable), 'config_path': str(config_path), 'profile_id': profile_id,
+                      'model_path': model_path, 'vision_enabled': vision_enabled,
+                      'curve_binding': runtime_curve_binding(document, game),
+                      'executable_path': str(executable), 'config_path': str(config_path), 'profile_id': profile_id,
                       'stdout_path': str(stdout), 'stderr_path': str(stderr),
-                      'fusion_session': env['FUSION_SESSION'], 'fusion_channel_enabled': True,
+                      'fusion_session': env['FUSION_SESSION'], 'fusion_channel_enabled': vision_enabled and not mouse,
                       'started_at_utc': datetime.now(timezone.utc).isoformat()}
-            self.state_path.parent.mkdir(parents=True, exist_ok=True)
+            if mouse:
+                record.update(input_mode='mouse', mouse_device=mouse_device)
+            self.launch_record = record.copy()
             if capture_folder:
                 record['capture_directory'] = str(capture_folder)
-                (capture_folder / 'runtime.json').write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding='utf-8')
-            temporary = self.state_path.with_suffix('.tmp')
-            temporary.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding='utf-8')
-            temporary.replace(self.state_path)
+            try:
+                payload = json_bytes(record)
+                atomic_write(self.state_path, payload)
+                if capture_folder:
+                    atomic_write(capture_folder / 'runtime.json', payload)
+            except OSError as error:
+                record['state_warning'] = f'程序已启动，运行记录写入失败：{error}'
+            self.launch_record = record.copy()
             self.stopping_pid = None
             return record
 
-    def stop(self):
+    def stop(self, *, input_mode=None):
         with self.lock:
-            record = self.active()
+            record = self.active(scan_now=True)
             if not record:
                 return
+            if input_mode and input_mode != record.get('input_mode', 'gamepad'):
+                raise ValueError('当前运行的是另一个助手的配置，请在对应的助手中停止。')
             name = f'Local\\cod_native_runtime_stop_{record["process_id"]}'
             event = kernel.OpenEventW(2, False, name)
             if not event:
@@ -337,21 +451,20 @@ class RuntimeManager:
         with self.lock, launch_lock(self.root):
             record = self.active()
             if not record:
-                raise ValueError('应用未运行；设置会在下次启动时生效。')
+                raise ValueError('配置未运行，设置会在下次启动配置时生效。')
             document = tomllib.loads(Path(record.get('config_path', self.root / 'config.toml')).read_text(encoding='utf-8-sig'))
             validate_fields(document, [record['game']])
             return reload_config(record)
 
-    def learning(self):
-        from .control import learning_state
+    def control_status(self):
+        from .control import control_state
         record = self.active()
         if not record:
             return None
 
-        try:
-            return learning_state(record)
-        except (OSError, ValueError):
-            return None
+        # Reload acknowledgement and channel failure are different states.
+        # The UI must expose recovery instead of silently displaying blanks.
+        return control_state(record)
 
     def frame_rates(self,record):
         from .frame_rates import read_frame_rates
@@ -377,12 +490,15 @@ class RuntimeManager:
         if not enabled and not record:
             return None
         if enabled:
-            if not self.active():
-                raise ValueError('请先启动手柄应用，再打开 Fusion。')
+            active = self.active()
+            if not active:
+                raise ValueError('请选择「AI 瞄准辅助」并启动配置，再打开识别调试窗口。')
+            if not active.get('vision_enabled', True):
+                raise ValueError('当前模式为「仅手柄转译」。请选择「AI 瞄准辅助」并重启配置，再打开识别调试窗口。')
             deadline = time.monotonic() + 25
             while not self.status().get('initialized'):
                 if not self.active() or time.monotonic() >= deadline:
-                    raise ValueError('原生程序尚未准备好，Fusion 未启动。')
+                    raise ValueError('原生程序尚未准备好，识别调试窗口未启动。')
                 time.sleep(.05)
             # Start-Process descendants can inherit pipe handles on Windows.
             # Waiting for pipe EOF would wait for the canvas lifetime, even
@@ -397,14 +513,14 @@ class RuntimeManager:
                     creationflags=CREATE_NO_WINDOW, timeout=50)
             if result.returncode:
                 log = tail(self.root / 'runs/fusion_canvas/background/launcher.log')
-                raise ValueError('Fusion 启动失败：\n' + (log.splitlines()[-1] if log else tail(logs / 'gui-launch.stderr.log')))
+                raise ValueError('识别调试窗口启动失败：\n' + (log.splitlines()[-1] if log else tail(logs / 'gui-launch.stderr.log')))
             record = self.fusion_state()
             if not record:
-                raise ValueError('Fusion 未发布有效运行状态。')
+                raise ValueError('未能读取识别调试窗口状态。')
             identity = process_identity(record['process_id'])
             record['process_created'] = identity['created']
             path = self.root / 'runs/fusion_canvas/background/fusion_canvas_state.json'
-            path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding='utf-8')
+            atomic_write(path, json_bytes(record))
             return record
         # Close the owned canvas through its window lifecycle; the native
         # controller process is unaffected by this display switch.
@@ -423,13 +539,13 @@ class RuntimeManager:
         user32.EnumWindows.argtypes = [callback_type, w.LPARAM]
         user32.EnumWindows(callback, 0)
         if not windows:
-            raise ValueError('Fusion 窗口尚未就绪，无法正常关闭。')
+            raise ValueError('识别调试窗口尚未就绪，无法正常关闭。')
         for window in windows:
             user32.PostMessageW(window, 0x0010, 0, 0)
         deadline = time.monotonic() + 5
         while self.fusion_state():
             if time.monotonic() >= deadline:
-                raise ValueError('Fusion 尚未退出，请查看显示日志。')
+                raise ValueError('识别调试窗口尚未退出，请查看显示日志。')
             time.sleep(.05)
         return None
 
@@ -440,8 +556,12 @@ class RuntimeManager:
                 last = json.loads(self.state_path.read_text(encoding='utf-8-sig'))
                 error = tail(last.get('stderr_path', ''))
                 exit_code = self.child.poll() if self.child and self.child.pid == last['process_id'] else None
-                started = 'initialized; entering controller loop' in startup_output(last.get('stdout_path', ''))
-                if '[NativeRuntime][Error]' in error or exit_code not in (None, 0) or not started:
+                mouse = last.get('input_mode') == 'mouse'
+                marker = '[MouseRuntime] target_tick_hz=' if mouse else 'initialized; entering controller loop'
+                started = marker in startup_output(last.get('stdout_path', ''))
+                if mouse and self.stopping_pid == last['process_id'] and exit_code == 0:
+                    started = True
+                if '[NativeRuntime][Error]' in error or '[MouseRuntime][Error]' in error or exit_code not in (None, 0) or not started:
                     return {'phase': 'failed', 'record': None, 'last_record': last,
                             'error': error or f'程序在初始化完成前退出，退出码：{exit_code if exit_code is not None else "未知"}。'}
             except (OSError, ValueError, KeyError):
@@ -449,8 +569,16 @@ class RuntimeManager:
             if self.child:
                 self.child.poll()
             return {'phase': 'stopped', 'record': None}
+        if active.get('recovered'):
+            phase = 'stopping' if self.stopping_pid == active['process_id'] else 'recovered'
+            return {'phase': phase, 'record': active}
         output, error = tail(active['stdout_path']), tail(active['stderr_path'])
         startup = startup_output(active['stdout_path'])
+        if active.get('input_mode') == 'mouse':
+            ready = '[MouseRuntime] target_tick_hz=' in startup
+            phase = 'stopping' if self.stopping_pid == active['process_id'] else 'running' if ready else 'starting'
+            rates = mouse_metrics(output, kernel.GetTickCount64()) if phase == 'running' else {}
+            return dict(phase=phase, record=active, initialized=ready, mouse_rates=rates, error=error)
         initialized = 'initialized; entering controller loop' in startup
         device = ''
         for line in startup.splitlines():

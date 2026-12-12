@@ -25,6 +25,10 @@ public:
     }
     void set_detection_policy(const VisionDetectionPolicy& policy) override {
         engine_->set_detection_policy(policy.friendly, policy.height, policy.wide_height);
+        engine_->set_pickup_base_radius(policy.pickup_base_radius_px);
+        engine_->set_marker_palette(policy.palette);
+        engine_->set_enemy_cue_enabled(policy.enemy_cue_enabled);
+        engine_->set_cue_pickup_offset_y(policy.cue_pickup_offset_y_px);
     }
     vision_native::VisionResult poll_once() override { return engine_->poll_once(); }
 

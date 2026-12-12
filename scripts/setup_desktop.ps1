@@ -10,4 +10,4 @@ try {
     & npm.cmd run build
     if ($LASTEXITCODE -ne 0) { throw '界面构建失败' }
 } finally { Pop-Location }
-Write-Host '桌面界面已构建，可使用根目录的“启动助手.vbs”打开。需要 Windows Edge WebView2 Runtime。'
+Write-Host '桌面界面已构建。使用“启动助手.vbs”打开手柄助手，使用“启动鼠标助手.vbs”打开鼠标助手。需要 Windows Edge WebView2 Runtime。'

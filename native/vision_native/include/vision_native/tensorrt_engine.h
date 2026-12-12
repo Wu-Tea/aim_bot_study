@@ -4,6 +4,7 @@
 
 #include <cuda_runtime_api.h>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -48,6 +49,7 @@ public:
         int width,
         int height,
         float conf_threshold = 0.4f);
+    // The optional callback runs inline once the input can be unmapped on cuda_stream().
     DetectionBatch infer_bgra_array_roi(
         cudaArray_t frame_bgra,
         int array_width,
@@ -56,7 +58,8 @@ public:
         int roi_top,
         int roi_width,
         int roi_height,
-        float conf_threshold = 0.4f);
+        float conf_threshold = 0.4f,
+        const std::function<void()>& on_input_consumed = {});
     cudaStream_t cuda_stream() const noexcept;
 
     int input_width() const { return input_width_; }

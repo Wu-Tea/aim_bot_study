@@ -26,9 +26,15 @@
 #include <stdexcept>
 #include <string>
 
+namespace runtime_app {
+int measure_orbit(const std::string& mode, const std::string& axis, double fov, double ratio);
+}
+
 namespace {
 
 std::atomic<runtime_app::RuntimeLoop*> active_runtime_loop{nullptr};
+
+enum class GeometryReport { Disabled, Policy, WithExamples };
 
 struct CliOptions {
     std::filesystem::path config_path = "config.toml";
@@ -39,7 +45,7 @@ struct CliOptions {
     bool dump_effective_config = false;
     bool probe_input = false;
     bool list_input_devices = false;
-    bool describe_ads_geometry = false;
+    GeometryReport geometry_report = GeometryReport::Disabled;
     std::optional<std::string> inspect_engine;
     std::optional<std::string> profile;
     std::string game;
@@ -65,7 +71,9 @@ CliOptions parse_args(int argc, char** argv) {
         } else if (arg == "--list-input-devices") {
             options.list_input_devices = true;
         } else if (arg == "--describe-ads-geometry") {
-            options.describe_ads_geometry = true;
+            options.geometry_report = GeometryReport::WithExamples;
+        } else if (arg == "--describe-ads-policy") {
+            options.geometry_report = GeometryReport::Policy;
         } else if (arg == "--inspect-engine" && index + 1 < argc) {
             options.inspect_engine = argv[++index];
         } else if (arg == "--profile" && index + 1 < argc) {
@@ -154,11 +162,47 @@ void dump_effective_config(const controller_native::RuntimeConfig& config, std::
     };
     line("runtime.profile", config.profile);
     line("runtime.game", config.game);
+    line("mouse.dpi", config.mouse.dpi);
+    line("mouse.independent_response", config.mouse.response.independent_response);
+#define MOUSE_RESPONSE_FIELD(KEY, DEFAULT, MIN, MAX) line("mouse." #KEY, config.mouse.response.KEY);
+#include "mouse_response_fields.inc"
+#undef MOUSE_RESPONSE_FIELD
+    line("mouse.sensitivity", config.mouse.sensitivity);
+    line("mouse.fov", config.mouse.fov);
+    line("mouse.ads_multiplier", config.mouse.ads_multiplier);
+    line("mouse.speed", config.mouse.speed);
+    line("mouse.breakaway", config.mouse.breakaway);
+    line("mouse.bodylock_deadzone", config.mouse.bodylock_deadzone);
+    line("mouse.bodylock_range_px", config.mouse.bodylock_range_px);
+    line("mouse.bodylock_accel_ms", config.mouse.bodylock_accel_ms);
+    line("mouse.bodylock_decel_ms", config.mouse.bodylock_decel_ms);
+    line("mouse.bodylock_point_tolerance_px", config.mouse.bodylock_point_tolerance_px);
+    line("mouse.recoil_enabled", config.mouse.recoil_enabled);
+    line("mouse.recoil_require_ads", config.mouse.recoil_require_ads);
+    line("mouse.recoil_counts_per_second", config.mouse.recoil_counts_per_second);
+    line("mouse.log_enabled", config.mouse.log_enabled);
+    line("mouse.log_max_mb", config.mouse.log_max_mb);
     line("gamepad.aim_response_curve.algorithm", controller_native::aim_response_curve_algorithm_name(config.gamepad.aim_response_curve.algorithm));
+    line("gamepad.follow_response_curve", config.gamepad.follow_response_curve);
+    const auto sequence_text = [](const controller_native::ButtonSequence& steps) {
+        std::string text;
+        for (const auto& step : steps) {
+            if (!text.empty()) text += ',';
+            text += step.button->name;
+            if (step.delay_ms >= 0) text += "@" + std::to_string(step.delay_ms);
+        }
+        return text;
+    };
+    line("gamepad.touch_sequence.upper", sequence_text(config.gamepad.touch_sequence.upper));
+    line("gamepad.touch_sequence.lower", sequence_text(config.gamepad.touch_sequence.lower));
+    line("gamepad.touch_sequence.gap_ms", config.gamepad.touch_sequence.gap_ms);
+    line("gamepad.touch_sequence.upper_repeat", config.gamepad.touch_sequence.upper_repeat);
+    line("gamepad.touch_sequence.lower_repeat", config.gamepad.touch_sequence.lower_repeat);
     line("gamepad.auto_fire.manual_fire_input", config.gamepad.auto_fire.manual_fire_input);
     line("runtime.provenance.build_commit", config.build_commit);
     line("runtime.provenance.control_architecture_version", config.control_architecture_version);
     line("runtime.provenance.control_event_schema_version", config.control_event_schema_version);
+    line("runtime.vision.enabled", config.vision.enabled);
     line("runtime.vision.capture_width", config.vision.capture_width);
     line("runtime.vision.capture_height", config.vision.capture_height);
     line("runtime.vision.tensor_width", config.vision.tensor_width);
@@ -166,8 +210,10 @@ void dump_effective_config(const controller_native::RuntimeConfig& config, std::
     line("runtime.vision.require_isotropic_resize", config.vision.require_isotropic_resize);
     line("runtime.vision.friendly_filter_enabled", config.vision.friendly_filter_enabled);
     line("runtime.vision.enemy_marker_color", config.vision.enemy_marker_color);
+    line("runtime.vision.enemy_cue_enabled", config.vision.enemy_cue_enabled);
     line("runtime.vision.friendly_marker_color", config.vision.friendly_marker_color);
     line("runtime.vision.target_height_ratio", config.vision.target_height_ratio);
+    line("runtime.vision.cue_pickup_offset_y_px", config.vision.cue_pickup_offset_y_px);
     line("runtime.vision.target_wide_low_height_ratio", config.vision.target_wide_low_height_ratio);
     line("runtime.vision.dynamic_viewport_enabled", config.vision.dynamic_viewport_enabled);
     line("runtime.vision.capture_fps", config.vision.capture_fps);
@@ -206,7 +252,6 @@ void dump_effective_config(const controller_native::RuntimeConfig& config, std::
         config.gamepad.enemy_mark.lt_cooldown_ms);
     const auto& aim = config.gamepad.ai_aim;
     line("gamepad.ai_aim.hipfire_multiplier", aim.hipfire_multiplier);
-    line("gamepad.ai_aim.aim_response_learning_enabled", aim.aim_response_learning_enabled);
     line("gamepad.tracker.aim_height_ratio", config.gamepad.tracker.aim_height_ratio);
     line(
         "gamepad.tracker.max_observation_age_ms",
@@ -221,9 +266,9 @@ void dump_effective_config(const controller_native::RuntimeConfig& config, std::
     line("gamepad.bodylock.vertical_strength", aim.body_lock_max_ai_force_y);
     line("gamepad.ai_aim.aim_response_initial_scale", aim.aim_response_initial_scale);
     line("gamepad.ai_aim.body_free_initial_scale", aim.body_free_initial_scale);
-    line("gamepad.ai_aim.body_slow_initial_scale", aim.body_slow_initial_scale);
+    line("gamepad.ai_aim.body_vertical_initial_scale", aim.body_vertical_initial_scale);
     line("gamepad.ai_aim.ads_free_initial_scale", aim.ads_free_initial_scale);
-    line("gamepad.ai_aim.ads_slow_initial_scale", aim.ads_slow_initial_scale);
+    line("gamepad.ai_aim.ads_vertical_initial_scale", aim.ads_vertical_initial_scale);
     line(
         "gamepad.ai_aim.cue_hold_full_force_min_target_height_ratio",
         aim.cue_hold_full_force_min_target_height_ratio);
@@ -243,8 +288,22 @@ void dump_effective_config(const controller_native::RuntimeConfig& config, std::
     line("gamepad.auto_fire.manual_takeover_resume_delay_seconds", fire.manual_takeover_resume_delay_seconds);
     const auto& transfer = config.gamepad.output_transfer;
     line("gamepad.output_transfer.enabled", transfer.enabled);
+    line("gamepad.output_transfer.response_model", controller_native::game_stick_response_model_name(transfer.response_model));
+    line("gamepad.output_transfer.curve_name", config.gamepad.output_curve_name);
+    std::ostringstream transfer_points;
+    transfer_points << std::setprecision(9);
+    for (std::size_t i = 0; i < transfer.curve.custom_count; ++i) {
+        if (i) transfer_points << ";";
+        transfer_points << transfer.curve.custom_stick[i] << ":" << transfer.curve.custom_response[i];
+    }
+    line("gamepad.output_transfer.custom_points", transfer_points.str());
+    line("gamepad.output_transfer.input_start", transfer.curve.input_start);
+    line("gamepad.output_transfer.input_end", transfer.curve.input_end);
+    line("gamepad.output_transfer.output_start", transfer.curve.output_start);
+    line("gamepad.output_transfer.output_end", transfer.curve.output_end);
     line("gamepad.output_transfer.axial", transfer.axial);
     line("gamepad.output_transfer.deadzone", transfer.deadzone);
+    line("gamepad.output_transfer.outer_deadzone", transfer.outer_deadzone);
     line("gamepad.output_transfer.game_exponent", transfer.game_exponent);
     const auto& recoil = config.gamepad.recoil;
     line("gamepad.recoil.enabled", recoil.enabled);
@@ -260,6 +319,11 @@ void dump_effective_config(const controller_native::RuntimeConfig& config, std::
 void print_startup_summary(
     const CliOptions& options,
     const controller_native::RuntimeConfig& config) {
+    if (!config.vision.enabled) {
+        std::cout << "[NativeRuntime] mode=gamepad_translation game=" << config.game
+                  << " vision=off controller_hz=" << config.scheduler.controller_tick_hz << '\n';
+        return;
+    }
     std::cout
         << "[NativeRuntime] config=" << options.config_path.string()
         << " game=" << config.game
@@ -307,6 +371,8 @@ BOOL WINAPI handle_console_signal(DWORD control_type) {
 int main(int argc, char** argv) {
     try {
         SetConsoleCtrlHandler(handle_console_signal, TRUE);
+        if (argc == 6 && std::string(argv[1]) == "--measure-orbit")
+            return runtime_app::measure_orbit(argv[2], argv[3], std::stod(argv[4]), std::stod(argv[5]));
         const CliOptions options = parse_args(argc, argv);
         if (options.inspect_engine) {
             // Load through the production engine owner, before input/output,
@@ -316,7 +382,7 @@ int main(int argc, char** argv) {
                       << ",\"input_height\":" << engine.input_height() << "}\n";
             return 0;
         }
-        if (options.describe_ads_geometry) {
+        if (options.geometry_report != GeometryReport::Disabled) {
             // Pure geometry: no configuration, engine, input scan or output.
             using namespace pipeline_contract;
             std::cout << std::setprecision(9)
@@ -352,7 +418,17 @@ int main(int argc, char** argv) {
                 << ",\"above_scale\":" << controller_native::AdsAcquisitionControllerConfig{}.target_above_horizon_scale
                 << ",\"speed\":" << controller_native::GamepadAiAimConfig{}.adapter_ads_speed
                 << ",\"budget\":" << controller_native::GamepadAiAimConfig{}.adapter_force_budget_scale
-                << "},\"references\":[";
+                << "},\"parameter_semantics\":\"range-response-v5\""
+                << ",\"velocity_feedback_minimum_seconds\":" << controller_native::kVelocityFeedbackMinimumSeconds
+                << ",\"velocity_feedback_delay_margin\":" << controller_native::kVelocityFeedbackDelayMargin
+                << ",\"follow_effect_delay_seconds\":" << controller_native::BodylockFollowControllerConfig{}.response_effect_delay_seconds;
+            // Startup only needs the constants. Preserve the full set of native
+            // test vectors for callers of --describe-ads-geometry.
+            if (options.geometry_report == GeometryReport::Policy) {
+                std::cout << "}\n" << std::flush;
+                return std::cout ? 0 : 1;
+            }
+            std::cout << ",\"references\":[";
             bool first = true;
             for (float normalized : {.03f,.08f,.1f,.24f,.25f,.5f,.9f}) {
                 for (float ratio : {.35f,.8f,.9999f,1.f,1.0001f,1.538f,1.539f,2.4f,3.333f,3.334f}) {
@@ -443,11 +519,7 @@ int main(int argc, char** argv) {
                     }
                 }
             }
-            std::cout << "],\"parameter_semantics\":\"range-response-v4\""
-                << ",\"velocity_feedback_minimum_seconds\":" << controller_native::kVelocityFeedbackMinimumSeconds
-                << ",\"velocity_feedback_delay_margin\":" << controller_native::kVelocityFeedbackDelayMargin
-                << ",\"follow_effect_delay_seconds\":" << controller_native::BodylockFollowControllerConfig{}.response_effect_delay_seconds
-                << ",\"independent_examples\":[";
+            std::cout << "],\"independent_examples\":[";
             first=true;
             for (float minimum_stick : {0.f,.1f,.15f,.2f}) for (float radius : {75.f,150.f,300.f}) for (float time_ms : {60.f,135.f,350.f}) {
                 for (auto caps : {Vec2f{0,0},{0,.8f},{.8f,0},{.1f,.2f},{.3f,.42f},{1,1}}) {
@@ -482,8 +554,8 @@ int main(int argc, char** argv) {
                     }
                 }
             }
-            std::cout << "]}\n";
-            return 0;
+            std::cout << "]}\n" << std::flush;
+            return std::cout ? 0 : 1;
         }
         if (options.list_input_devices) {
             // Enumeration has no config, TensorRT, virtual output or runtime
@@ -512,7 +584,8 @@ int main(int argc, char** argv) {
                 }) != 1) continue;
                 if (!first) std::cout << ',';
                 first = false;
-                std::cout << "{\"id\":" << quoted(device.id) << ",\"name\":" << quoted(device.name) << '}';
+                std::cout << "{\"id\":" << quoted(device.id) << ",\"name\":" << quoted(device.name)
+                          << ",\"path\":" << quoted(device.path) << '}';
             }
             std::cout << "]\n";
             return 0;

@@ -49,11 +49,9 @@ public:
     void matched() noexcept { misses_ = 0; }
     bool retain_miss(int limit) noexcept {
         mark_missing();
-        if (!has_identity() || misses_ >= limit) return false;
-        ++misses_; return true;
-    }
-    bool reject_transition(int limit) noexcept {
-        mark_missing(); return !has_identity() || ++misses_ < limit;
+        // Count the current miss once. The shared exit uses the existing
+        // limit, not one extra frame when a different branch handled the gap.
+        return has_identity() && ++misses_ < limit;
     }
 private:
     SelectionPhase phase_ = SelectionPhase::Empty;

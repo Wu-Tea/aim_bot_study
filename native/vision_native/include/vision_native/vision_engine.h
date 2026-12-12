@@ -1,5 +1,6 @@
 #pragma once
 #include "pipeline_contract/assist_activation.h"
+#include "pipeline_contract/person_target_policy.h"
 
 #include "vision_native/dxgi_capture.h"
 #include "vision_native/resize_contract.h"
@@ -17,10 +18,16 @@
 
 namespace vision_native {
 
+class SceneMotionEstimator;
 class ColorReadbackBuffer;
+class D3D11ColorReadback;
 
 class VisionEngine {
 public:
+    // Decode evidence for every selector consumer. Pickup/tracking admission
+    // remains owned by PersonTargetPolicy; decode must not erase weak matches.
+    static constexpr float selector_decode_confidence_floor =
+        pipeline_contract::PersonTargetPolicy::weak_confidence;
     VisionEngine(
         int width,
         int height,
@@ -44,6 +51,9 @@ public:
     void set_request(pipeline_contract::VisionRequest request);
     void set_marker_palette(const pipeline_contract::MarkerPalette& palette) { selector_.set_marker_palette(palette); }
     void set_cue_identity_enabled(bool enabled) { selector_.set_cue_identity_enabled(enabled); }
+    void set_enemy_cue_enabled(bool enabled) { selector_.set_enemy_cue_enabled(enabled); }
+    void set_cue_pickup_offset_y(float pixels) { selector_.set_cue_pickup_offset_y(pixels); }
+    void set_pickup_base_radius(float pixels) { selector_.set_pickup_base_radius(pixels); }
     void set_detection_policy(bool friendly, float height, float wide_height) {
         selector_.set_detection_policy(friendly, height, wide_height);
     }
@@ -67,6 +77,7 @@ public:
     bool resize_isotropic() const;
 
 private:
+    std::shared_ptr<SceneMotionEstimator> scene_motion_;
     DxgiRoiCapture capture_;
     VisionTargetSelector selector_;
     std::unique_ptr<TensorRTEngine> engine_;
@@ -84,6 +95,7 @@ private:
     float external_cue_score_ = 0.0f;
     void* graphics_resource_ = nullptr;
     std::unique_ptr<ColorReadbackBuffer> host_color_frame_;
+    std::unique_ptr<D3D11ColorReadback> staged_color_;
     int width_ = 0;
     int height_ = 0;
     int active_viewport_width_ = 0;

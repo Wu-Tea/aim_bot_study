@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { rpc } from "./bridge";
 
 // Caption symbols share a 20px canvas and a ~12px visible footprint.
@@ -12,7 +13,7 @@ function CaptionIcon({ name }) {
   </svg>;
 }
 
-export function WindowControls({ onError }) {
+export function WindowControls({ onError, active }) {
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
     const update = (event) => setMaximized(!!event.detail.maximized);
@@ -22,11 +23,20 @@ export function WindowControls({ onError }) {
   const action = (command) => rpc(command)
     .then((state) => setMaximized(!!state.maximized))
     .catch((error) => onError(error.message));
-  return <div className="window-controls" role="group" aria-label="窗口控制">
+  return <><div className="window-controls" role="group" aria-label="窗口控制">
     <button title="最小化" aria-label="最小化" onClick={() => action("window_minimize")}><CaptionIcon name="minimize" /></button>
     <button title={maximized ? "还原窗口" : "最大化"} aria-label={maximized ? "还原窗口" : "最大化"}
       onClick={() => action("window_toggle_maximize")}><CaptionIcon name={maximized ? "restore" : "maximize"} /></button>
-    <button className="window-close" title="关闭窗口" aria-label="关闭窗口"
+    <button className="window-close" title={active ? "关闭窗口（助手继续运行）" : "关闭窗口"} aria-label="关闭窗口"
       onClick={() => window.requestDesktopClose?.()}><CaptionIcon name="close" /></button>
-  </div>;
+  </div>
+    {!maximized && createPortal(<div className="window-resize-grips" aria-hidden="true">
+      {['n','s','w','e','nw','ne','sw','se'].map(edge=><div key={edge} data-edge={edge}
+        onPointerDown={event=>{
+          if(event.button!==0)return;
+          event.preventDefault();
+          rpc('window_resize',{edge}).catch(error=>onError(error.message));
+        }}/>) }
+    </div>, document.body)}
+  </>;
 }

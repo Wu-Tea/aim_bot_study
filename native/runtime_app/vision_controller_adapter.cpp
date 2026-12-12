@@ -1,3 +1,4 @@
+#include "pipeline_contract/person_target_policy.h"
 #include "vision_controller_adapter.h"
 #include "vision_native/observation_time.h"
 
@@ -31,27 +32,8 @@ bool detection_has_enemy_evidence(const vision_native::Detection& detection) {
     return detection.has_cue_point || detection.color_bonus > 0.0f;
 }
 
-bool detection_is_wide_low(const vision_native::Detection& detection) {
-    const float width = std::max(0.0f, detection.x2 - detection.x1);
-    const float height = std::max(0.0f, detection.y2 - detection.y1);
-    if (width <= 0.0f) {
-        return false;
-    }
-    return (height / width) < 0.65f;
-}
-
-bool detection_is_color_checked_wide_low_without_enemy_evidence(
-    const vision_native::Detection& detection) {
-    return detection.color_classified
-        && detection_is_wide_low(detection)
-        && !detection_has_enemy_evidence(detection);
-}
-
 std::string observation_tier_for_detection(const vision_native::Detection& detection) {
-    if (detection_is_color_checked_wide_low_without_enemy_evidence(detection)) {
-        return "associated_weak";
-    }
-    if (detection.conf < 0.40f && detection.color_bonus <= 0.0f) {
+    if (detection.conf < pipeline_contract::PersonTargetPolicy::tracking_confidence) {
         return "associated_weak";
     }
     return "observed_strong";
@@ -76,6 +58,7 @@ pipeline_contract::VisionCandidateSnapshot candidate_snapshot_from_detection(
     pipeline_contract::VisionCandidateSnapshot candidate;
     candidate.id = candidate_id;
     candidate.valid = true;
+    candidate.handover_candidate = detection.handover_candidate;
     candidate.body_box_px = {detection.x1, detection.y1, width, height};
     // Non-selected detections remain identity/handover evidence only. The
     // selector is the sole producer of a control aim point and R; the adapter
@@ -110,10 +93,13 @@ controller_native::ControllerVisionSnapshot adapt_vision_result(
     }
 
     snapshot.frame_id = result.frame_id;
+    snapshot.scene_motion = result.scene_motion;
     snapshot.motion_cue_id = result.motion_cue_id;
     snapshot.motion_cue_px = {result.motion_cue_x,result.motion_cue_y};
     snapshot.selector_identity_protocol = result.selector_identity_protocol;
     snapshot.selector_target_generation = result.selector_target_generation;
+    snapshot.selector_range_transfer = result.selector_range_transfer;
+    snapshot.directed_pickup_epoch = result.directed_pickup_epoch;
     snapshot.selector_target_changed = result.selector_target_changed;
     snapshot.enemy_cue_current = result.enemy_cue_current;
     snapshot.enemy_identity_confirmed = result.enemy_identity_confirmed;

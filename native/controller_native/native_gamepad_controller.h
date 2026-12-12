@@ -1,11 +1,8 @@
 #pragma once
-#include "camera_response_alignment.h"
 #include "capture_evidence_filter.h"
 
 #include "ads_acquisition_controller.h"
 #include "ads_reacquisition_reducer.h"
-#include "ads_response_estimator.h"
-#include "aim_response_estimator.h"
 #include "aim_scope_reducer.h"
 #include "assist_activation_reducer.h"
 #include "aim_dynamics_shaper.h"
@@ -21,8 +18,6 @@
 #include "recoil_reducer.h"
 #include "runtime_config.h"
 #include "target_coordinator.h"
-#include "touchpad_fire.h"
-#include "touchpad_triangle.h"
 #include "virtual_gamepad.h"
 #include "xinput_reader.h"
 
@@ -139,6 +134,7 @@ struct NativeControlTickPreparation {
     pipeline_contract::IntentState intent{};
     pipeline_contract::EventSequence input_cause{};
     bool acquisition_rearmed = false;
+    std::uint64_t directed_pickup_epoch = 0;
 };
 
 class NativeGamepadController {
@@ -149,9 +145,8 @@ public:
 
     void reset();
     // Called only at a tick boundary; preserves target identity and ADS lease.
-    void apply_hot_config(const GamepadRuntimeConfig& config, bool preserve_learning = false);
-    void clear_learning() noexcept;
-    std::array<AimResponseEstimate, 4> learning_snapshot() const noexcept;
+    void apply_hot_config(const GamepadRuntimeConfig& config, bool preserve_motion_history = false);
+    void reset_response_history() noexcept;
     void submit_vision_snapshot(const ControllerVisionSnapshot& snapshot);
     // Application activation is independent of physical ADS/fire and owns no ADS token.
     // Call on the controller thread; deadline uses the same monotonic clock as begin_tick.
@@ -180,6 +175,8 @@ public:
     // floating-point for the explicit in-process simulation facade).
     void observe_delivered_output(const GamepadOutputState& output,
         bool delivered, double submitted_at_seconds);
+    void observe_delivered_output(const GamepadOutputState& output,
+        bool delivered, double submitted_at_seconds, bool manual_passthrough);
     // Compatibility facade for replay and focused controller tests. It uses
     // the same ControlFrame -> OutputComposer path as RuntimeLoop.
     GamepadOutputState build_output_from_sampled_input();
@@ -188,6 +185,13 @@ public:
     const NativeControllerStageTraceBuffer& last_pipeline_traces() const;
     const NativeControllerAcquisitionTrace& last_acquisition_trace() const noexcept;
     const NativeControllerOutputComponents& last_output_components() const;
+    struct DeliveredCameraResponse {
+        pipeline_contract::Vec2f fraction;
+        float full_speed_px_per_second;
+        float full_speed_y_px_per_second;
+    };
+    // Right/up response of the last acknowledged output, in the current camera mode.
+    DeliveredCameraResponse delivered_camera_response() const noexcept;
     const NativeControllerVisionState& last_frame_vision_state() const;
     const pipeline_contract::TargetPlan& last_target_plan() const;
     std::uint64_t ads_epoch() const noexcept;
@@ -227,7 +231,7 @@ private:
         double at_seconds = 0.0;
         pipeline_contract::Vec2f stick{};
         // Same delivered interval, with the independent recoil contribution
-        // removed. Response identification still owns the full final command.
+        // removed. The full delivered command remains available for camera accounting.
         pipeline_contract::Vec2f tracking_stick{};
         bool manual_ambiguous = false;
         // Physical camera fitting consumes the measured total command, so
@@ -245,10 +249,8 @@ private:
     OperationIntentClassifier operation_intent_classifier_{};
     OperationIntentOutput last_operation_intent_{};
     TargetCoordinator target_coordinator_{};
-    AimResponseEstimator aim_response_estimator_{};
-    CameraResponseAlignment camera_alignment_{};
+    bool response_ads_ = false;
     CaptureEvidenceFilter capture_evidence_{};
-    AdsResponseEstimator ads_response_estimator_;
     AdsAcquisitionController ads_controller_{};
     AdsReacquisitionReducer ads_reacquisition_reducer_{};
     BodylockFollowController bodylock_controller_{};
@@ -266,8 +268,6 @@ private:
     InputEdgeReducer input_edge_reducer_{};
     AimScopeReducer aim_scope_reducer_{};
     AutoFireGate auto_fire_gate_;
-    TouchpadFire touchpad_fire_;
-    TouchpadTriangle touchpad_triangle_;
     ControllerVisionSnapshot pending_snapshot_{};
     bool has_pending_snapshot_ = false;
     AssistActivationReducer activation_reducer_;
@@ -279,17 +279,8 @@ private:
         aim_response_command_history_{};
     std::size_t aim_response_history_begin_ = 0;
     std::size_t aim_response_history_count_ = 0;
-    std::uint64_t last_aim_response_frame_id_ = 0;
-    std::uint64_t last_aim_response_target_id_ = 0;
-    std::uint64_t last_ads_response_epoch_ = 0;
-    double last_aim_response_capture_seconds_ = 0.0;
-    pipeline_contract::Vec2f last_aim_response_source_error_px_{};
-    pipeline_contract::Vec2f last_aim_response_motion_anchor_error_px_{};
-    bool has_last_aim_response_motion_anchor_ = false;
-    std::uint64_t last_aim_response_motion_cue_id_ = 0;
-    bool has_last_aim_response_observation_ = false;
-    // Motion and response identification have different measurement durations.
-    // One learner's anchor must not decimate the other's fresh observations.
+    std::uint64_t last_motion_frame_ = 0;
+    // Motion samples are aligned to captures, independently of control ticks.
     struct MotionObservationAnchor {
         std::uint64_t target_id = 0;
         double capture_seconds = 0.0;
@@ -299,6 +290,7 @@ private:
         bool valid = false;
         bool cue_continuation = false;
         std::uint64_t cue_id = 0;
+        std::uint64_t frame_id = 0;
     } motion_observation_anchor_{};
     PhysicalGamepadState sampled_physical_{};
     pipeline_contract::IntentState sampled_intent_{};
@@ -315,6 +307,7 @@ private:
     NativeControllerAcquisitionTrace last_acquisition_trace_{};
     std::uint64_t acquisition_trace_target_id_ = 0;
     NativeControllerOutputComponents last_output_components_{};
+    pipeline_contract::Vec2f last_pre_recoil_response_{};
     NativeControllerVisionState last_frame_vision_state_{};
     pipeline_contract::TargetPlan last_target_plan_{};
     std::string last_ai_aim_mode_ = "manual";

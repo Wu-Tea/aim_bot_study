@@ -1,10 +1,12 @@
 #pragma once
 
 #include "controller_native/control_frame.h"
+#include "controller_native/manual_output.h"
 #include "controller_native/output_composer.h"
 #include "runtime_timing.h"
 
 #include <atomic>
+#include <array>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -12,6 +14,7 @@
 #include <cstdint>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
@@ -38,17 +41,64 @@ public:
         std::uint64_t dequeued_ns = 0, device_begin_ns = 0, device_end_ns = 0;
         bool request_accepted = false, input_current = false, visual_fresh = false;
     };
+    struct Delivery {
+        controller_native::VirtualGamepadUpdateResult output;
+        bool manual = false;
+    };
+    struct Deliveries {
+        std::array<Delivery, 64> values;
+        std::size_t count = 0;
+        bool overflow = false;
+    };
+    // The device owner reports every write, including fallback passthrough.
+    // A rejected proposal is not a failed device write. Overflow is genuinely
+    // unknown camera work and is the only journal condition that loses history.
+    Deliveries take_deliveries() {
+        Deliveries result;
+        std::lock_guard<std::mutex> lock(mutex_);
+        result.count = deliveries_.count;
+        result.overflow = deliveries_.overflow;
+        std::copy_n(deliveries_.values.begin(), result.count, result.values.begin());
+        deliveries_.count = 0;
+        deliveries_.overflow = false;
+        return result;
+    }
     using Reader = std::function<controller_native::PhysicalGamepadState()>;
     using Writer = std::function<controller_native::VirtualGamepadUpdateResult(
         const controller_native::GamepadOutputState&)>;
 
     ManualRelay(Reader read, Writer write, int hz,
-                controller_native::GameStickTransferConfig transfer,
+                const controller_native::GamepadRuntimeConfig& config,
                 std::function<void()> close = {}, bool trace_timing = false)
-        : read_(std::move(read)), write_(std::move(write)), transfer_(transfer),
+        : read_(std::move(read)), write_(std::move(write)), config_(config),
+          manual_composer_(controller_native::final_stick_transfer(config)),
           period_(std::chrono::nanoseconds(1'000'000'000ll / std::max(1, hz))),
           close_(std::move(close)), trace_timing_(trace_timing) {}
     ~ManualRelay() { stop(); }
+    // Standalone translation owns both endpoints on the calling thread.
+    // There is no algorithm worker or delivery journal in this mode.
+    void translate_once(std::uint64_t sequence) {
+        sample_.physical = read_();
+        sample_.sequence = sequence;
+        write_manual(sample_);
+    }
+    // Only the device owner changes the mapping. Acknowledge after installation
+    // so a subsequent fallback cannot use the previous mapping.
+    void reconfigure(const controller_native::GamepadRuntimeConfig& config) {
+        auto next = std::make_unique<controller_native::GamepadRuntimeConfig>(config);
+        if (!worker_.joinable()) {
+            install_config(std::move(*next), sample_.physical);
+            return;
+        }
+        std::unique_lock<std::mutex> lock(mutex_);
+        pending_config_ = std::move(next);
+        lock.unlock();
+        wake_.notify();
+        lock.lock();
+        finished_.wait(lock, [&] { return !pending_config_ || failure_ || stop_; });
+        if (failure_) std::rethrow_exception(failure_);
+        if (pending_config_) throw std::runtime_error("manual relay stopped during reload");
+    }
     void start() {
         worker_ = std::thread([this] { run(); });
         std::unique_lock<std::mutex> lock(mutex_);
@@ -76,13 +126,12 @@ public:
         return discontinuity_sequence_.load(std::memory_order_acquire);
     }
     Receipt submit(const controller_native::GamepadOutputState& output,
-                   const Sample& sample, double visual_deadline_seconds,
-                   controller_native::GameStickTransferConfig transfer) {
+                   const Sample& sample, double visual_deadline_seconds) {
         std::unique_lock<std::mutex> lock(mutex_);
         if (failure_) std::rethrow_exception(failure_);
         if (stop_) return {};
         const auto id = ++request_id_;
-        pending_ = Pending{output, sample.sequence, id, visual_deadline_seconds, transfer};
+        pending_ = Pending{output, sample.sequence, id, visual_deadline_seconds};
         lock.unlock();
         wake_.notify();
         lock.lock();
@@ -91,22 +140,59 @@ public:
         return completed_id_ == id ? receipt_ : Receipt{};
     }
 private:
+    void install_config(controller_native::GamepadRuntimeConfig&& next,
+                        const controller_native::PhysicalGamepadState& physical) {
+        const auto& old = config_.touch_sequence;
+        const auto& updated = next.touch_sequence;
+        const auto regions = controller_native::touch_sequence_regions(physical);
+        // Discard a now-invalid step index. Held fingers must leave and re-enter
+        // before triggering a replacement sequence on the same region.
+        if (old.upper != updated.upper || old.upper_repeat != updated.upper_repeat || old.gap_ms != updated.gap_ms)
+            upper_sequence_.reset(regions & 1);
+        if (old.lower != updated.lower || old.lower_repeat != updated.lower_repeat || old.gap_ms != updated.gap_ms)
+            lower_sequence_.reset(regions & 2);
+        config_ = std::move(next);
+        manual_composer_ = controller_native::OutputComposer(controller_native::final_stick_transfer(config_));
+    }
+    void record_delivery(const controller_native::VirtualGamepadUpdateResult& output, bool manual) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (deliveries_.count == deliveries_.values.size()) {
+            // No allocations or waiting for the algorithm. Restart a bounded
+            // suffix and make the lost interval explicit to its consumer.
+            deliveries_.count = 0;
+            deliveries_.overflow = true;
+        }
+        deliveries_.values[deliveries_.count++] = {output, manual};
+    }
     struct Pending {
         controller_native::GamepadOutputState output;
         std::uint64_t sample_sequence, id;
         double visual_deadline_seconds;
-        controller_native::GameStickTransferConfig transfer;
     };
+    controller_native::VirtualGamepadUpdateResult write_manual(const Sample& sample) {
+        return write_with_sequence(sample.physical,
+            controller_native::compose_manual_output(sample.physical, sample.sequence, config_, manual_composer_));
+    }
+    controller_native::VirtualGamepadUpdateResult write_with_sequence(
+        const controller_native::PhysicalGamepadState& physical, const controller_native::GamepadOutputState& base) {
+        const auto& sequences = config_.touch_sequence;
+        if (!sequences.configured() || config_.ai_aim.adapter_direct_mouse_manual) return write_(base);
+        if (!physical.connected) {
+            upper_sequence_ = {};
+            lower_sequence_ = {};
+            return write_(base);
+        }
+        auto output = base;
+        const auto regions = controller_native::touch_sequence_regions(physical);
+        const auto now = Clock::now();
+        upper_sequence_.apply(sequences.upper, regions & 1, sequences.gap_ms, now, output,
+                              sequences.upper_repeat);
+        lower_sequence_.apply(sequences.lower, regions & 2, sequences.gap_ms, now, output,
+                              sequences.lower_repeat);
+        return write_(output);
+    }
     void send_manual(const Sample& sample) {
-        controller_native::OutputComposer composer(transfer_);
-        const auto physical = sample.physical.connected
-            ? sample.physical : controller_native::PhysicalGamepadState{};
-        const auto frame = controller_native::ControlFrame::begin(physical,
-            pipeline_contract::ControllerTickId::from(sample.sequence),
-            pipeline_contract::EventSequence::from(sample.sequence));
-        if (composer.compose(frame) != controller_native::OutputComposeStatus::Ok)
-            throw std::runtime_error("manual relay input is invalid");
-        (void)write_(*composer.finalized_output());
+        record_delivery(write_manual(sample), true);
         continuity_broken_ = true;
         discontinuity_sequence_.fetch_add(1, std::memory_order_release);
     }
@@ -144,7 +230,9 @@ private:
                     // actions immediately, even while the algorithm is stuck.
                     const bool delivery_overdue = last_delivery == Clock::time_point{} ||
                         current.read_at - last_delivery >= period_ * 2;
-                    if (scope_changed || delivery_overdue || visual_due) {
+                    const bool region_changed = config_.touch_sequence.configured() &&
+                        controller_native::touch_sequence_regions(previous) != controller_native::touch_sequence_regions(current.physical);
+                    if (scope_changed || region_changed || delivery_overdue || visual_due) {
                         send_manual(current);
                         manual_sent_this_read = true;
                         last_delivery = {};
@@ -161,13 +249,17 @@ private:
                 std::optional<Pending> request;
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
+                    if (pending_config_) {
+                        install_config(std::move(*pending_config_), current.physical);
+                        pending_config_.reset();
+                        finished_.notify_all();
+                    }
                     request = std::move(pending_);
                     pending_.reset();
                 }
                 now = Clock::now();
                 const double seconds = std::chrono::duration<double>(now.time_since_epoch()).count();
                 if (request) {
-                    transfer_ = request->transfer;
                     Receipt receipt;
                     if (trace_timing_) receipt.dequeued_ns = steady_time_point_ns(now);
                     receipt.continuity_broken = continuity_broken_;
@@ -182,7 +274,8 @@ private:
                     receipt.request_accepted = current_input && fresh_visual;
                     if (receipt.request_accepted) {
                         if (trace_timing_) receipt.device_begin_ns = steady_time_point_ns(Clock::now());
-                        receipt.output = write_(request->output);
+                        receipt.output = write_with_sequence(current.physical, request->output);
+                        record_delivery(receipt.output, false);
                         if (trace_timing_) receipt.device_end_ns = steady_time_point_ns(Clock::now());
                         last_delivery = Clock::now();
                         active_visual_deadline = request->visual_deadline_seconds;
@@ -232,7 +325,10 @@ private:
     }
     Reader read_;
     Writer write_;
-    controller_native::GameStickTransferConfig transfer_;
+    controller_native::GamepadRuntimeConfig config_;
+    std::unique_ptr<controller_native::GamepadRuntimeConfig> pending_config_;
+    controller_native::OutputComposer manual_composer_;
+    controller_native::TouchSequencePlayer upper_sequence_, lower_sequence_;
     Clock::duration period_;
     std::function<void()> close_;
     bool trace_timing_ = false;
@@ -241,6 +337,7 @@ private:
     Sample sample_;
     std::optional<Pending> pending_;
     Receipt receipt_;
+    Deliveries deliveries_;
     std::uint64_t request_id_ = 0, completed_id_ = 0;
     bool continuity_broken_ = false;
     std::exception_ptr failure_;

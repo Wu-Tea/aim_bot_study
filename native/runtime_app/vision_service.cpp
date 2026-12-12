@@ -184,21 +184,53 @@ void VisionService::set_viewport(const ViewportRequest& request) {
 }
 
 void VisionService::set_detection_policy(VisionDetectionPolicy policy) {
-    { std::lock_guard<std::mutex> lock(mutex_); policy_ = policy; immediate_poll_requested_ = true; }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        policy_ = policy;
+        if (!options_.keepwarm_when_idle && !full_rate_requested(std::chrono::steady_clock::now()))
+            return;
+        immediate_poll_requested_ = true;
+    }
+    wake_deadline_.notify();
+}
+
+bool VisionService::detection_policy_ready(std::uint64_t revision,
+    std::chrono::steady_clock::time_point now) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (worker_failure_) std::rethrow_exception(worker_failure_);
+    if (policy_.revision != revision) return false;
+    // A cold worker cannot produce a fresh frame. The runtime can advance
+    // its revision fence now; the first requested poll applies the queued
+    // policy before capture, and old publications keep their old revision.
+    if (!options_.keepwarm_when_idle && !full_rate_requested(now)) return true;
+    return latest_snapshot_ && latest_snapshot_->policy_revision == revision &&
+        latest_snapshot_->freshness == VisionSnapshotFreshness::Fresh;
+}
+
+void VisionService::set_frame_rates(double capture_fps, double idle_fps) {
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (options_.capture_fps == capture_fps && options_.idle_fps == idle_fps) return;
+        options_.capture_fps = capture_fps;
+        options_.idle_fps = idle_fps;
+        if (!options_.keepwarm_when_idle && !full_rate_requested(std::chrono::steady_clock::now()))
+            return;
+    }
+    // Recalculate the deadline from the last dispatch. A rate edit must
+    // neither force an extra poll nor wait out the previous interval.
     wake_deadline_.notify();
 }
 
 VisionServiceSnapshot VisionService::latest_snapshot(std::uint64_t after_sequence) const {
-    std::shared_ptr<const VisionServiceSnapshot> snapshot;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (worker_failure_) std::rethrow_exception(worker_failure_);
-        if (!latest_snapshot_ || latest_snapshot_->sequence == after_sequence) return {};
-        snapshot = latest_snapshot_;
-    }
-    // Detection vectors may allocate/copy here. They must not hold the mutex
-    // used by input activation and the producer's next dispatch.
-    return *snapshot;
+    const auto snapshot = published_after(after_sequence);
+    return snapshot ? *snapshot : VisionServiceSnapshot{};
+}
+
+std::shared_ptr<const VisionServiceSnapshot> VisionService::published_after(std::uint64_t sequence) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (worker_failure_) std::rethrow_exception(worker_failure_);
+    if (!latest_snapshot_ || latest_snapshot_->sequence == sequence) return {};
+    return latest_snapshot_;
 }
 
 bool VisionService::step_for_test(std::chrono::steady_clock::time_point now) {
@@ -224,7 +256,7 @@ bool VisionService::step(std::chrono::steady_clock::time_point now) {
     bool engine_aiming = false;
     pipeline_contract::UserAimIntent intent;
     ViewportRequest viewport;
-    VisionDetectionPolicy policy;
+    std::optional<VisionDetectionPolicy> policy;
     std::uint64_t aim_transition_sequence = 0;
     std::chrono::steady_clock::time_point aim_transition_requested_at{};
     double requested_fps = 0.0;
@@ -250,15 +282,15 @@ bool VisionService::step(std::chrono::steady_clock::time_point now) {
         has_last_poll_ = true;
         intent = user_aim_intent_;
         viewport = viewport_request_;
-        policy = policy_;
+        if (policy_.revision != applied_policy_revision_) policy.emplace(policy_);
         aim_transition_sequence = aim_transition_sequence_;
         aim_transition_requested_at = aim_transition_requested_at_;
     }
 
     const auto dispatch_at = std::chrono::steady_clock::now();
-    if (policy.revision != applied_policy_revision_) {
-        poller_->set_detection_policy(policy);
-        applied_policy_revision_ = policy.revision;
+    if (policy) {
+        poller_->set_detection_policy(*policy);
+        applied_policy_revision_ = policy->revision;
     }
     poller_->set_request(pipeline_contract::requests_detection(request) ? request :
         engine_aiming ? pipeline_contract::VisionRequest::DetectionOnly : pipeline_contract::VisionRequest::Idle);
@@ -341,7 +373,10 @@ std::chrono::steady_clock::time_point VisionService::next_poll_due(
     const bool engine_aiming = full_rate || options_.keepwarm_when_idle;
     const double fps = full_rate ? options_.capture_fps : options_.idle_fps;
     const auto interval = interval_for_fps(fps);
-    if (!engine_aiming || interval == std::chrono::steady_clock::duration::max()) {
+    // Once the release hold expires, cold standby has no scheduled work.
+    // Request changes, policy changes and shutdown all signal the worker.
+    if (!engine_aiming) return std::chrono::steady_clock::time_point::max();
+    if (interval == std::chrono::steady_clock::duration::max()) {
         return now + std::chrono::milliseconds(5);
     }
     if (!has_last_poll_) {

@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CUDA_STANDARD 17)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 include(cmake/EditableParameters.cmake)
+include(cmake/CurveLibrary.cmake)
 
 if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
     set(CMAKE_CUDA_ARCHITECTURES 89)
@@ -88,9 +89,12 @@ target_compile_options(fusion_shared PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 include(controller_native/controller_targets.cmake)
 include(runtime_app/runtime_targets.cmake)
 include(overlay_canvas/fusion_targets.cmake)
-foreach(_dll nvinfer_10.dll nvinfer_plugin_10.dll)
-    add_custom_command(TARGET cod_native_runtime POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${TensorRT_BIN_DIR}/${_dll}" "$<TARGET_FILE_DIR:cod_native_runtime>/${_dll}"
-        VERBATIM)
+include(mouse_native/mouse_targets.cmake)
+foreach(_target cod_native_runtime cod_native_mouse_runtime)
+    foreach(_dll nvinfer_10.dll nvinfer_plugin_10.dll)
+        add_custom_command(TARGET ${_target} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${TensorRT_BIN_DIR}/${_dll}" "$<TARGET_FILE_DIR:${_target}>/${_dll}"
+            VERBATIM)
+    endforeach()
 endforeach()

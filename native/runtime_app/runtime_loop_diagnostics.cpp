@@ -163,18 +163,21 @@ void RuntimeLoop::record_tick_diagnostics(
         has_latest_vision_result_ ? &latest_vision_result_ : nullptr,
         aiming);
     if (perf_summary_logger_.enabled()) {
-        const std::uint64_t output_sent_ns = steady_time_point_ns(vigem_update_finished);
+        const std::uint64_t tick_finished_ns = steady_time_point_ns(vigem_update_finished);
+        // Only a successful device receipt closes a delivery interval.
+        const std::uint64_t output_sent_ns = output_result.delivered ? tick_finished_ns : 0;
         PerfControllerWindowSample controller_sample;
-        controller_sample.timestamp_ns = output_sent_ns;
+        controller_sample.timestamp_ns = tick_finished_ns;
         controller_sample.aiming = aiming;
-        controller_sample.output_delivered =
-            !config_.output.enabled || output_result.delivered;
+        controller_sample.output_delivered = output_result.delivered;
         controller_sample.tick_ms = std::chrono::duration<double, std::milli>(
             vigem_update_finished - tick_started).count();
         controller_sample.pipeline_ms = std::chrono::duration<double, std::milli>(
             vigem_update_started - controller_pipeline_started).count();
-        controller_sample.vigem_ms = std::chrono::duration<double, std::milli>(
-            vigem_update_finished - vigem_update_started).count();
+        if (output_result.delivered) {
+            controller_sample.vigem_ms = std::chrono::duration<double, std::milli>(
+                vigem_update_finished - vigem_update_started).count();
+        }
         perf_summary_logger_.record_controller(controller_sample);
 
         if (fresh_vision && latest_vision_result_.frame_updated) {
@@ -244,7 +247,7 @@ void RuntimeLoop::record_tick_diagnostics(
         decision.timestamps.output_sent_ns=steady_time_point_ns(vigem_update_finished);
         decision.selection_decision.identity=identity;
         decision.selection_decision.raw_selector_generation=latest_vision_result_.selector_target_generation;
-        decision.selection_decision.relay_discontinuity_sequence=last_relay_discontinuity_;
+        decision.selection_decision.relay_discontinuity_sequence=manual_relay_->discontinuity_sequence();
         decision.selection_decision.fresh_vision=fresh_vision;
         decision.selection_decision.vision_has_target=latest_vision_result_.has_target;
         decision.selection_decision.output_delivered=output_result.delivered;
@@ -255,6 +258,7 @@ void RuntimeLoop::record_tick_diagnostics(
     if (fresh_vision) {
         const auto& trace = controller_.last_acquisition_trace();
         TelemetryAcquisitionTraceInput acquisition_trace;
+        acquisition_trace.capture_calls = latest_vision_result_.capture_calls;
         acquisition_trace.source_frame_id = trace.source_frame_id;
         acquisition_trace.source_observation_id = trace.source_observation_id;
         acquisition_trace.persistent_target_id = trace.persistent_target_id;
@@ -427,8 +431,9 @@ void RuntimeLoop::record_tick_diagnostics(
     telemetry_tick.controller.stopping_reserve_x=telemetry_components.stopping_reserve_px.x;
     telemetry_tick.controller.stopping_reserve_y=telemetry_components.stopping_reserve_px.y;
     telemetry_tick.controller.camera_response_scale=telemetry_components.camera_response_scale;
+    telemetry_tick.controller.camera_response_scale_y=telemetry_components.camera_response_scale_y;
+    telemetry_tick.controller.scene_motion_x_used=telemetry_components.scene_motion_x_used;
     telemetry_tick.controller.camera_effect_delay_ms=telemetry_components.camera_effect_delay_ms;
-    telemetry_tick.controller.camera_alignment_valid=telemetry_components.camera_alignment_valid;
     telemetry_tick.controller.bodylock_error_rate_x =
         telemetry_components.bodylock_error_rate_px_per_sec.x;
     telemetry_tick.controller.bodylock_error_rate_y =

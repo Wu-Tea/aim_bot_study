@@ -174,6 +174,7 @@ struct TargetPlan {
     float bodylock_demand = 0.0f;
     float aim_authority = 0.0f;
     float response_scale = 0.0f;
+    float response_scale_y = 0.0f;  // Zero inherits the horizontal calibration.
     float response_confidence = 0.0f;
     float acquisition_elapsed_ms = 0.0f;
     float ads_epoch_elapsed_ms = 0.0f;
@@ -202,6 +203,9 @@ struct TargetPlan {
     // BodyLock continuation, including observed-size scaling.
     float position_response_radius_px = 0.0f;
     float position_arrival_radius_px = 0.0f;
+    // A newly selected BodyLock target has one response horizon to catch up.
+    // Negative once settled, outside held ADS, or on explicit manual exit.
+    float bodylock_transfer_elapsed_seconds = -1.0f;
     Vec2f ads_raw_error_px{};
     Vec2f ads_target_size_px{};
     std::uint32_t ads_candidate_count = 0;
@@ -258,7 +262,7 @@ inline bool valid(const TargetPlan& plan) noexcept {
            unit_interval(plan.normalized_size) && unit_interval(plan.ads_demand) &&
            unit_interval(plan.bodylock_demand) && unit_interval(plan.aim_authority) &&
            unit_interval(plan.response_confidence) &&
-           std::isfinite(plan.response_scale) &&
+           std::isfinite(plan.response_scale) && std::isfinite(plan.response_scale_y) &&
            std::isfinite(plan.acquisition_elapsed_ms) &&
            std::isfinite(plan.ads_epoch_elapsed_ms) &&
            std::isfinite(plan.source_capture_age_ms) &&
@@ -266,6 +270,7 @@ inline bool valid(const TargetPlan& plan) noexcept {
            plan.ads_activation_radius_px >= 0.0f &&
            std::isfinite(plan.position_response_radius_px) &&
            plan.position_response_radius_px >= 0.0f &&
+           std::isfinite(plan.bodylock_transfer_elapsed_seconds) &&
            std::isfinite(plan.position_arrival_radius_px) && plan.position_arrival_radius_px >= 0.0f &&
            finite(plan.ads_raw_error_px) &&
            finite(plan.ads_target_size_px) &&

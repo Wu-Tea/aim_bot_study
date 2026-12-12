@@ -1,29 +1,35 @@
 """Application entry: WebView2 window and native runtime command actions."""
 from project_paths import PROJECT_ROOT
 import argparse
-import json
 import os
 from pathlib import Path
-import time
-
-from .runtime import RuntimeManager
-from .settings import ConfigStore, effective, lookup
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--root', default=str(PROJECT_ROOT))
+    parser.add_argument('--mouse', action='store_true', help='打开独立鼠标助手')
     parser.add_argument('--action', choices=['start', 'stop', 'status', 'migrate', 'preview-start', 'preview-stop'])
     parser.add_argument('--game', default='default')
     args = parser.parse_args()
     project = Path(args.root).resolve()
     if args.action:
+        import json
+        import time
+        from .runtime import RuntimeManager
+        from .settings import ConfigStore, effective, lookup
+
         store = ConfigStore(project)
         if args.action == 'migrate':
             print(json.dumps({'migrated': store.migrate_games()}))
             return
         manager = RuntimeManager(project)
         if args.action == 'start':
+            from .legacy_hidhide_cleanup import cleanup_if_needed
+            warning = cleanup_if_needed()
+            if warning:
+                import sys
+                print(warning, file=sys.stderr)
             active = manager.active()
             print(json.dumps(active if active and active['game'] == args.game else manager.start(args.game, store.read()[1])))
         elif args.action == 'stop':
@@ -44,13 +50,19 @@ def main():
         else:
             print(json.dumps(manager.status(), ensure_ascii=False))
         return
-    # One settings writer/window per project; the native runtime has its own
+    # One window per edition and project; the native runtime has its own
     # process and remains alive when the window closes.
     import ctypes
     import hashlib
     from ctypes import wintypes
-    from .runtime import kernel
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+    kernel.CreateMutexW.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     lock_name = 'Local\\gamepad_assistant_' + hashlib.sha256(os.path.normcase(str(project)).encode()).hexdigest()[:16]
+    if args.mouse:
+        lock_name += '_mouse'
+    title = '鼠标助手' if args.mouse else '手柄助手'
     ui_lock = kernel.CreateMutexW(None, False, lock_name)
     if not ui_lock:
         raise OSError('无法创建界面实例锁')
@@ -60,7 +72,7 @@ def main():
         user32.FindWindowW.restype = wintypes.HWND
         user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
         user32.SetForegroundWindow.argtypes = [wintypes.HWND]
-        window = user32.FindWindowW(None, '手柄助手')
+        window = user32.FindWindowW(None, title)
         if window:
             user32.ShowWindow(window, 9)
             user32.SetForegroundWindow(window)
@@ -68,10 +80,10 @@ def main():
         return
     try:
         from .web_host import launch
-        launch(project)
+        launch(project, mouse=args.mouse)
     except Exception as error:
         # pythonw has no console: startup failures must stay visible.
-        ctypes.windll.user32.MessageBoxW(None, str(error), '手柄助手无法打开', 0x10)
+        ctypes.windll.user32.MessageBoxW(None, str(error), title + '无法打开', 0x10)
         raise
     finally:
         kernel.CloseHandle(ui_lock)

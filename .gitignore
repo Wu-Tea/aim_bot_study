@@ -19,12 +19,8 @@ config.toml
 /profiles/
 /config _higher-.toml
 training_data/
-models/train/
-models/*.engine
-models/*.onnx
-models/*.pt
-models/candidates/
-models/20*/
+/models/*
+!/models/README.md
 yolo26n*.pt
 runs/
 debug_captures/
@@ -42,6 +38,7 @@ scheduler_benchmark.json
 /native/build-*/
 /python/*.egg-info/
 /runtime_deps/windows-x64/*.dll
+/runtime_deps/tensorrt-bin.txt
 
 # Local runtime output and IDE generated state
 /output/
